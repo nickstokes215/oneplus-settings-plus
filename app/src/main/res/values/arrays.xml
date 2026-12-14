@@ -10,5 +10,7 @@
         <item>com.oplus.wirelesssettings</item>
         <!-- Экран «Мобильная сеть» на OxygenOS — процесс телефона, не com.android.settings. -->
         <item>com.android.phone</item>
+        <!-- На части сборок Qualcomm тот же экран открывается отсюда. -->
+        <item>com.qualcomm.qti.networksetting</item>
     </string-array>
 </resources>

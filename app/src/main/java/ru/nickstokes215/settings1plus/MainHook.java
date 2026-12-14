@@ -142,26 +142,28 @@ IXposedHookZygoteInit {
         boolean wireless = "com.oplus.wirelesssettings".equals(string);
         // «Мобильная сеть» открывается в процессе телефона. Звонилку не переписываем: слой только если экран узнан.
         boolean phone = "com.android.phone".equals(string);
+        // На части сборок Qualcomm экран сети живёт отдельным пакетом.
+        boolean network = "com.qualcomm.qti.networksetting".equals(string);
         // Пакета com.android.launcher3 на OnePlus Open нет. Хук на него не вешается.
         boolean bl4 = bl = "com.android.launcher".equals(string)
                 || "com.oplus.launcher".equals(string)
                 || "com.oplus.uxdesign".equals(string);
-        if (!(bl2 || bl3 || bl || wireless || phone)) {
+        if (!(bl2 || bl3 || bl || wireless || phone || network)) {
             return;
         }
         XposedBridge.log((String)("SettingsPlus: \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d \u0432 " + string));
         if (bl2 || bl3) {
             this.hookSearch(loadPackageParam.classLoader);
         }
-        if (!bl2 && !bl && !wireless && !phone) {
+        if (!bl2 && !bl && !wireless && !phone && !network) {
             return;
         }
-        if (bl2 || wireless || phone) {
+        if (bl2 || wireless || phone || network) {
             this.hookRename(loadPackageParam.classLoader);
         } else if (bl) {
             this.hookRename(loadPackageParam.classLoader);
         }
-        if (!bl2 && !wireless && !phone) {
+        if (!bl2 && !wireless && !phone && !network) {
             return;
         }
         this.hookAddPreference(loadPackageParam.classLoader, "androidx.preference.PreferenceGroup");
@@ -752,6 +754,15 @@ IXposedHookZygoteInit {
                 XposedBridge.log((Throwable)throwable);
             }
         }, 60L);
+        // Заголовок и фрагмент мобильной сети часто появляются позже первой вставки.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                MainHook.inject(object);
+            }
+            catch (Throwable throwable) {
+                XposedBridge.log((Throwable)throwable);
+            }
+        }, 450L);
     }
 
     /*

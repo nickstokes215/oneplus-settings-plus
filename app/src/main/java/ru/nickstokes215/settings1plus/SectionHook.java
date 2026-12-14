@@ -707,6 +707,9 @@ public final class SectionHook {
     private static String sectionOf(Context context, Object root) {
         Activity activity = activityOf(context);
         String className = activity == null ? "" : activity.getClass().getName();
+        if (activity != null) {
+            className = className + " " + fragmentNames(activity);
+        }
         String title = activity == null || activity.getTitle() == null ? "" : activity.getTitle().toString();
         String found = SectionMap.sectionOfScreen(title, className);
         if (found != null) {
@@ -734,7 +737,109 @@ public final class SectionHook {
                 return found;
             }
         }
+        found = sectionByContent(root);
+        if (found != null) {
+            return found;
+        }
+        noteUnknown(activity, className, title);
         return null;
+    }
+
+    /** Класс фрагмента, если активность общая и в её имени раздела нет. */
+    private static String fragmentNames(Activity activity) {
+        StringBuilder sb = new StringBuilder();
+        appendFragments(activity, sb, 0);
+        return sb.toString();
+    }
+
+    private static void appendFragments(Object host, StringBuilder sb, int depth) {
+        if (host == null || depth > 4) {
+            return;
+        }
+        String[] methods = {"getSupportFragmentManager", "getFragmentManager", "getChildFragmentManager"};
+        for (int i = 0; i < methods.length; i++) {
+            try {
+                Object manager = XposedHelpers.callMethod(host, methods[i]);
+                Object raw = XposedHelpers.callMethod(manager, "getFragments");
+                if (!(raw instanceof java.util.List)) {
+                    continue;
+                }
+                java.util.List<?> list = (java.util.List<?>) raw;
+                for (int n = 0; n < list.size(); n++) {
+                    Object fragment = list.get(n);
+                    if (fragment == null) {
+                        continue;
+                    }
+                    sb.append(' ').append(fragment.getClass().getName());
+                    appendFragments(fragment, sb, depth + 1);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** Если заголовок пустой, узнаём экран по нескольким знакомым строкам. */
+    private static String sectionByContent(Object root) {
+        int best = 0;
+        int second = 0;
+        String bestId = null;
+        for (int i = 0; i < SectionMap.SECTIONS.length; i++) {
+            int hits = countSection(root, SectionMap.SECTIONS[i], 0);
+            if (hits > best) {
+                second = best;
+                best = hits;
+                bestId = SectionMap.SECTIONS[i];
+            } else if (hits > second) {
+                second = hits;
+            }
+        }
+        if (best >= 3 && best > second) {
+            return bestId;
+        }
+        return null;
+    }
+
+    private static int countSection(Object node, String section, int depth) {
+        if (node == null || depth > 6) {
+            return 0;
+        }
+        int count;
+        try {
+            count = (Integer) XposedHelpers.callMethod(node, "getPreferenceCount");
+        } catch (Throwable t) {
+            return 0;
+        }
+        int hits = 0;
+        for (int i = 0; i < count; i++) {
+            Object child = call(node, "getPreference", Integer.valueOf(i));
+            if (child == null) {
+                continue;
+            }
+            if (SectionMap.ownsTitle(section, stringOf(call(child, "getTitle")))) {
+                hits++;
+            }
+            hits += countSection(child, section, depth + 1);
+        }
+        return hits;
+    }
+
+    private static final java.util.HashSet<String> UNKNOWN = new java.util.HashSet<String>();
+
+    private static void noteUnknown(Activity activity, String className, String title) {
+        if (activity == null) {
+            return;
+        }
+        String pkg = activity.getPackageName();
+        if (!"com.android.phone".equals(pkg)
+                && !"com.oplus.wirelesssettings".equals(pkg)
+                && !"com.qualcomm.qti.networksetting".equals(pkg)) {
+            return;
+        }
+        String key = className + "|" + title;
+        if (!UNKNOWN.add(key)) {
+            return;
+        }
+        XposedBridge.log("SettingsPlus: экран не узнан " + pkg + " " + className + " «" + title + "»");
     }
 
     /** Заголовок тулбара ColorOS. Activity.getTitle() его часто не видит. */

@@ -201,6 +201,25 @@ public final class SectionMap {
         return null;
     }
 
+    /** Заголовок строки принадлежит карте этого раздела. */
+    public static boolean ownsTitle(String section, String title) {
+        String key = HomeOrder.norm(title);
+        if (key.length() == 0) {
+            return false;
+        }
+        Item[] rows = items(section);
+        for (int i = 0; i < rows.length; i++) {
+            if (HomeOrder.norm(rows[i].title).equals(key)) {
+                return true;
+            }
+            String forced = forcedTitle(rows[i].id);
+            if (forced.length() > 0 && HomeOrder.norm(forced).equals(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static String screenTitle(String section) {
         return HomeOrder.titleOf(section);
     }
@@ -438,9 +457,21 @@ public final class SectionMap {
         return "";
     }
 
-    /** Подзаголовок не показываем: живой статус или сам переключатель. */
+    /** Подзаголовок не показываем: живой статус, переключатель или пункт без своей подписи. */
     public static boolean noSubtitle(String id) {
-        return keepsSystemSummary(id) || isPlainToggle(id);
+        return keepsSystemSummary(id) || isPlainToggle(id) || isFixedRow(id);
+    }
+
+    /** Подзаголовок убран по просьбе: на телефоне он не нужен. */
+    public static boolean isFixedRow(String id) {
+        return "disp_full".equals(id)
+                || "disp_light".equals(id)
+                || "disp_dark_card".equals(id)
+                || "disp_dark".equals(id)
+                || "disp_color".equals(id)
+                || "disp_eye".equals(id)
+                || "disp_font".equals(id)
+                || "disp_scale".equals(id);
     }
 
     /** Строка-переключатель. Подзаголовок на ней не задаётся. */
@@ -628,7 +659,9 @@ public final class SectionMap {
                 || name.contains("mobilesettings")
                 || name.contains("siminfo")
                 || name.contains("multisim")
-                || name.contains("simmanagement")) {
+                || name.contains("simmanagement")
+                || name.contains("simpreference")
+                || name.contains("cellular")) {
             return "mobile";
         }
         if (name.contains("locationsettings")) {

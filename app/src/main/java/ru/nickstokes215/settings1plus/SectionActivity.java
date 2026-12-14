@@ -112,7 +112,7 @@ public class SectionActivity extends Activity {
         Button restart = button("Перезапуск Настроек", 0xFF101114, 0xFFE7C36A);
         restart.setOnClickListener(v -> restartSettings());
         root.addView(restart, topGap());
-        TextView restartHint = body("От root. Гасит Настройки, беспроводные настройки и процесс телефона: мобильная сеть живёт в третьем. Связь на секунду может пропасть. Пакет com.android.phone в области LSPosed отмечается руками.");
+        TextView restartHint = body("От root. Гасит Настройки, беспроводные настройки, процесс телефона и пакет сети Qualcomm, если он есть. Мобильная сеть может быть в любом из них. Связь на секунду может пропасть. Новые пакеты в области LSPosed отмечаются руками: com.android.phone и com.qualcomm.qti.networksetting.");
         restartHint.setTextColor(0xFF8E96A3);
         restartHint.setPadding(0, dp(8), 0, dp(12));
         root.addView(restartHint);
@@ -270,6 +270,8 @@ public class SectionActivity extends Activity {
                     lockedText = "Подзаголовок системный: имя устройства задают сами Настройки.";
                 } else if (SectionMap.isPlainToggle(token)) {
                     lockedText = "Это переключатель. Подзаголовок здесь не показываем.";
+                } else if (SectionMap.isFixedRow(token)) {
+                    lockedText = "Подзаголовок у этого пункта не задаётся.";
                 } else {
                     lockedText = "Здесь живой статус. Его не заменяем, чтобы было видно реальное состояние.";
                 }
@@ -305,6 +307,12 @@ public class SectionActivity extends Activity {
                     paint();
                 });
                 actions.addView(hide);
+                Button resetCap = tiny("Сброс");
+                resetCap.setOnClickListener(v -> resetText(id));
+                LinearLayout.LayoutParams resetCapLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                resetCapLp.leftMargin = dp(8);
+                actions.addView(resetCap, resetCapLp);
             }
         } else if (HomeOrder.isGap(token) || SectionMap.isSep(token) || SectionMap.isBrk(token) || HomeOrder.isUser(token)) {
             Button remove = tiny("Убрать");
@@ -315,6 +323,12 @@ public class SectionActivity extends Activity {
             actions.addView(remove, removeLp);
         } else {
             boolean hidden = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, token), ""));
+            Button reset = tiny("Сброс");
+            reset.setOnClickListener(v -> resetText(token));
+            LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            resetLp.leftMargin = dp(8);
+            actions.addView(reset, resetLp);
             Button hide = tiny(hidden ? "Показать" : "Скрыть");
             hide.setOnClickListener(v -> {
                 boolean now = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, token), ""));
@@ -554,6 +568,14 @@ public class SectionActivity extends Activity {
     private void saveLayout() {
         TargetStore.put(this, SectionMap.layoutKey(section), SectionMap.join(rows));
         markCustom();
+    }
+
+    private void resetText(String id) {
+        TargetStore.clear(this, SectionMap.titleKey(section, id));
+        TargetStore.clear(this, SectionMap.summaryKey(section, id));
+        TargetStore.clear(this, SectionMap.sizeKey(section, id));
+        markCustom();
+        paint();
     }
 
     private void markCustom() {
@@ -812,9 +834,10 @@ public class SectionActivity extends Activity {
         Toast.makeText(this, "Перезапуск Настроек от root…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String error = execRoot(
-                    "am force-stop com.android.settings\n"
+                    "am force-stop com.android.settings || true\n"
                     + "am force-stop com.oplus.wirelesssettings || true\n"
-                    + "am force-stop com.android.phone || true\n");
+                    + "am force-stop com.android.phone || true\n"
+                    + "am force-stop com.qualcomm.qti.networksetting || true\n");
             runOnUiThread(() -> {
                 if (error != null) {
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();
