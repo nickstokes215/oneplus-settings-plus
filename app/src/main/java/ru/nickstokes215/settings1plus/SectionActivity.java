@@ -211,6 +211,8 @@ public class SectionActivity extends Activity {
                 pkg.setTextColor(0xFF8E96A3);
                 box.addView(pkg);
             }
+            String summary = TargetStore.get(this, SectionMap.summaryKey(section, token), "");
+            box.addView(summaryField(token, summary));
         } else {
             SectionMap.Item item = SectionMap.item(section, token);
             String kind = item == null ? "row" : item.kind;

@@ -154,7 +154,7 @@ public final class SectionHook {
                     Object host = forced != null ? forced : (natural != null ? natural : root);
                     UserApps app = UserApps.find(UserApps.parse(pref(context, SectionMap.appsKey(section))), token);
                     if (app != null) {
-                        Object pref = ensureApp(host, context, app);
+                        Object pref = ensureApp(host, context, section, app);
                         if (pref != null && host != null && host != root && call(pref, "getParent") != host) {
                             reparent(pref, host);
                         }
@@ -257,7 +257,51 @@ public final class SectionHook {
     }
 
     private static void reflow(Object root) {
+        assignTree(root, 0);
         call(root, "notifyHierarchyChanged");
+    }
+
+    /** У всей карточки заново: голова, середина, хвост. Иначе бывший первый пункт уносит свои углы. */
+    private static void assignTree(Object node, int depth) {
+        if (node == null || depth > 8 || !isGroup(node)) {
+            return;
+        }
+        int count;
+        try {
+            count = (Integer) XposedHelpers.callMethod(node, "getPreferenceCount");
+        } catch (Throwable t) {
+            return;
+        }
+        ArrayList<Object> shown = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            Object child = call(node, "getPreference", Integer.valueOf(i));
+            if (child == null || Boolean.FALSE.equals(call(child, "isVisible"))) {
+                continue;
+            }
+            if (isGroup(child)) {
+                assignTree(child, depth + 1);
+            }
+            shown.add(child);
+        }
+        if (!groupHasOurs(shown)) {
+            return;
+        }
+        for (int i = 0; i < shown.size(); i++) {
+            int pos = shown.size() <= 1 ? 4 : (i == 0 ? 1 : (i == shown.size() - 1 ? 3 : 2));
+            try {
+                XposedHelpers.callMethod(shown.get(i), "setPositionInGroup", Integer.valueOf(pos));
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static boolean groupHasOurs(ArrayList<Object> shown) {
+        for (int i = 0; i < shown.size(); i++) {
+            if (stringOf(call(shown.get(i), "getKey")).startsWith("settings_plus_sec_")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Свой пункт рисуется как сосед по карточке, без отдельного значка и без своего прямоугольника. */
@@ -285,18 +329,22 @@ public final class SectionHook {
             android.view.View item = (android.view.View) itemObject;
             String key = stringOf(call(pref, "getKey"));
             boolean ours = key.startsWith("settings_plus_");
+            boolean touched = ours || parentHasOurs(pref);
             CharSequence summary = null;
             Object rawSummary = call(pref, "getSummary");
             if (rawSummary instanceof CharSequence) {
                 summary = (CharSequence) rawSummary;
             }
             boolean hasSummary = summary != null && summary.toString().trim().length() > 0;
-            if (!ours && !hasSummary) {
+            if (!touched && !hasSummary) {
                 return;
             }
             float density = item.getResources().getDisplayMetrics().density;
             if (ours) {
                 call(pref, "setIconSpaceReserved", Boolean.FALSE);
+                if (!key.contains("_sep_") && !key.contains("_card_")) {
+                    hideToggles(item);
+                }
             }
             if (key.contains("_sep_") && !hasSummary) {
                 int thin = Math.round(16f * density);
@@ -447,7 +495,7 @@ public final class SectionHook {
         return pref;
     }
 
-    private static Object ensureApp(Object host, Context context, UserApps app) {
+    private static Object ensureApp(Object host, Context context, String section, UserApps app) {
         String key = "settings_plus_sec_" + app.id;
         Object pref = call(host, "findPreference", key);
         if (pref == null) {
@@ -455,6 +503,13 @@ public final class SectionHook {
             if (root != null) {
                 pref = call(root, "findPreference", key);
             }
+        }
+        if (pref != null && isToggle(pref)) {
+            Object parent = call(pref, "getParent");
+            if (parent != null) {
+                call(parent, "removePreference", pref);
+            }
+            pref = null;
         }
         if (pref == null) {
             pref = newPreference(host, context);
@@ -468,6 +523,8 @@ public final class SectionHook {
             call(host, "addPreference", pref);
         }
         call(pref, "setTitle", app.title);
+        String summary = pref(context, SectionMap.summaryKey(section, app.id));
+        call(pref, "setSummary", summary);
         try {
             ClassLoader loader = pref.getClass().getClassLoader();
             call(pref, "setOnPreferenceClickListener", click(loader, app.pkg, app.title));
@@ -642,15 +699,76 @@ public final class SectionHook {
         if (sample != null) {
             try {
                 return XposedHelpers.newInstance(sample.getClass(), context);
+            } catch (Throwable first) {
+                try {
+                    return XposedHelpers.newInstance(sample.getClass(), context, null);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        String[] names = {
+                "com.coui.appcompat.preference.COUIJumpPreference",
+                "com.coui.appcompat.preference.COUIPreference",
+                "androidx.preference.Preference"
+        };
+        for (int i = 0; i < names.length; i++) {
+            try {
+                Class<?> clazz = XposedHelpers.findClass(names[i], context.getClassLoader());
+                try {
+                    return XposedHelpers.newInstance(clazz, context);
+                } catch (Throwable ignored) {
+                    return XposedHelpers.newInstance(clazz, context, null);
+                }
             } catch (Throwable ignored) {
             }
         }
-        try {
-            Class<?> clazz = XposedHelpers.findClass("androidx.preference.Preference", context.getClassLoader());
-            return XposedHelpers.newInstance(clazz, context);
-        } catch (Throwable t) {
-            return null;
+        return null;
+    }
+
+    private static boolean isToggle(Object pref) {
+        String name = pref.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        return name.contains("switch")
+                || name.contains("checkbox")
+                || name.contains("twostate")
+                || name.contains("radiobutton")
+                || name.contains("markpreference");
+    }
+
+    private static void hideToggles(android.view.View view) {
+        if (view == null) {
+            return;
         }
+        String name = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        if (name.contains("switch") || name.contains("checkbox") || name.contains("compoundbutton")) {
+            view.setVisibility(android.view.View.GONE);
+            return;
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                hideToggles(group.getChildAt(i));
+            }
+        }
+    }
+
+    private static boolean parentHasOurs(Object pref) {
+        Object parent = call(pref, "getParent");
+        if (parent == null || !isGroup(parent)) {
+            return false;
+        }
+        int count;
+        try {
+            count = (Integer) XposedHelpers.callMethod(parent, "getPreferenceCount");
+        } catch (Throwable t) {
+            return false;
+        }
+        for (int i = 0; i < count; i++) {
+            Object child = call(parent, "getPreference", Integer.valueOf(i));
+            if (stringOf(call(child, "getKey")).startsWith("settings_plus_sec_")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Object firstGroup(Object node, int depth) {
@@ -694,7 +812,10 @@ public final class SectionHook {
                 continue;
             }
             if (!isGroup(child)) {
-                return child;
+                if (!isToggle(child)) {
+                    return child;
+                }
+                continue;
             }
             Object nested = firstLeaf(child, depth + 1);
             if (nested != null) {

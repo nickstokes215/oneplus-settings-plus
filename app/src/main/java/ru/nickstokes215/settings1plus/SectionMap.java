@@ -236,7 +236,7 @@ public final class SectionMap {
         }
         String id = token.substring(4);
         if ("wifi_saved".equals(id)) {
-            return "Сохранённые сети. Список живой, имена сетей не меняются.";
+            return "Сохранённые сети. Список постоянно обновляется, точного перечня здесь не будет.";
         }
         if ("wifi_avail".equals(id)) {
             return "Доступные сети и кнопка «Обновить». Список живой, его не трогаем.";
@@ -443,10 +443,13 @@ public final class SectionMap {
         if (name.contains("bluetooth")) {
             return "bluetooth";
         }
-        if (name.contains("wifisettings") || name.contains(".wifi.")) {
-            if (name.contains("tether") || name.contains("hotspot") || name.contains("wifiap")) {
-                return null;
-            }
+        if (name.contains("wifisettings")) {
+            return "wifi";
+        }
+        if (name.contains(".wifi.")
+                && !name.contains("detail")
+                && !name.contains("p2p")
+                && !name.contains("config")) {
             return "wifi";
         }
         if (name.contains("mobilenetwork")) {

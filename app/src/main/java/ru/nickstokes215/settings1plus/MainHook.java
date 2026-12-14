@@ -754,6 +754,10 @@ IXposedHookZygoteInit {
 
     private static void inject(Object object) {
         Context early = (Context) MainHook.callObject(object, "getContext", new Object[0]);
+        if (WifiPass.owns(early)) {
+            WifiPass.apply(object, early);
+            return;
+        }
         if (SectionHook.owns(object, early)) {
             SectionHook.apply(object, early);
             return;
