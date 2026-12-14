@@ -25,6 +25,38 @@ public class SectionActivity extends Activity {
     private final ArrayList<String> rows = new ArrayList<>();
     private LinearLayout list;
     private ScrollView scrollView;
+    private int dragFrom = -1;
+    private int dragSlot = -1;
+    private View dragRow;
+    private float grabOffset;
+    private float lastRawY;
+    private int scrollAtStart;
+    private int[] restTop = new int[0];
+    private int[] restHeight = new int[0];
+    private boolean dragMoved;
+    private final Runnable dragScroller = new Runnable() {
+        @Override
+        public void run() {
+            if (dragRow == null || scrollView == null) {
+                return;
+            }
+            int[] origin = new int[2];
+            scrollView.getLocationOnScreen(origin);
+            int edge = dp(72);
+            int step = 0;
+            if (lastRawY < origin[1] + edge) {
+                step = -dp(16);
+            } else if (lastRawY > origin[1] + scrollView.getHeight() - edge) {
+                step = dp(16);
+            }
+            if (step != 0) {
+                scrollView.scrollBy(0, step);
+                stickToFinger(lastRawY);
+                moveSlot(lastRawY);
+            }
+            scrollView.postDelayed(this, 16);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -45,7 +77,7 @@ public class SectionActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
 
         root.addView(title(SectionMap.screenTitle(section), 26));
-        TextView lead = body("Персонализация. Это отдельный слой раздела, не главная. Золотой отступ — граница карточки, как на телефоне. Тонкая линия между пунктами одной карточки рисуется системой. Кнопка «Отступ» начинает новую карточку, «Разделитель» вставляет свою строку внутрь. Пустой подзаголовок оставляет системный.");
+        TextView lead = body("Персонализация этого раздела. Тяни за ⋮⋮. Золотая строка — граница карточки. Серая — живой блок, его не меняем. Пустой подзаголовок не затирает системный текст.");
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -76,6 +108,14 @@ public class SectionActivity extends Activity {
             Toast.makeText(this, "Границы карточек снова как на экране", Toast.LENGTH_SHORT).show();
         });
         root.addView(mesh, topGap());
+
+        Button restart = button("Перезапуск Настроек", 0xFF101114, 0xFFE7C36A);
+        restart.setOnClickListener(v -> restartSettings());
+        root.addView(restart, topGap());
+        TextView restartHint = body("От root. Гасит Настройки и беспроводные настройки, затем открывает их снова. Wi-Fi без второго пакета не обновляется.");
+        restartHint.setTextColor(0xFF8E96A3);
+        restartHint.setPadding(0, dp(8), 0, dp(12));
+        root.addView(restartHint);
 
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -126,7 +166,27 @@ public class SectionActivity extends Activity {
         lp.bottomMargin = dp(10);
         box.setLayoutParams(lp);
 
-        if (SectionMap.isBrk(token)) {
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        head.addView(dragHandle(box));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        head.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        box.addView(head);
+
+        if (SectionMap.isDyn(token)) {
+            GradientDrawable mark = new GradientDrawable();
+            mark.setColor(0xFF1A1D22);
+            mark.setCornerRadius(dp(16));
+            mark.setStroke(dp(1), 0xFF3A3E46);
+            box.setBackground(mark);
+            col.addView(label("Динамический элемент"));
+            TextView hint = body(SectionMap.dynText(token));
+            hint.setTextColor(0xFF8E96A3);
+            col.addView(hint);
+            return box;
+        } else if (SectionMap.isBrk(token)) {
             GradientDrawable mark = new GradientDrawable();
             mark.setColor(0xFF2C261C);
             mark.setCornerRadius(dp(16));
@@ -174,15 +234,6 @@ public class SectionActivity extends Activity {
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        Button up = tiny("Выше");
-        up.setOnClickListener(v -> move(index, index - 1));
-        Button down = tiny("Ниже");
-        down.setOnClickListener(v -> move(index, index + 1));
-        actions.addView(up);
-        LinearLayout.LayoutParams downLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        downLp.leftMargin = dp(8);
-        actions.addView(down, downLp);
         if (HomeOrder.isGap(token) || SectionMap.isSep(token) || SectionMap.isBrk(token) || HomeOrder.isUser(token)) {
             Button remove = tiny("Убрать");
             remove.setOnClickListener(v -> removeAt(index));
@@ -457,6 +508,234 @@ public class SectionActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(8);
         return lp;
+    }
+
+    private TextView dragHandle(View row) {
+        TextView handle = new TextView(this);
+        handle.setText("⋮⋮");
+        handle.setTextColor(0xFF9AA0A8);
+        handle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        handle.setGravity(android.view.Gravity.CENTER);
+        handle.setMinWidth(dp(48));
+        handle.setMinHeight(dp(48));
+        handle.setPadding(dp(4), dp(4), dp(8), dp(4));
+        handle.setTag(row);
+        handle.setOnTouchListener(this::onDragTouch);
+        return handle;
+    }
+
+    private boolean onDragTouch(View handle, android.view.MotionEvent event) {
+        try {
+            Object tagged = handle.getTag();
+            if (!(tagged instanceof View) || list == null) {
+                return false;
+            }
+            View row = (View) tagged;
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    beginDrag(row, event.getRawY());
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (dragRow == null) {
+                        return false;
+                    }
+                    lastRawY = event.getRawY();
+                    if (scrollView != null) {
+                        scrollView.requestDisallowInterceptTouchEvent(true);
+                    }
+                    stickToFinger(lastRawY);
+                    moveSlot(lastRawY);
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    finishDrag();
+                    return true;
+                default:
+                    return false;
+            }
+        } catch (Throwable t) {
+            finishDrag();
+            return true;
+        }
+    }
+
+    private void beginDrag(View row, float rawY) {
+        dragRow = row;
+        dragFrom = list.indexOfChild(row);
+        dragSlot = dragFrom;
+        dragMoved = false;
+        lastRawY = rawY;
+        int[] at = new int[2];
+        row.getLocationOnScreen(at);
+        grabOffset = rawY - at[1];
+        scrollAtStart = scrollView == null ? 0 : scrollView.getScrollY();
+        int count = list.getChildCount();
+        restTop = new int[count];
+        restHeight = new int[count];
+        for (int i = 0; i < count; i++) {
+            View child = list.getChildAt(i);
+            int[] loc = new int[2];
+            child.getLocationOnScreen(loc);
+            restTop[i] = loc[1];
+            restHeight[i] = Math.max(child.getHeight(), dp(48));
+            child.animate().cancel();
+            child.setTranslationY(0f);
+        }
+        row.setTranslationZ(dp(12));
+        row.setAlpha(0.96f);
+        if (scrollView != null) {
+            scrollView.requestDisallowInterceptTouchEvent(true);
+            scrollView.removeCallbacks(dragScroller);
+            scrollView.postDelayed(dragScroller, 16);
+        }
+    }
+
+    private void stickToFinger(float rawY) {
+        if (dragRow == null) {
+            return;
+        }
+        int[] at = new int[2];
+        dragRow.getLocationOnScreen(at);
+        float desired = rawY - grabOffset;
+        dragRow.setTranslationY(dragRow.getTranslationY() + (desired - at[1]));
+    }
+
+    private void moveSlot(float rawY) {
+        if (dragRow == null || dragFrom < 0 || restTop.length == 0) {
+            return;
+        }
+        float center = rawY - grabOffset + dragRow.getHeight() / 2f;
+        int scrolled = scrollView == null ? 0 : scrollView.getScrollY() - scrollAtStart;
+        int target = dragFrom;
+        if (center >= restTop[dragFrom] - scrolled + restHeight[dragFrom] / 2f) {
+            for (int i = dragFrom + 1; i < restTop.length; i++) {
+                float mid = restTop[i] - scrolled + restHeight[i] / 2f;
+                if (center > mid) {
+                    target = i;
+                }
+            }
+        } else {
+            for (int i = dragFrom - 1; i >= 0; i--) {
+                float mid = restTop[i] - scrolled + restHeight[i] / 2f;
+                if (center < mid) {
+                    target = i;
+                }
+            }
+        }
+        if (target == dragSlot) {
+            return;
+        }
+        dragSlot = target;
+        dragMoved = true;
+        int span = dragRow.getHeight();
+        ViewGroup.LayoutParams raw = dragRow.getLayoutParams();
+        if (raw instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) raw;
+            span += margins.topMargin + margins.bottomMargin;
+        }
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            if (child == dragRow) {
+                continue;
+            }
+            float shift = 0f;
+            if (dragFrom < dragSlot && i > dragFrom && i <= dragSlot) {
+                shift = -span;
+            } else if (dragFrom > dragSlot && i >= dragSlot && i < dragFrom) {
+                shift = span;
+            }
+            child.animate().cancel();
+            child.setTranslationY(shift);
+        }
+    }
+
+    private void finishDrag() {
+        if (scrollView != null) {
+            scrollView.removeCallbacks(dragScroller);
+        }
+        int from = dragFrom;
+        int to = dragSlot;
+        boolean moved = dragMoved && from >= 0 && to >= 0 && from != to;
+        dragRow = null;
+        dragFrom = -1;
+        dragSlot = -1;
+        dragMoved = false;
+        if (list != null) {
+            for (int i = 0; i < list.getChildCount(); i++) {
+                View child = list.getChildAt(i);
+                child.animate().cancel();
+                child.setTranslationY(0f);
+                child.setTranslationZ(0f);
+                child.setAlpha(1f);
+            }
+        }
+        if (!moved || from >= rows.size()) {
+            return;
+        }
+        if (to > rows.size()) {
+            to = rows.size();
+        }
+        String token = rows.remove(from);
+        rows.add(to, token);
+        saveLayout();
+        paint();
+    }
+
+    private void restartSettings() {
+        Toast.makeText(this, "Перезапуск Настроек от root…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String error = execRoot(
+                    "am force-stop com.android.settings\n"
+                    + "am force-stop com.oplus.wirelesssettings || true\n");
+            runOnUiThread(() -> {
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Intent intent = new Intent(android.provider.Settings.ACTION_SETTINGS);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                try {
+                    startActivity(intent);
+                } catch (Throwable t) {
+                    Toast.makeText(this, "Настройки остановлены, но не открылись", Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
+    private String execRoot(String script) {
+        String[] bins = {
+                "su",
+                "/system/bin/su",
+                "/debug_ramdisk/su",
+                "/data/adb/ksu/bin/su",
+                "/data/adb/magisk/su"
+        };
+        StringBuilder details = new StringBuilder();
+        for (int i = 0; i < bins.length; i++) {
+            String bin = bins[i];
+            try {
+                Process process = new ProcessBuilder(bin).redirectErrorStream(true).start();
+                java.io.OutputStream raw = process.getOutputStream();
+                raw.write(script.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                raw.write("exit\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                raw.flush();
+                raw.close();
+                boolean finished = process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS);
+                if (!finished) {
+                    process.destroyForcibly();
+                    details.append(bin).append(": таймаут\n");
+                    continue;
+                }
+                if (process.exitValue() == 0) {
+                    return null;
+                }
+                details.append(bin).append(" код ").append(process.exitValue()).append('\n');
+            } catch (Throwable t) {
+                details.append(bin).append(": нет\n");
+            }
+        }
+        return "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details;
     }
 
     private int dp(int value) {

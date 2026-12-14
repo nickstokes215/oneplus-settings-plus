@@ -138,32 +138,42 @@ IXposedHookZygoteInit {
         String string = loadPackageParam.packageName;
         boolean bl2 = "com.android.settings".equals(string);
         boolean bl3 = "com.android.settings.intelligence".equals(string);
+        // Экран Wi-Fi на OxygenOS — это отдельное приложение, не com.android.settings.
+        boolean wireless = "com.oplus.wirelesssettings".equals(string);
         // Пакета com.android.launcher3 на OnePlus Open нет. Хук на него не вешается.
         boolean bl4 = bl = "com.android.launcher".equals(string)
                 || "com.oplus.launcher".equals(string)
                 || "com.oplus.uxdesign".equals(string);
-        if (!(bl2 || bl3 || bl)) {
+        if (!(bl2 || bl3 || bl || wireless)) {
             return;
         }
         XposedBridge.log((String)("SettingsPlus: \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d \u0432 " + string));
         if (bl2 || bl3) {
             this.hookSearch(loadPackageParam.classLoader);
         }
-        if (!bl2 && !bl) {
+        if (!bl2 && !bl && !wireless) {
             return;
         }
-        this.hookRename(loadPackageParam.classLoader);
-        if (!bl2) {
+        if (bl2 || wireless) {
+            this.hookRename(loadPackageParam.classLoader);
+        } else if (bl) {
+            this.hookRename(loadPackageParam.classLoader);
+        }
+        if (!bl2 && !wireless) {
             return;
         }
         this.hookAddPreference(loadPackageParam.classLoader, "androidx.preference.PreferenceGroup");
         this.hookAddPreference(loadPackageParam.classLoader, "android.support.v7.preference.PreferenceGroup");
-        this.hookAccountSummary(loadPackageParam.classLoader);
+        if (bl2) {
+            this.hookAccountSummary(loadPackageParam.classLoader);
+        }
         MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.Preference");
         MainHook.hookSoftGap(loadPackageParam.classLoader, "android.support.v7.preference.Preference");
         MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.PreferenceCategory");
         MainHook.hookSoftGap(loadPackageParam.classLoader, "com.coui.appcompat.preference.COUIPreferenceCategory");
-        AirplaneGuard.install(loadPackageParam.classLoader);
+        if (bl2) {
+            AirplaneGuard.install(loadPackageParam.classLoader);
+        }
     }
 
     private void hookAddPreference(ClassLoader classLoader, String string) {
@@ -1887,6 +1897,7 @@ IXposedHookZygoteInit {
                     if (methodHookParam.args == null || methodHookParam.args.length == 0) {
                         return;
                     }
+                    SectionHook.fitRow(methodHookParam.thisObject, methodHookParam.args[0]);
                     MainHook.styleCategoryTitle(methodHookParam.thisObject, methodHookParam.args[0]);
                     MainHook.paintChosenIcon(methodHookParam.thisObject, methodHookParam.args[0]);
                     if (SOFT_GAPS.isEmpty()) {

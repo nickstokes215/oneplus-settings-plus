@@ -43,8 +43,12 @@ public class AddEntryActivity extends Activity {
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
         root.addView(header);
 
+        String sectionNow = getIntent().getStringExtra("section");
+        boolean forSection = SectionMap.has(sectionNow);
         TextView lead = new TextView(this);
-        lead.setText("Имя на главной Настроек, приложение и значок. После сохранения перезапусти Настройки.");
+        lead.setText(forSection
+                ? "Имя и приложение в этом разделе. Значок здесь не выбирается: в подменю его нет. После сохранения перезапусти Настройки."
+                : "Имя на главной Настроек, приложение и значок. После сохранения перезапусти Настройки.");
         lead.setTextColor(0xFFB7BDC7);
         lead.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         lead.setPadding(0, dp(8), 0, dp(16));
@@ -82,6 +86,7 @@ public class AddEntryActivity extends Activity {
         pkgView.setPadding(0, dp(8), 0, dp(12));
         root.addView(pkgView);
 
+        if (!forSection) {
         TextView icons = new TextView(this);
         icons.setText("Значок");
         icons.setTextColor(0xFFB7BDC7);
@@ -114,6 +119,7 @@ public class AddEntryActivity extends Activity {
         }
         scroll.addView(row);
         root.addView(scroll);
+        }
 
         Button save = new Button(this);
         save.setAllCaps(false);
@@ -156,7 +162,7 @@ public class AddEntryActivity extends Activity {
         if (section != null && SectionMap.has(section)) {
             ArrayList<UserApps> sectionApps = UserApps.parse(TargetStore.get(this, SectionMap.appsKey(section), ""));
             String sectionId = "app_" + Long.toString(System.currentTimeMillis(), 36);
-            sectionApps.add(new UserApps(sectionId, title, pkg, icon));
+            sectionApps.add(new UserApps(sectionId, title, pkg, ""));
             TargetStore.put(this, SectionMap.appsKey(section), UserApps.join(sectionApps));
             ArrayList<String> sectionRows = SectionMap.parseLayout(section, TargetStore.get(this, SectionMap.layoutKey(section), ""));
             if (!sectionRows.contains(sectionId)) {

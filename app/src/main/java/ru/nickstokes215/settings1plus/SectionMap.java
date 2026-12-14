@@ -34,18 +34,13 @@ public final class SectionMap {
     static {
         MAP.put("wifi", new Item[] {
                 row("wifi_main", "Wi-Fi"),
-                row("wifi_assist", "Помощник по Wi-Fi"),
-                header("wifi_saved", "Сохраненные сети"),
-                header("wifi_avail", "Доступные сети")
+                row("wifi_assist", "Помощник по Wi-Fi")
         });
         MAP.put("bluetooth", new Item[] {
                 row("bt_main", "Bluetooth"),
-                row("bt_name", "Имя устройства"),
-                header("bt_paired", "Сопряженные устройства"),
-                header("bt_avail", "Доступные устройства")
+                row("bt_name", "Имя устройства")
         });
         MAP.put("mobile", new Item[] {
-                block("mobile_sims", "SIM-карты"),
                 row("mobile_calls", "Вызов"),
                 row("mobile_inet", "Интернет"),
                 row("mobile_auto", "Автоматически переключать SIM-карту для мобильных данных"),
@@ -54,9 +49,7 @@ public final class SectionMap {
                 row("mobile_usage", "Трафик данных"),
                 row("mobile_esim", "eSIM-карта"),
                 row("mobile_beacon", "BeaconLink"),
-                row("mobile_roam", "ORoaming"),
-                header("mobile_maybe", "Возможно, вы ищете:"),
-                row("mobile_seek_calls", "Вызовы")
+                row("mobile_roam", "ORoaming")
         });
         MAP.put("share", new Item[] {
                 row("share_hotspot", "Персональная точка доступа"),
@@ -74,7 +67,6 @@ public final class SectionMap {
                 row("loc_main", "Включить геолокацию"),
                 header("loc_manage", "Управление геолокацией"),
                 row("loc_scan", "Поиск сетей Wi-Fi и устройств Bluetooth"),
-                header("loc_recent", "Недавние запросы информации о местоположении"),
                 row("loc_safe", "Безопасные места"),
                 row("loc_quake", "Оповещения о землетрясениях"),
                 row("loc_share", "Передача геоданных Google"),
@@ -87,7 +79,6 @@ public final class SectionMap {
                 row("disp_schedule", "Запланировано"),
                 row("disp_dark", "Настройки режима затемнения"),
                 header("disp_bright_h", "Яркость"),
-                block("disp_slider", "Яркость"),
                 row("disp_auto", "Авторегулировка яркости"),
                 row("disp_color", "Цветовой режим экрана"),
                 row("disp_eye", "Защита глаз и сон"),
@@ -101,9 +92,7 @@ public final class SectionMap {
                 row("disp_timeout", "Автовыключение экрана"),
                 row("disp_attention", "Внимание к экрану"),
                 row("disp_hz", "Частота обновления экрана"),
-                row("disp_full", "Полноэкранный режим для приложений"),
-                header("disp_maybe", "Возможно, вы ищете:"),
-                row("disp_seek_wall", "Обои")
+                row("disp_full", "Полноэкранный режим для приложений")
         });
         MAP.put("sound", new Item[] {
                 row("snd_captions", "Автоматические субтитры"),
@@ -112,7 +101,6 @@ public final class SectionMap {
                 row("snd_mute_media", "Выключить звук мультимедиа в режиме без звука"),
                 row("snd_dnd", "Не беспокоить"),
                 header("snd_vol", "Громкость"),
-                block("snd_sliders", "Ползунки громкости"),
                 row("snd_key", "Функция кнопки громкости"),
                 row("snd_app_vol", "Громкость звука отдельных приложений"),
                 header("snd_ring", "Рингтон и звуки оповещений"),
@@ -123,9 +111,7 @@ public final class SectionMap {
                 row("snd_fx_set", "Настройки звуковых эффектов"),
                 header("snd_haptic_h", "Сенсорный отклик"),
                 row("snd_haptic", "Сенсорный отклик"),
-                row("snd_more", "Больше"),
-                header("snd_maybe", "Возможно, вы ищете:"),
-                row("snd_seek_quiet", "Приглушить уведомления")
+                row("snd_more", "Больше")
         });
         MAP.put("system", new Item[] {
                 row("sys_stylus", "Стилус"),
@@ -137,25 +123,21 @@ public final class SectionMap {
                 row("sys_backup", "Резервное копирование и сброс"),
                 row("sys_repair", "Режим ремонта"),
                 row("sys_dev", "Возможности разработчика"),
-                row("sys_recommend", "Рекомендуемые сервисы"),
-                header("sys_maybe", "Возможно, вы ищете:"),
-                row("sys_seek_power", "Кнопка питания"),
-                row("sys_seek_sched", "Запланировать включение и выключение"),
-                row("sys_seek_motion", "Жесты и движения")
+                row("sys_recommend", "Рекомендуемые сервисы")
         });
-        // brk стоит там, где на скрине кончается серая карточка. Пункты между brk живут в одной.
+        // brk — граница серой карточки. dyn — живой кусок: в слое только подпись, на телефоне его не трогаем.
         LAYOUT.put("wifi", new String[] {
-                "wifi_main", "wifi_assist", "brk", "wifi_saved", "brk", "wifi_avail"
+                "wifi_main", "wifi_assist", "brk", "dyn:wifi_saved", "brk", "dyn:wifi_avail"
         });
         LAYOUT.put("bluetooth", new String[] {
-                "bt_main", "bt_name", "brk", "bt_paired", "brk", "bt_avail"
+                "bt_main", "bt_name", "brk", "dyn:bt_paired", "brk", "dyn:bt_avail"
         });
         LAYOUT.put("mobile", new String[] {
-                "mobile_sims", "brk",
+                "dyn:mobile_sims", "brk",
                 "mobile_calls", "mobile_inet", "mobile_auto", "mobile_incall", "brk",
                 "mobile_data", "mobile_usage", "brk",
                 "mobile_esim", "mobile_beacon", "mobile_roam", "brk",
-                "mobile_maybe", "mobile_seek_calls"
+                "dyn:mobile_seek"
         });
         LAYOUT.put("share", new String[] {
                 "share_hotspot", "brk",
@@ -165,35 +147,35 @@ public final class SectionMap {
         LAYOUT.put("location", new String[] {
                 "loc_main", "brk",
                 "loc_manage", "loc_scan", "brk",
-                "loc_recent", "brk",
+                "dyn:loc_recent", "brk",
                 "loc_safe", "loc_quake", "loc_share", "loc_precise", "loc_timeline", "loc_emergency"
         });
         LAYOUT.put("display", new String[] {
                 "disp_theme", "disp_schedule", "disp_dark", "brk",
-                "disp_bright_h", "disp_slider", "disp_auto", "brk",
+                "disp_bright_h", "dyn:disp_slider", "disp_auto", "brk",
                 "disp_color", "disp_eye", "disp_tone", "brk",
                 "disp_font", "disp_scale", "brk",
                 "disp_o1", "disp_sharp", "disp_video", "brk",
                 "disp_rotate", "disp_timeout", "disp_attention", "disp_hz", "disp_full", "brk",
-                "disp_maybe", "disp_seek_wall"
+                "dyn:disp_seek"
         });
         LAYOUT.put("sound", new String[] {
                 "snd_captions", "brk",
                 "snd_vib_ring", "snd_vib_level", "snd_mute_media", "snd_dnd", "brk",
-                "snd_vol", "snd_sliders", "brk",
+                "snd_vol", "dyn:snd_sliders", "brk",
                 "snd_key", "brk",
                 "snd_app_vol", "brk",
                 "snd_ring", "snd_ringtone", "snd_notify", "snd_more_sounds", "brk",
                 "snd_fx", "snd_fx_set", "brk",
                 "snd_haptic_h", "snd_haptic", "brk",
                 "snd_more", "brk",
-                "snd_maybe", "snd_seek_quiet"
+                "dyn:snd_seek"
         });
         LAYOUT.put("system", new String[] {
                 "sys_stylus", "sys_nav", "sys_lang", "sys_applang", "sys_keyboard", "sys_time", "brk",
                 "sys_backup", "brk",
                 "sys_repair", "sys_dev", "sys_recommend", "brk",
-                "sys_maybe", "sys_seek_power", "sys_seek_sched", "sys_seek_motion"
+                "dyn:sys_seek"
         });
     }
 
@@ -241,6 +223,81 @@ public final class SectionMap {
 
     public static boolean isBrk(String token) {
         return "brk".equals(token);
+    }
+
+    /** Живой блок. В слое только пояснение, хук его не переписывает. */
+    public static boolean isDyn(String token) {
+        return token != null && token.startsWith("dyn:");
+    }
+
+    public static String dynText(String token) {
+        if (!isDyn(token)) {
+            return "";
+        }
+        String id = token.substring(4);
+        if ("wifi_saved".equals(id)) {
+            return "Сохранённые сети. Список живой, имена сетей не меняются.";
+        }
+        if ("wifi_avail".equals(id)) {
+            return "Доступные сети и кнопка «Обновить». Список живой, его не трогаем.";
+        }
+        if ("bt_paired".equals(id)) {
+            return "Сопряжённые устройства. Список живой.";
+        }
+        if ("bt_avail".equals(id)) {
+            return "Доступные устройства рядом. Список живой.";
+        }
+        if ("mobile_sims".equals(id)) {
+            return "Карточки SIM. Операторы и номера остаются системными.";
+        }
+        if ("mobile_seek".equals(id) || "disp_seek".equals(id) || "snd_seek".equals(id) || "sys_seek".equals(id)) {
+            return "Дальше карточка «Возможно, вы ищете». Пункты внутри плавают, в модуль не входят.";
+        }
+        if ("loc_recent".equals(id)) {
+            return "Недавние запросы местоположения. Приложения в списке живые, поимённо не трогаем.";
+        }
+        if ("disp_slider".equals(id)) {
+            return "Ползунок яркости. Уровень системный, его не переписываем.";
+        }
+        if ("snd_sliders".equals(id)) {
+            return "Ползунки громкости: мультимедиа, рингтон, уведомление, будильник. Уровни не трогаем.";
+        }
+        return "Динамический блок. На телефоне его не меняем.";
+    }
+
+    /** Старые id из 1.03, которые больше не пункты. null — выкинуть из списка. */
+    public static String legacy(String id) {
+        if (id == null || id.length() == 0) {
+            return null;
+        }
+        if (id.endsWith("_maybe") || id.indexOf("_seek_") >= 0) {
+            return null;
+        }
+        if ("wifi_saved".equals(id)) {
+            return "dyn:wifi_saved";
+        }
+        if ("wifi_avail".equals(id)) {
+            return "dyn:wifi_avail";
+        }
+        if ("bt_paired".equals(id)) {
+            return "dyn:bt_paired";
+        }
+        if ("bt_avail".equals(id)) {
+            return "dyn:bt_avail";
+        }
+        if ("mobile_sims".equals(id)) {
+            return "dyn:mobile_sims";
+        }
+        if ("loc_recent".equals(id)) {
+            return "dyn:loc_recent";
+        }
+        if ("disp_slider".equals(id)) {
+            return "dyn:disp_slider";
+        }
+        if ("snd_sliders".equals(id)) {
+            return "dyn:snd_sliders";
+        }
+        return id;
     }
 
     public static boolean isSep(String token) {
@@ -322,29 +379,8 @@ public final class SectionMap {
 
     /** Короткая пометка, почему пункт не стоит дробить поимённо. */
     public static String note(String id) {
-        if (id == null) {
-            return "";
-        }
-        if ("wifi_saved".equals(id) || "wifi_avail".equals(id)) {
-            return "Подпись над живым списком сетей. Имена сетей не переписываются.";
-        }
-        if ("bt_paired".equals(id) || "bt_avail".equals(id)) {
-            return "Подпись над живым списком устройств.";
-        }
-        if ("loc_recent".equals(id)) {
-            return "Подпись над живым списком приложений. Их имена не трогаем.";
-        }
-        if ("snd_sliders".equals(id) || "disp_slider".equals(id)) {
-            return "Ползунки остаются системными. Меняется подпись блока.";
-        }
-        if ("mobile_sims".equals(id)) {
-            return "Карточки SIM системные. Операторов и номера не переписываем.";
-        }
         if ("disp_theme".equals(id)) {
             return "Светлый режим и режим затемнения — один блок, не две строки.";
-        }
-        if (id.endsWith("_maybe") || id.indexOf("_seek_") >= 0) {
-            return "Блок «Возможно, вы ищете». Набор плавает, ловим по имени.";
         }
         return "";
     }
@@ -354,11 +390,11 @@ public final class SectionMap {
         if (saved != null && saved.length() > 0) {
             String[] parts = saved.split(",");
             for (int i = 0; i < parts.length; i++) {
-                String id = parts[i].trim();
-                if (id.length() == 0) {
+                String id = legacy(parts[i].trim());
+                if (id == null || id.length() == 0) {
                     continue;
                 }
-                boolean marker = HomeOrder.isGap(id) || isSep(id) || isBrk(id);
+                boolean marker = HomeOrder.isGap(id) || isSep(id) || isBrk(id) || isDyn(id);
                 if (!marker && rows.contains(id)) {
                     continue;
                 }
@@ -404,11 +440,14 @@ public final class SectionMap {
             return null;
         }
         String name = className.toLowerCase(java.util.Locale.ROOT);
-        if (name.contains("wifisettings")) {
-            return "wifi";
-        }
-        if (name.contains("bluetoothsettings")) {
+        if (name.contains("bluetooth")) {
             return "bluetooth";
+        }
+        if (name.contains("wifisettings") || name.contains(".wifi.")) {
+            if (name.contains("tether") || name.contains("hotspot") || name.contains("wifiap")) {
+                return null;
+            }
+            return "wifi";
         }
         if (name.contains("mobilenetwork")) {
             return "mobile";

@@ -133,7 +133,7 @@ public class SettingsActivity extends Activity {
         restarts.addView(launcher, half2);
         secondary.addView(restarts);
 
-        TextView hint = body("Команда идёт от root. «Настройки» — это com.android.settings. «Лаунчер» гасит com.android.launcher и com.oplus.launcher, затем открывает домашний экран.");
+        TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings и com.oplus.wirelesssettings: экран Wi-Fi живёт во втором пакете. «Лаунчер» гасит com.android.launcher и com.oplus.launcher, затем открывает домашний экран.");
         hint.setPadding(0, dp(10), 0, dp(8));
         secondary.addView(hint);
 
@@ -1700,7 +1700,9 @@ public class SettingsActivity extends Activity {
     private void restartSettings() {
         Toast.makeText(this, "Перезапуск Настроек от root…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            String error = execRoot("am force-stop com.android.settings\n");
+            String error = execRoot(
+                    "am force-stop com.android.settings\n"
+                    + "am force-stop com.oplus.wirelesssettings || true\n");
             runOnUiThread(() -> {
                 if (error != null) {
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();

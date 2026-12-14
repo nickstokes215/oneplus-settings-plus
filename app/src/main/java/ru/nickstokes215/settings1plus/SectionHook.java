@@ -52,6 +52,7 @@ public final class SectionHook {
             paint(found, section, context);
             if (custom) {
                 place(root, context, section, layout, found);
+                reflow(root);
             }
             XposedBridge.log("SettingsPlus: слой «" + section + "» обновлён");
         } catch (Throwable t) {
@@ -75,7 +76,14 @@ public final class SectionHook {
             }
             String summary = pref(context, SectionMap.summaryKey(section, items[i].id));
             if (summary.length() > 0) {
+                Object layoutBefore = call(pref, "getLayoutResource");
                 call(pref, "setSummary", summary);
+                Object layoutAfter = call(pref, "getLayoutResource");
+                if (layoutBefore instanceof Integer && layoutAfter instanceof Integer
+                        && !layoutBefore.equals(layoutAfter)) {
+                    call(pref, "setLayoutResource", layoutBefore);
+                    call(pref, "setSummary", summary);
+                }
             }
             if ("1".equals(pref(context, SectionMap.hideKey(section, items[i].id)))) {
                 call(pref, "setVisible", Boolean.FALSE);
@@ -125,9 +133,13 @@ public final class SectionHook {
             }
             Object natural = firstLeafParent(seg, found);
             boolean mixed = structural && !userGap && mixedParents(seg, found);
+            boolean dirty = userGap || mixed || orderDirty(seg, found);
             int inner = 0;
             for (int i = 0; i < seg.size(); i++) {
                 String token = seg.get(i);
+                if (SectionMap.isDyn(token)) {
+                    continue;
+                }
                 if (SectionMap.isSep(token)) {
                     Object host = forced != null ? forced : (natural != null ? natural : root);
                     Object sep = ensureSep(host, context, section, made, SectionMap.sepTitle(token));
@@ -158,15 +170,16 @@ public final class SectionHook {
                     continue;
                 }
                 if (isGroup(pref)) {
-                    call(pref, "setOrder", Integer.valueOf(catOrder + inner));
-                } else {
-                    Object dest = forced;
-                    if (dest == null && mixed && natural != null && natural != root) {
-                        dest = natural;
-                    }
-                    if (dest != null && dest != root && call(pref, "getParent") != dest) {
-                        reparent(pref, dest);
-                    }
+                    continue;
+                }
+                Object dest = forced;
+                if (dest == null && mixed && natural != null && natural != root) {
+                    dest = natural;
+                }
+                if (dest != null && dest != root && call(pref, "getParent") != dest) {
+                    reparent(pref, dest);
+                }
+                if (dirty) {
                     call(pref, "setOrder", Integer.valueOf(inner));
                 }
                 inner += 10;
@@ -216,6 +229,187 @@ public final class SectionHook {
         return false;
     }
 
+    /** Порядок листьев уже как в слое — setOrder не нужен и ломает серую карточку. */
+    private static boolean orderDirty(ArrayList<String> seg, HashMap<String, Object> found) {
+        int prev = Integer.MIN_VALUE;
+        boolean seen = false;
+        for (int i = 0; i < seg.size(); i++) {
+            String token = seg.get(i);
+            if (SectionMap.isDyn(token)) {
+                continue;
+            }
+            if (SectionMap.isSep(token) || HomeOrder.isUser(token)) {
+                return true;
+            }
+            Object pref = found.get(token);
+            if (pref == null || isGroup(pref)) {
+                continue;
+            }
+            Object raw = call(pref, "getOrder");
+            int order = raw instanceof Integer ? (Integer) raw : 0;
+            if (seen && order < prev) {
+                return true;
+            }
+            prev = order;
+            seen = true;
+        }
+        return false;
+    }
+
+    private static void reflow(Object root) {
+        call(root, "notifyHierarchyChanged");
+    }
+
+    /** Свой пункт рисуется как сосед по карточке, без отдельного значка и без своего прямоугольника. */
+    private static void dress(Object pref) {
+        call(pref, "setIconSpaceReserved", Boolean.FALSE);
+        try {
+            XposedHelpers.callMethod(pref, "setIsSupportCardUse", Boolean.TRUE);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Подзаголовок раздувает строку. Фон карточки должен вырасти вместе с ней,
+     * иначе скругление остаётся на старой высоте и строка выпадает из общей карточки.
+     */
+    public static void fitRow(Object pref, Object holder) {
+        if (pref == null || holder == null) {
+            return;
+        }
+        try {
+            Object itemObject = XposedHelpers.getObjectField(holder, "itemView");
+            if (!(itemObject instanceof android.view.View)) {
+                return;
+            }
+            android.view.View item = (android.view.View) itemObject;
+            String key = stringOf(call(pref, "getKey"));
+            boolean ours = key.startsWith("settings_plus_");
+            CharSequence summary = null;
+            Object rawSummary = call(pref, "getSummary");
+            if (rawSummary instanceof CharSequence) {
+                summary = (CharSequence) rawSummary;
+            }
+            boolean hasSummary = summary != null && summary.toString().trim().length() > 0;
+            if (!ours && !hasSummary) {
+                return;
+            }
+            float density = item.getResources().getDisplayMetrics().density;
+            if (ours) {
+                call(pref, "setIconSpaceReserved", Boolean.FALSE);
+            }
+            if (key.contains("_sep_") && !hasSummary) {
+                int thin = Math.round(16f * density);
+                item.setMinimumHeight(thin);
+                android.view.ViewGroup.LayoutParams thinLp = item.getLayoutParams();
+                if (thinLp != null) {
+                    thinLp.height = thin;
+                    item.setLayoutParams(thinLp);
+                }
+            } else if (hasSummary) {
+                int min = Math.round(72f * density);
+                grow(item, min);
+            }
+            paintCard(item, pref);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void grow(android.view.View item, int min) {
+        if (item.getMinimumHeight() < min) {
+            item.setMinimumHeight(min);
+        }
+        android.view.ViewGroup.LayoutParams lp = item.getLayoutParams();
+        if (lp != null && lp.height >= min / 2 && lp.height < min) {
+            lp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+            item.setLayoutParams(lp);
+        }
+        if (!(item instanceof android.view.ViewGroup)) {
+            return;
+        }
+        android.view.ViewGroup group = (android.view.ViewGroup) item;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            android.view.View child = group.getChildAt(i);
+            android.view.ViewGroup.LayoutParams clp = child.getLayoutParams();
+            if (clp != null && clp.height >= min / 2 && clp.height < min) {
+                clp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+                child.setLayoutParams(clp);
+                if (child.getMinimumHeight() < min) {
+                    child.setMinimumHeight(min);
+                }
+            }
+        }
+    }
+
+    /** 1 голова, 2 середина, 3 хвост, 4 одиночка. Так COUI скругляет общую карточку. */
+    private static void paintCard(android.view.View item, Object pref) {
+        int pos = groupPos(pref);
+        if (paintCardOn(item, pos)) {
+            return;
+        }
+        if (item instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) item;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (paintCardOn(group.getChildAt(i), pos)) {
+                    return;
+                }
+            }
+        }
+        try {
+            Class<?> helper = XposedHelpers.findClass(
+                    "com.coui.appcompat.cardlist.COUICardListHelper", pref.getClass().getClassLoader());
+            XposedHelpers.callStaticMethod(helper, "setItemCardBackground", item, Integer.valueOf(pos));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean paintCardOn(android.view.View view, int pos) {
+        try {
+            XposedHelpers.callMethod(view, "setPositionInGroup", Integer.valueOf(pos));
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static int groupPos(Object pref) {
+        Object parent = call(pref, "getParent");
+        if (parent == null || !isGroup(parent)) {
+            return 4;
+        }
+        int count;
+        try {
+            count = (Integer) XposedHelpers.callMethod(parent, "getPreferenceCount");
+        } catch (Throwable t) {
+            return 4;
+        }
+        ArrayList<Object> shown = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            Object child = call(parent, "getPreference", Integer.valueOf(i));
+            if (child == null) {
+                continue;
+            }
+            if (Boolean.FALSE.equals(call(child, "isVisible"))) {
+                continue;
+            }
+            shown.add(child);
+        }
+        int index = shown.indexOf(pref);
+        if (index < 0) {
+            return 0;
+        }
+        if (shown.size() <= 1) {
+            return 4;
+        }
+        if (index == 0) {
+            return 1;
+        }
+        if (index == shown.size() - 1) {
+            return 3;
+        }
+        return 2;
+    }
+
     private static Object cardFor(Object root, Context context, String section, int index, String title) {
         String key = "settings_plus_sec_card_" + section + "_" + index;
         Object existing = call(root, "findPreference", key);
@@ -246,6 +440,7 @@ public final class SectionHook {
             call(pref, "setKey", key);
             call(pref, "setSelectable", Boolean.FALSE);
             call(pref, "setPersistent", Boolean.FALSE);
+            dress(pref);
             call(host, "addPreference", pref);
         }
         call(pref, "setTitle", title.length() == 0 ? " " : title);
@@ -269,6 +464,7 @@ public final class SectionHook {
             call(pref, "setKey", key);
             call(pref, "setPersistent", Boolean.FALSE);
             call(pref, "setSelectable", Boolean.TRUE);
+            dress(pref);
             call(host, "addPreference", pref);
         }
         call(pref, "setTitle", app.title);
