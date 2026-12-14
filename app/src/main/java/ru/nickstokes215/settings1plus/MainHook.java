@@ -738,7 +738,16 @@ IXposedHookZygoteInit {
     /*
      * WARNING - void declaration
      */
+    static void markApplying(boolean on) {
+        sApplyingOrder = on;
+    }
+
     private static void inject(Object object) {
+        Context early = (Context) MainHook.callObject(object, "getContext", new Object[0]);
+        if (SectionHook.owns(object, early)) {
+            SectionHook.apply(object, early);
+            return;
+        }
         MainHook.scheduleQuietPin(object);
         int added = 0;
         Object object2;

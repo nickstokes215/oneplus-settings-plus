@@ -607,6 +607,20 @@ public class SettingsActivity extends Activity {
             row.addView(where);
         }
         row.addView(iconPicker(id));
+        if (SectionMap.has(id)) {
+            Button door = button("Персонализация", 0xFFE7C36A, 0xFF1C1E22);
+            door.setOnClickListener(v -> {
+                Intent intent = new Intent(this, SectionActivity.class);
+                intent.putExtra("section", id);
+                startActivity(intent);
+            });
+            row.addView(door, topGap());
+            TextView doorHint = body("Отдельный слой этого раздела, не продолжение главной.");
+            doorHint.setTextColor(0xFF8E96A3);
+            doorHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            doorHint.setPadding(dp(4), dp(4), 0, 0);
+            row.addView(doorHint);
+        }
         return row;
     }
 

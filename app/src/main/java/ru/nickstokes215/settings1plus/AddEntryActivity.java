@@ -152,6 +152,23 @@ public class AddEntryActivity extends Activity {
             Toast.makeText(this, "Нужны название и приложение", Toast.LENGTH_SHORT).show();
             return;
         }
+        String section = getIntent().getStringExtra("section");
+        if (section != null && SectionMap.has(section)) {
+            ArrayList<UserApps> sectionApps = UserApps.parse(TargetStore.get(this, SectionMap.appsKey(section), ""));
+            String sectionId = "app_" + Long.toString(System.currentTimeMillis(), 36);
+            sectionApps.add(new UserApps(sectionId, title, pkg, icon));
+            TargetStore.put(this, SectionMap.appsKey(section), UserApps.join(sectionApps));
+            ArrayList<String> sectionRows = SectionMap.parseLayout(section, TargetStore.get(this, SectionMap.layoutKey(section), ""));
+            if (!sectionRows.contains(sectionId)) {
+                sectionRows.add(sectionId);
+            }
+            TargetStore.put(this, SectionMap.layoutKey(section), SectionMap.join(sectionRows));
+            TargetStore.put(this, SectionMap.customKey(section), "1");
+            TargetStore.clear(this, DRAFT);
+            Toast.makeText(this, "Пункт добавлен в раздел", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
         ArrayList<UserApps> list = UserApps.parse(TargetStore.get(this, UserApps.KEY, ""));
         String id = "app_" + Long.toString(System.currentTimeMillis(), 36);
         list.add(new UserApps(id, title, pkg, icon));
