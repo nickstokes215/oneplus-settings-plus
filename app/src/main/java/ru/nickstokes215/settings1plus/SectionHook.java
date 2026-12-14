@@ -14,6 +14,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
 
+import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
@@ -28,7 +29,7 @@ public final class SectionHook {
     }
 
     public static boolean owns(Object root, Context context) {
-        String section = sectionOf(context);
+        String section = sectionOf(context, root);
         if (!SectionMap.has(section)) {
             return false;
         }
@@ -36,7 +37,7 @@ public final class SectionHook {
     }
 
     public static void apply(Object root, Context context) {
-        String section = sectionOf(context);
+        String section = sectionOf(context, root);
         if (!SectionMap.has(section) || context == null || root == null) {
             return;
         }
@@ -72,20 +73,17 @@ public final class SectionHook {
                 continue;
             }
             String title = pref(context, SectionMap.titleKey(section, items[i].id));
+            if (title.length() == 0) {
+                title = SectionMap.forcedTitle(items[i].id);
+            }
             if (title.length() > 0 && !"header".equals(items[i].kind)) {
                 call(pref, "setTitle", title);
             }
-            if (!SectionMap.keepsSystemSummary(items[i].id) && !"header".equals(items[i].kind)) {
+            if (!SectionMap.noSubtitle(items[i].id) && !"header".equals(items[i].kind)) {
                 String summary = pref(context, SectionMap.summaryKey(section, items[i].id));
                 if (summary.length() > 0) {
-                    Object layoutBefore = call(pref, "getLayoutResource");
+                    // Двухстрочный макет оставляем: иначе подзаголовок есть в модели, а на строке со стрелкой его не видно.
                     call(pref, "setSummary", summary);
-                    Object layoutAfter = call(pref, "getLayoutResource");
-                    if (layoutBefore instanceof Integer && layoutAfter instanceof Integer
-                            && !layoutBefore.equals(layoutAfter)) {
-                        call(pref, "setLayoutResource", layoutBefore);
-                        call(pref, "setSummary", summary);
-                    }
                 }
             }
             if ("1".equals(pref(context, SectionMap.hideKey(section, items[i].id)))) {
@@ -396,6 +394,19 @@ public final class SectionHook {
             } else if (hasSummary) {
                 int min = Math.round(72f * density);
                 grow(item, min);
+                android.view.View summaryView = item.findViewById(16908304);
+                if (summaryView == null) {
+                    summaryView = findNamed(item, "summary", 0);
+                }
+                if (summaryView instanceof android.widget.TextView) {
+                    summaryView.setVisibility(android.view.View.VISIBLE);
+                    CharSequence shown = ((android.widget.TextView) summaryView).getText();
+                    if (shown == null || shown.toString().trim().length() == 0) {
+                        ((android.widget.TextView) summaryView).setText(summary);
+                    }
+                } else if (summaryView != null) {
+                    summaryView.setVisibility(android.view.View.VISIBLE);
+                }
             }
             paintCard(item, pref);
         } catch (Throwable ignored) {
@@ -609,9 +620,11 @@ public final class SectionHook {
         String fallback = null;
         for (int i = 0; i < items.length; i++) {
             String custom = pref(context, SectionMap.titleKey(section, items[i].id));
+            String forced = SectionMap.forcedTitle(items[i].id);
             boolean customSame = custom.length() > 0 && HomeOrder.norm(custom).equals(key);
+            boolean forcedSame = forced.length() > 0 && HomeOrder.norm(forced).equals(key);
             boolean originalSame = HomeOrder.norm(items[i].title).equals(key);
-            if (!customSame && !originalSame) {
+            if (!customSame && !originalSame && !forcedSame) {
                 continue;
             }
             boolean header = "header".equals(items[i].kind);
@@ -691,13 +704,156 @@ public final class SectionHook {
         return false;
     }
 
-    private static String sectionOf(Context context) {
+    private static String sectionOf(Context context, Object root) {
         Activity activity = activityOf(context);
+        String className = activity == null ? "" : activity.getClass().getName();
+        String title = activity == null || activity.getTitle() == null ? "" : activity.getTitle().toString();
+        String found = SectionMap.sectionOfScreen(title, className);
+        if (found != null) {
+            return found;
+        }
+        String screen = stringOf(call(root, "getTitle"));
+        found = SectionMap.sectionOfScreen(screen, "");
+        if (found != null) {
+            return found;
+        }
+        if (activity != null) {
+            try {
+                Object bar = activity.getActionBar();
+                if (bar != null) {
+                    Object barTitle = call(bar, "getTitle");
+                    found = SectionMap.sectionOfScreen(barTitle == null ? "" : barTitle.toString(), "");
+                    if (found != null) {
+                        return found;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            found = SectionMap.sectionOfScreen(chromeTitle(activity), "");
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** Заголовок тулбара ColorOS. Activity.getTitle() его часто не видит. */
+    static String chromeTitle(Activity activity) {
         if (activity == null) {
+            return "";
+        }
+        try {
+            android.view.View decor = activity.getWindow().getDecorView();
+            return toolbarTitle(decor, 0);
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static String toolbarTitle(android.view.View view, int depth) {
+        if (view == null || depth > 14) {
+            return "";
+        }
+        String name = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        if (name.contains("toolbar")) {
+            Object title = call(view, "getTitle");
+            if (title != null && title.toString().trim().length() > 0) {
+                return title.toString();
+            }
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            int count = Math.min(group.getChildCount(), 8);
+            for (int i = 0; i < count; i++) {
+                String found = toolbarTitle(group.getChildAt(i), depth + 1);
+                if (found.length() > 0) {
+                    return found;
+                }
+            }
+        }
+        return "";
+    }
+
+    private static android.view.View findNamed(android.view.View view, String piece, int depth) {
+        if (view == null || depth > 6) {
             return null;
         }
-        CharSequence title = activity.getTitle();
-        return SectionMap.sectionOfScreen(title == null ? "" : title.toString(), activity.getClass().getName());
+        int id = view.getId();
+        if (id != android.view.View.NO_ID) {
+            try {
+                String entry = view.getResources().getResourceEntryName(id);
+                if (entry != null) {
+                    String low = entry.toLowerCase(java.util.Locale.ROOT);
+                    if (low.contains(piece) && !low.contains("title")) {
+                        return view;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                android.view.View found = findNamed(group.getChildAt(i), piece, depth + 1);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** «Светлый режим» и «Режим затемнения» на экране яркости — в короткие имена. */
+    public static void installThemeLabels(ClassLoader loader) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass("android.widget.TextView", loader);
+            XposedBridge.hookAllMethods(clazz, "setText", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (Boolean.TRUE.equals(THEME_LABEL.get())) {
+                        return;
+                    }
+                    if (!(param.thisObject instanceof android.widget.TextView)) {
+                        return;
+                    }
+                    android.widget.TextView view = (android.widget.TextView) param.thisObject;
+                    CharSequence current = view.getText();
+                    if (current == null) {
+                        return;
+                    }
+                    String next = themeLabel(view.getContext(), current.toString());
+                    if (next == null || next.contentEquals(current)) {
+                        return;
+                    }
+                    THEME_LABEL.set(Boolean.TRUE);
+                    try {
+                        view.setText(next);
+                    } finally {
+                        THEME_LABEL.set(Boolean.FALSE);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static final ThreadLocal<Boolean> THEME_LABEL = new ThreadLocal<Boolean>();
+
+    private static String themeLabel(Context context, String raw) {
+        String key = HomeOrder.norm(raw);
+        if ("светлый режим".equals(key)) {
+            return chosen(context, "disp_light", "Светлая тема");
+        }
+        if ("режим затемнения".equals(key)) {
+            return chosen(context, "disp_dark_card", "Тёмная тема");
+        }
+        return null;
+    }
+
+    private static String chosen(Context context, String id, String fallback) {
+        String custom = pref(context, SectionMap.titleKey("display", id));
+        String show = custom.length() > 0 ? custom : fallback;
+        return show;
     }
 
     private static Activity activityOf(Context context) {

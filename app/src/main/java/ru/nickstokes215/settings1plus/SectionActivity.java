@@ -112,7 +112,7 @@ public class SectionActivity extends Activity {
         Button restart = button("Перезапуск Настроек", 0xFF101114, 0xFFE7C36A);
         restart.setOnClickListener(v -> restartSettings());
         root.addView(restart, topGap());
-        TextView restartHint = body("От root. Гасит Настройки и беспроводные настройки, затем открывает их снова. Wi-Fi без второго пакета не обновляется.");
+        TextView restartHint = body("От root. Гасит Настройки, беспроводные настройки и процесс телефона: мобильная сеть живёт в третьем. Связь на секунду может пропасть. Пакет com.android.phone в области LSPosed отмечается руками.");
         restartHint.setTextColor(0xFF8E96A3);
         restartHint.setPadding(0, dp(8), 0, dp(12));
         root.addView(restartHint);
@@ -255,16 +255,25 @@ public class SectionActivity extends Activity {
                 box.addView(note);
             }
             String custom = TargetStore.get(this, SectionMap.titleKey(section, token), "");
-            box.addView(nameField(token, custom.length() == 0 ? original : custom, original));
+            String forced = SectionMap.forcedTitle(token);
+            String baseline = forced.length() > 0 ? forced : original;
+            String shown = custom.length() == 0 ? baseline : custom;
+            box.addView(nameField(token, shown, baseline));
             if ("header".equals(kind)) {
                 box.addView(sizeLine(storedSize(token), size -> {
                     TargetStore.put(SectionActivity.this, SectionMap.sizeKey(section, token), String.valueOf(size));
                     markCustom();
                 }));
-            } else if (SectionMap.keepsSystemSummary(token)) {
-                TextView locked = body("bt_name".equals(token)
-                        ? "Подзаголовок системный: имя устройства задают сами Настройки."
-                        : "Здесь живой статус. Его не заменяем, чтобы было видно реальное состояние.");
+            } else if (SectionMap.noSubtitle(token)) {
+                String lockedText;
+                if ("bt_name".equals(token)) {
+                    lockedText = "Подзаголовок системный: имя устройства задают сами Настройки.";
+                } else if (SectionMap.isPlainToggle(token)) {
+                    lockedText = "Это переключатель. Подзаголовок здесь не показываем.";
+                } else {
+                    lockedText = "Здесь живой статус. Его не заменяем, чтобы было видно реальное состояние.";
+                }
+                TextView locked = body(lockedText);
                 locked.setTextColor(0xFF8E96A3);
                 locked.setPadding(0, dp(6), 0, 0);
                 box.addView(locked);
@@ -804,7 +813,8 @@ public class SectionActivity extends Activity {
         new Thread(() -> {
             String error = execRoot(
                     "am force-stop com.android.settings\n"
-                    + "am force-stop com.oplus.wirelesssettings || true\n");
+                    + "am force-stop com.oplus.wirelesssettings || true\n"
+                    + "am force-stop com.android.phone || true\n");
             runOnUiThread(() -> {
                 if (error != null) {
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();

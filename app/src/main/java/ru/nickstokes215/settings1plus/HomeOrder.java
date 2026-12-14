@@ -393,7 +393,13 @@ public final class HomeOrder {
         if (key.startsWith("пользователи и аккаунт")) {
             return "users";
         }
-        if (key.startsWith("мобильная сеть")) {
+        if (key.startsWith("мобильная сеть")
+                || key.startsWith("мобильные сет")
+                || key.startsWith("мобильные данн")
+                || key.startsWith("sim-карт")
+                || key.startsWith("сим-карт")
+                || key.startsWith("сотовая сеть")
+                || key.startsWith("сотовая связь")) {
             return "mobile";
         }
         if (key.startsWith("местоположение")) {

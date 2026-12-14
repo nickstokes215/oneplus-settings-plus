@@ -13,6 +13,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 
+import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
@@ -25,6 +26,55 @@ public final class WifiPass {
     private static final String KEY = "settings_plus_wifi_pass";
 
     private WifiPass() {
+    }
+
+    public static void install(ClassLoader loader) {
+        String[] names = {
+                "androidx.preference.Preference",
+                "android.support.v7.preference.Preference",
+                "com.coui.appcompat.preference.COUIPreference",
+                "com.coui.appcompat.preference.COUIJumpPreference"
+        };
+        for (int i = 0; i < names.length; i++) {
+            hookBind(loader, names[i]);
+        }
+    }
+
+    private static void hookBind(ClassLoader loader, String className) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass(className, loader);
+            XposedBridge.hookAllMethods(clazz, "onBindViewHolder", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (!KEY.equals(stringOf(call(param.thisObject, "getKey")))) {
+                        return;
+                    }
+                    if (param.args == null || param.args.length == 0) {
+                        return;
+                    }
+                    Object itemObject;
+                    try {
+                        itemObject = XposedHelpers.getObjectField(param.args[0], "itemView");
+                    } catch (Throwable t) {
+                        return;
+                    }
+                    if (!(itemObject instanceof android.view.View)) {
+                        return;
+                    }
+                    android.view.View item = (android.view.View) itemObject;
+                    hideJump(item);
+                    item.setLongClickable(true);
+                    item.setOnLongClickListener(new android.view.View.OnLongClickListener() {
+                        @Override
+                        public boolean onLongClick(android.view.View v) {
+                            copy(v.getContext(), stringOf(call(param.thisObject, "getSummary")));
+                            return true;
+                        }
+                    });
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     public static boolean owns(Context context) {
@@ -59,6 +109,13 @@ public final class WifiPass {
                 Object screen = call(root, "findPreference", KEY);
                 pref = screen;
             }
+            if (pref != null && pref.getClass().getName().toLowerCase(java.util.Locale.ROOT).contains("jump")) {
+                Object parent = call(pref, "getParent");
+                if (parent != null) {
+                    call(parent, "removePreference", pref);
+                }
+                pref = null;
+            }
             if (pref == null) {
                 pref = newRow(host, context);
                 if (pref == null) {
@@ -68,14 +125,22 @@ public final class WifiPass {
                 call(pref, "setPersistent", Boolean.FALSE);
                 call(pref, "setSelectable", Boolean.TRUE);
                 call(pref, "setIconSpaceReserved", Boolean.FALSE);
+                try {
+                    call(pref, "setWidgetLayoutResource", Integer.valueOf(0));
+                } catch (Throwable ignored) {
+                }
                 call(pref, "setOrder", Integer.valueOf(-50));
                 call(host, "addPreference", pref);
             }
             call(pref, "setTitle", "Пароль");
             call(pref, "setSummary", secret);
             try {
+                call(pref, "setWidgetLayoutResource", Integer.valueOf(0));
+            } catch (Throwable ignored) {
+            }
+            try {
                 ClassLoader loader = pref.getClass().getClassLoader();
-                call(pref, "setOnPreferenceClickListener", copyClick(loader, secret));
+                call(pref, "setOnPreferenceClickListener", copyClick(loader));
             } catch (Throwable ignored) {
             }
             call(host, "notifyHierarchyChanged");
@@ -127,10 +192,11 @@ public final class WifiPass {
     }
 
     private static Object newRow(Object host, Context context) {
+        // Сначала обычная строка без стрелки. Jump рисует «>», как будто это переход.
         String[] names = {
-                "com.coui.appcompat.preference.COUIJumpPreference",
                 "com.coui.appcompat.preference.COUIPreference",
-                "androidx.preference.Preference"
+                "androidx.preference.Preference",
+                "com.coui.appcompat.preference.COUIJumpPreference"
         };
         for (int i = 0; i < names.length; i++) {
             try {
@@ -146,47 +212,228 @@ public final class WifiPass {
         return null;
     }
 
+    /** Пароль только этой страницы. Чужую сеть и текущее подключение не подставляем. */
     private static String secretOf(Context context) {
         Activity activity = activityOf(context);
-        String fromPage = activity == null ? "" : fromPage(activity);
-        if (fromPage.length() > 0) {
-            return fromPage;
+        String ssid = pageSsid(activity);
+        if (!usableSsid(ssid)) {
+            return "неизвестно";
         }
-        String ssid = activity == null ? "" : ssidHint(activity);
+        String fromEntry = passwordFromEntry(activity, ssid);
+        if (fromEntry.length() > 0) {
+            return fromEntry;
+        }
         String fromList = fromSaved(context, ssid);
         if (fromList.length() > 0) {
             return fromList;
         }
-        if (ssid.length() == 0) {
-            return "Пароль не найден. Открой свойства уже сохранённой сети.";
-        }
-        return "Для «" + ssid + "» пароль в сохранённых сетях не нашёлся.";
+        return "неизвестно";
     }
 
-    private static String fromPage(Activity activity) {
+    private static String pageSsid(Activity activity) {
+        if (activity == null) {
+            return "";
+        }
+        String fromIntent = ssidFromIntent(activity);
+        if (usableSsid(fromIntent)) {
+            return fromIntent;
+        }
         ArrayList<Object> bag = new ArrayList<>();
+        bag.add(activity);
         collectFragments(activity, bag);
         for (int i = 0; i < bag.size(); i++) {
-            String found = dig(bag.get(i), 0);
-            if (found.length() > 0) {
+            String found = ssidFromObject(bag.get(i), 0);
+            if (usableSsid(found)) {
                 return found;
             }
         }
-        Class<?> clazz = activity.getClass();
+        String title = unquote(stringOf(activity.getTitle())).trim();
+        if (usableSsid(title)) {
+            return title;
+        }
+        String chrome = unquote(SectionHook.chromeTitle(activity)).trim();
+        if (usableSsid(chrome)) {
+            return chrome;
+        }
+        return "";
+    }
+
+    private static String ssidFromIntent(Activity activity) {
+        try {
+            Intent intent = activity.getIntent();
+            if (intent == null || intent.getExtras() == null) {
+                return "";
+            }
+            for (String key : intent.getExtras().keySet()) {
+                if (key == null) {
+                    continue;
+                }
+                String low = key.toLowerCase(java.util.Locale.ROOT);
+                if (!low.contains("ssid") && !low.contains("wifientry") && !low.contains("networkname")
+                        && !low.contains("ap_name") && !low.contains("apname")) {
+                    continue;
+                }
+                Object value = intent.getExtras().get(key);
+                if (!(value instanceof String) && !(value instanceof CharSequence)) {
+                    continue;
+                }
+                String text = unquote(value.toString()).trim();
+                if (usableSsid(text)) {
+                    return text;
+                }
+                String parsed = ssidFromEntryKey(value.toString());
+                if (usableSsid(parsed)) {
+                    return parsed;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    /** Имя сети только из поля этой страницы, не из списка всех сохранённых. */
+    private static String ssidFromObject(Object object, int depth) {
+        if (object == null || depth > 2) {
+            return "";
+        }
+        Class<?> clazz = object.getClass();
+        while (clazz != null && clazz != Object.class) {
+            Field[] fields = clazz.getDeclaredFields();
+            for (int i = 0; i < fields.length; i++) {
+                String name = fields[i].getName().toLowerCase(java.util.Locale.ROOT);
+                if (!isEntryField(name)) {
+                    continue;
+                }
+                try {
+                    fields[i].setAccessible(true);
+                    Object value = fields[i].get(object);
+                    String ssid = ssidOf(value);
+                    if (usableSsid(ssid)) {
+                        return ssid;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            clazz = clazz.getSuperclass();
+        }
+        if (depth >= 2) {
+            return "";
+        }
+        clazz = object.getClass();
         while (clazz != null && clazz != Object.class) {
             Field[] fields = clazz.getDeclaredFields();
             for (int i = 0; i < fields.length; i++) {
                 try {
                     fields[i].setAccessible(true);
-                    Object value = fields[i].get(activity);
+                    Object value = fields[i].get(object);
                     if (value == null) {
                         continue;
                     }
-                    String name = value.getClass().getName();
-                    if (!name.contains("Wifi") && !name.contains("AccessPoint")) {
+                    String type = value.getClass().getName();
+                    if (!type.contains("Wifi") && !type.contains("Controller") && !type.contains("Detail")) {
                         continue;
                     }
-                    String found = dig(value, 1);
+                    if (type.startsWith("java.")) {
+                        continue;
+                    }
+                    String nested = ssidFromObject(value, depth + 1);
+                    if (usableSsid(nested)) {
+                        return nested;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            clazz = clazz.getSuperclass();
+        }
+        return "";
+    }
+
+    private static boolean isEntryField(String name) {
+        if (name.contains("list") || name.contains("manager") || name.contains("cache") || name.contains("listener")) {
+            return false;
+        }
+        return name.contains("wifientry")
+                || name.contains("accesspoint")
+                || name.contains("wificonfig")
+                || name.equals("mentry")
+                || name.equals("mconfig");
+    }
+
+    private static String ssidOf(Object entry) {
+        if (entry == null) {
+            return "";
+        }
+        String type = entry.getClass().getName();
+        if (type.contains("WifiConfiguration")) {
+            return unquote(stringOf(read(entry, "SSID"))).trim();
+        }
+        String ssid = unquote(stringOf(call(entry, "getSsid"))).trim();
+        if (usableSsid(ssid)) {
+            return ssid;
+        }
+        ssid = unquote(stringOf(call(entry, "getSsidStr"))).trim();
+        if (usableSsid(ssid)) {
+            return ssid;
+        }
+        ssid = unquote(stringOf(call(entry, "getTitle"))).trim();
+        if (usableSsid(ssid)) {
+            return ssid;
+        }
+        return unquote(stringOf(read(entry, "SSID"))).trim();
+    }
+
+    private static boolean usableSsid(String text) {
+        if (text == null) {
+            return false;
+        }
+        String n = HomeOrder.norm(unquote(text).trim());
+        if (n.length() == 0 || n.length() > 32) {
+            return false;
+        }
+        if (n.equals("null") || n.equals("0x") || n.equals("<unknown ssid>")) {
+            return false;
+        }
+        if (n.contains("об этой сети") || n.contains("network detail") || n.contains("сведен")) {
+            return false;
+        }
+        if (n.equals("wi-fi") || n.equals("wifi") || n.equals("wlan")) {
+            return false;
+        }
+        return true;
+    }
+
+    private static String passwordFromEntry(Activity activity, String ssid) {
+        if (activity == null) {
+            return "";
+        }
+        String want = HomeOrder.norm(unquote(ssid));
+        ArrayList<Object> bag = new ArrayList<>();
+        bag.add(activity);
+        collectFragments(activity, bag);
+        for (int i = 0; i < bag.size(); i++) {
+            String found = passFromObject(bag.get(i), want, 0);
+            if (found.length() > 0) {
+                return found;
+            }
+        }
+        return "";
+    }
+
+    private static String passFromObject(Object object, String want, int depth) {
+        if (object == null || depth > 2) {
+            return "";
+        }
+        Class<?> clazz = object.getClass();
+        while (clazz != null && clazz != Object.class) {
+            Field[] fields = clazz.getDeclaredFields();
+            for (int i = 0; i < fields.length; i++) {
+                String name = fields[i].getName().toLowerCase(java.util.Locale.ROOT);
+                if (!isEntryField(name)) {
+                    continue;
+                }
+                try {
+                    fields[i].setAccessible(true);
+                    String found = passOf(fields[i].get(object), want);
                     if (found.length() > 0) {
                         return found;
                     }
@@ -194,6 +441,66 @@ public final class WifiPass {
                 }
             }
             clazz = clazz.getSuperclass();
+        }
+        if (depth >= 2) {
+            return "";
+        }
+        clazz = object.getClass();
+        while (clazz != null && clazz != Object.class) {
+            Field[] fields = clazz.getDeclaredFields();
+            for (int i = 0; i < fields.length; i++) {
+                try {
+                    fields[i].setAccessible(true);
+                    Object value = fields[i].get(object);
+                    if (value == null) {
+                        continue;
+                    }
+                    String type = value.getClass().getName();
+                    if (!type.contains("Wifi") && !type.contains("Controller") && !type.contains("Detail")) {
+                        continue;
+                    }
+                    if (type.startsWith("java.")) {
+                        continue;
+                    }
+                    String nested = passFromObject(value, want, depth + 1);
+                    if (nested.length() > 0) {
+                        return nested;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            clazz = clazz.getSuperclass();
+        }
+        return "";
+    }
+
+    private static String passOf(Object entry, String want) {
+        if (entry == null) {
+            return "";
+        }
+        String type = entry.getClass().getName();
+        if (type.contains("WifiConfiguration")) {
+            if (!want.equals(HomeOrder.norm(unquote(stringOf(read(entry, "SSID")))))) {
+                return "";
+            }
+            return fromConfig(entry);
+        }
+        if (!want.equals(HomeOrder.norm(ssidOf(entry)))) {
+            return "";
+        }
+        Object config = call(entry, "getWifiConfiguration");
+        if (config != null) {
+            String secret = fromConfig(config);
+            if (secret.length() > 0) {
+                return secret;
+            }
+        }
+        String direct = unquote(stringOf(call(entry, "getPassword")));
+        if (direct.length() == 0) {
+            direct = unquote(stringOf(call(entry, "getPsk")));
+        }
+        if (direct.length() > 0 && !direct.equals("null") && !direct.equals("*")) {
+            return direct;
         }
         return "";
     }
@@ -216,64 +523,6 @@ public final class WifiPass {
             } catch (Throwable ignored) {
             }
         }
-    }
-
-    private static String dig(Object object, int depth) {
-        if (object == null || depth > 3) {
-            return "";
-        }
-        String type = object.getClass().getName();
-        if (type.contains("WifiConfiguration")) {
-            return fromConfig(object);
-        }
-        if (depth > 0 && (type.startsWith("java.") || type.startsWith("android.view.") || type.startsWith("android.widget."))) {
-            return "";
-        }
-        Class<?> clazz = object.getClass();
-        while (clazz != null && clazz != Object.class) {
-            Field[] fields = clazz.getDeclaredFields();
-            for (int i = 0; i < fields.length; i++) {
-                try {
-                    fields[i].setAccessible(true);
-                    Object value = fields[i].get(object);
-                    if (value == null) {
-                        continue;
-                    }
-                    String name = value.getClass().getName();
-                    if (name.contains("WifiConfiguration")) {
-                        String secret = fromConfig(value);
-                        if (secret.length() > 0) {
-                            return secret;
-                        }
-                    }
-                    if (name.contains("WifiEntry") || name.contains("AccessPoint")) {
-                        Object config = call(value, "getWifiConfiguration");
-                        if (config != null) {
-                            String secret = fromConfig(config);
-                            if (secret.length() > 0) {
-                                return secret;
-                            }
-                        }
-                        String direct = unquote(stringOf(call(value, "getPassword")));
-                        if (direct.length() == 0) {
-                            direct = unquote(stringOf(call(value, "getPsk")));
-                        }
-                        if (direct.length() > 0 && !direct.equals("null")) {
-                            return direct;
-                        }
-                    }
-                    if (depth < 2 && !name.startsWith("java.") && !name.startsWith("android.")) {
-                        String nested = dig(value, depth + 1);
-                        if (nested.length() > 0) {
-                            return nested;
-                        }
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-            clazz = clazz.getSuperclass();
-        }
-        return "";
     }
 
     private static String fromConfig(Object config) {
@@ -326,67 +575,94 @@ public final class WifiPass {
         return "";
     }
 
-    private static String ssidHint(Activity activity) {
-        try {
-            Intent intent = activity.getIntent();
-            if (intent != null && intent.getExtras() != null) {
-                for (String key : intent.getExtras().keySet()) {
-                    Object value = intent.getExtras().get(key);
-                    if (!(value instanceof String)) {
-                        continue;
-                    }
-                    String text = unquote((String) value).trim();
-                    if (text.length() == 0 || text.length() > 32 || text.contains(" ")) {
-                        continue;
-                    }
-                    String low = key.toLowerCase(java.util.Locale.ROOT);
-                    if (low.contains("ssid") || low.contains("wifi")) {
-                        return text;
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
+    private static String ssidFromEntryKey(String raw) {
+        if (raw == null) {
+            return "";
         }
-        try {
-            Object wm = activity.getSystemService(Context.WIFI_SERVICE);
-            Object info = XposedHelpers.callMethod(wm, "getConnectionInfo");
-            String ssid = unquote(stringOf(call(info, "getSSID")));
-            if (ssid.length() > 0 && !ssid.equals("<unknown ssid>") && !ssid.equals("0x")) {
-                return ssid;
-            }
-        } catch (Throwable ignored) {
+        String text = raw;
+        int mark = text.indexOf("STANDARD:");
+        if (mark >= 0) {
+            text = text.substring(mark + "STANDARD:".length());
+        }
+        int open = text.indexOf('"');
+        int close = open >= 0 ? text.indexOf('"', open + 1) : -1;
+        if (open >= 0 && close > open) {
+            return text.substring(open + 1, close);
         }
         return "";
     }
 
-    private static Object copyClick(ClassLoader loader, String secret) {
+    private static void hideJump(android.view.View view) {
+        if (view == null) {
+            return;
+        }
+        int id = view.getId();
+        if (id == 16908312) {
+            view.setVisibility(android.view.View.GONE);
+        } else if (id != android.view.View.NO_ID) {
+            try {
+                String entry = view.getResources().getResourceEntryName(id);
+                if (entry != null) {
+                    String low = entry.toLowerCase(java.util.Locale.ROOT);
+                    if (low.contains("jump") || low.contains("arrow") || low.contains("assign")) {
+                        view.setVisibility(android.view.View.GONE);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                hideJump(group.getChildAt(i));
+            }
+        }
+    }
+
+    private static Object copyClick(ClassLoader loader) {
         Class<?> clazz;
         try {
             clazz = XposedHelpers.findClass("androidx.preference.Preference$OnPreferenceClickListener", loader);
         } catch (Throwable t) {
             clazz = XposedHelpers.findClass("android.support.v7.preference.Preference$OnPreferenceClickListener", loader);
         }
-        final String text = secret;
         return Proxy.newProxyInstance(loader, new Class[] {clazz}, (proxy, method, args) -> {
             if (!"onPreferenceClick".equals(method.getName()) || args == null || args.length == 0) {
                 return Boolean.FALSE;
             }
-            if (text.startsWith("У этой") || text.startsWith("Пароль не") || text.startsWith("Для «")) {
+            String live = stringOf(call(args[0], "getSummary"));
+            if (placeholder(live)) {
                 return Boolean.TRUE;
             }
             Context context = (Context) call(args[0], "getContext");
-            if (context == null) {
-                return Boolean.TRUE;
-            }
-            try {
-                ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
-                clipboard.setPrimaryClip(ClipData.newPlainText("wifi", text));
-                Toast.makeText(context, "Пароль скопирован", Toast.LENGTH_SHORT).show();
-            } catch (Throwable t) {
-                Toast.makeText(context, "Скопировать не вышло", Toast.LENGTH_SHORT).show();
-            }
+            copy(context, live);
             return Boolean.TRUE;
         });
+    }
+
+    private static boolean placeholder(String text) {
+        if (text == null) {
+            return true;
+        }
+        String n = text.trim();
+        return n.length() == 0
+                || n.equals("неизвестно")
+                || n.startsWith("У этой")
+                || n.startsWith("Пароль не")
+                || n.startsWith("Для «");
+    }
+
+    private static void copy(Context context, String text) {
+        if (context == null || placeholder(text)) {
+            return;
+        }
+        try {
+            ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newPlainText("wifi", text));
+            Toast.makeText(context, "Пароль скопирован", Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            Toast.makeText(context, "Скопировать не вышло", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private static String unquote(String raw) {

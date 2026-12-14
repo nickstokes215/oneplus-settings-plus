@@ -76,7 +76,8 @@ public final class SectionMap {
                 row("loc_emergency", "Экстренные оповещения")
         });
         MAP.put("display", new Item[] {
-                block("disp_theme", "Светлый режим"),
+                row("disp_light", "Светлый режим"),
+                row("disp_dark_card", "Режим затемнения"),
                 row("disp_schedule", "Запланировано"),
                 row("disp_dark", "Настройки режима затемнения"),
                 header("disp_bright_h", "Яркость"),
@@ -150,7 +151,7 @@ public final class SectionMap {
                 "loc_safe", "loc_quake", "loc_share", "loc_precise", "loc_timeline", "loc_emergency"
         });
         LAYOUT.put("display", new String[] {
-                "disp_theme", "disp_schedule", "disp_dark", "cap:disp_bright_h",
+                "disp_light", "disp_dark_card", "disp_schedule", "disp_dark", "cap:disp_bright_h",
                 "dyn:disp_slider", "disp_auto", "brk",
                 "disp_color", "disp_eye", "disp_tone", "brk",
                 "disp_font", "disp_scale", "brk",
@@ -271,6 +272,9 @@ public final class SectionMap {
         }
         if (id.endsWith("_maybe") || id.indexOf("_seek_") >= 0) {
             return null;
+        }
+        if ("disp_theme".equals(id)) {
+            return "disp_light";
         }
         if ("wifi_saved".equals(id) || "dyn:wifi_saved".equals(id)) {
             return "cap:wifi_saved";
@@ -423,6 +427,36 @@ public final class SectionMap {
         return "sec_size_" + section + "_" + id;
     }
 
+    /** Короткие имена двух карточек темы. Пусто — системный заголовок не подменяется. */
+    public static String forcedTitle(String id) {
+        if ("disp_light".equals(id)) {
+            return "Светлая тема";
+        }
+        if ("disp_dark_card".equals(id)) {
+            return "Тёмная тема";
+        }
+        return "";
+    }
+
+    /** Подзаголовок не показываем: живой статус или сам переключатель. */
+    public static boolean noSubtitle(String id) {
+        return keepsSystemSummary(id) || isPlainToggle(id);
+    }
+
+    /** Строка-переключатель. Подзаголовок на ней не задаётся. */
+    public static boolean isPlainToggle(String id) {
+        return "mobile_auto".equals(id)
+                || "mobile_incall".equals(id)
+                || "mobile_roam".equals(id)
+                || "loc_main".equals(id)
+                || "disp_tone".equals(id)
+                || "disp_attention".equals(id)
+                || "snd_vib_level".equals(id)
+                || "snd_fx_set".equals(id)
+                || "snd_haptic".equals(id)
+                || "share_quick".equals(id);
+    }
+
     /** Подзаголовок системный: живой статус или имя, которым управляют сами Настройки. */
     public static boolean keepsSystemSummary(String id) {
         if (id == null) {
@@ -480,8 +514,8 @@ public final class SectionMap {
 
     /** Короткая пометка, почему пункт не стоит дробить поимённо. */
     public static String note(String id) {
-        if ("disp_theme".equals(id)) {
-            return "Светлый режим и режим затемнения — один блок, не две строки.";
+        if ("disp_light".equals(id) || "disp_dark_card".equals(id)) {
+            return "Две карточки рядом. Длинное системное имя на экране меняется на короткое.";
         }
         return "";
     }
@@ -521,7 +555,19 @@ public final class SectionMap {
             }
         }
         foldNamedGaps(rows);
+        placeThemeTwin(rows);
         return rows;
+    }
+
+    private static void placeThemeTwin(ArrayList<String> rows) {
+        if (rows.contains("disp_dark_card")) {
+            return;
+        }
+        int at = rows.indexOf("disp_light");
+        if (at < 0) {
+            return;
+        }
+        rows.add(at + 1, "disp_dark_card");
     }
 
     private static boolean hasCap(ArrayList<String> rows, String id) {
@@ -577,7 +623,12 @@ public final class SectionMap {
                 && !name.contains("config")) {
             return "wifi";
         }
-        if (name.contains("mobilenetwork")) {
+        if (name.contains("mobilenetwork")
+                || name.contains("simsettings")
+                || name.contains("mobilesettings")
+                || name.contains("siminfo")
+                || name.contains("multisim")
+                || name.contains("simmanagement")) {
             return "mobile";
         }
         if (name.contains("locationsettings")) {

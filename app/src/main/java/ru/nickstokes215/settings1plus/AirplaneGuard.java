@@ -44,9 +44,15 @@ public final class AirplaneGuard {
         hookClick(loader, "androidx.preference.TwoStatePreference", "onClick");
         hookClick(loader, "android.support.v7.preference.TwoStatePreference", "onClick");
         hookClick(loader, "com.coui.appcompat.preference.COUISwitchPreference", "onClick");
+        hookClick(loader, "com.coui.appcompat.preference.COUISwitchWithDividerPreference", "performClick");
+        hookClick(loader, "com.coui.appcompat.preference.COUISwitchWithDividerPreference", "onClick");
         hookChange(loader, "androidx.preference.Preference");
         hookChange(loader, "android.support.v7.preference.Preference");
         hookSwitchView(loader);
+        hookBar(loader, "com.android.settings.widget.SettingsMainSwitchBar");
+        hookBar(loader, "com.android.settingslib.widget.MainSwitchBar");
+        hookBar(loader, "com.android.settingslib.widget.SettingsMainSwitchBar");
+        hookBar(loader, "com.coui.appcompat.preference.COUISwitchBar");
         XposedBridge.log((String) "SettingsPlus: подтверждение переключателей");
     }
 
@@ -358,6 +364,10 @@ public final class AirplaneGuard {
         if (air != null) {
             return air;
         }
+        // «Включить геолокацию» на OxygenOS часто не класс *Switch, а строка со своим виджетом.
+        if (exactKind(title) == Kind.GPS || keyKind(key) == Kind.GPS) {
+            return Kind.GPS;
+        }
         if (!isSwitch(pref)) {
             return null;
         }
@@ -398,7 +408,139 @@ public final class AirplaneGuard {
             }
             parent = box.getParent();
         }
+        String row = rowTitle(button);
+        if (row.length() > 0) {
+            Kind fromRow = exactOrAir(row);
+            if (fromRow != null) {
+                return fromRow;
+            }
+        }
+        return kindFromLabels(button);
+    }
+
+    /** Заголовок строки списка, не подпись всего экрана. */
+    private static String rowTitle(android.view.View start) {
+        android.view.View cursor = start;
+        for (int hop = 0; hop < 8 && cursor != null; hop++) {
+            android.view.View title = cursor.findViewById(16908310);
+            if (title instanceof TextView) {
+                CharSequence text = ((TextView) title).getText();
+                if (text != null && text.toString().trim().length() > 0) {
+                    return text.toString();
+                }
+            }
+            android.view.ViewParent parent = cursor.getParent();
+            if (!(parent instanceof android.view.View)) {
+                break;
+            }
+            String name = ((android.view.View) parent).getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("recyclerview") || name.contains("listview") || name.contains("adapterview")) {
+                break;
+            }
+            cursor = (android.view.View) parent;
+        }
+        return "";
+    }
+
+    /** Нажатие по плашке, а не по самому тумблеру: pressed стоит на родителе. */
+    private static boolean pressedInChain(android.view.View start) {
+        android.view.View cursor = start;
+        for (int hop = 0; hop < 8 && cursor != null; hop++) {
+            if (cursor.isPressed()) {
+                return true;
+            }
+            android.view.ViewParent parent = cursor.getParent();
+            if (!(parent instanceof android.view.View)) {
+                break;
+            }
+            cursor = (android.view.View) parent;
+        }
+        return false;
+    }
+
+    /** Текст на строке, даже если у заголовка не стандартный id. */
+    private static Kind kindFromLabels(android.view.View start) {
+        android.view.View cursor = start;
+        for (int hop = 0; hop < 8 && cursor != null; hop++) {
+            Kind found = labelKind(cursor, 0);
+            if (found != null) {
+                return found;
+            }
+            android.view.ViewParent parent = cursor.getParent();
+            if (!(parent instanceof android.view.View)) {
+                break;
+            }
+            String name = ((android.view.View) parent).getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("recyclerview") || name.contains("listview") || name.contains("adapterview")) {
+                break;
+            }
+            cursor = (android.view.View) parent;
+        }
         return null;
+    }
+
+    private static Kind labelKind(android.view.View view, int depth) {
+        if (view == null || depth > 8) {
+            return null;
+        }
+        if (view instanceof TextView) {
+            CharSequence text = ((TextView) view).getText();
+            if (text != null) {
+                Kind kind = exactOrAir(text.toString());
+                if (kind != null) {
+                    return kind;
+                }
+            }
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            int count = Math.min(group.getChildCount(), 12);
+            for (int i = 0; i < count; i++) {
+                Kind kind = labelKind(group.getChildAt(i), depth + 1);
+                if (kind != null) {
+                    return kind;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Верхний переключатель экрана. Класса может не быть — тогда молча пропускаем. */
+    private static void hookBar(ClassLoader loader, String className) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass(className, loader);
+            XposedBridge.hookAllMethods(clazz, "setChecked", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof android.view.View)) {
+                        return;
+                    }
+                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Boolean)) {
+                        return;
+                    }
+                    android.view.View bar = (android.view.View) param.thisObject;
+                    if (!pressedInChain(bar)) {
+                        return;
+                    }
+                    Kind kind = null;
+                    Object title = call(bar, "getTitle");
+                    if (title != null) {
+                        kind = exactOrAir(title.toString());
+                    }
+                    if (kind == null) {
+                        kind = kindFromLabels(bar);
+                    }
+                    if (kind == null) {
+                        return;
+                    }
+                    boolean enabling = (Boolean) param.args[0];
+                    if (block(bar.getContext(), kind, enabling, replay(param))) {
+                        param.setResult(null);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     private static Kind exactOrAir(String raw) {
@@ -439,7 +581,8 @@ public final class AirplaneGuard {
         if (n.equals("nfc")) {
             return Kind.NFC;
         }
-        if (n.equals("включить геолокацию") || n.equals("использовать геолокацию")
+        if (n.equals("включить геолокацию") || n.startsWith("включить геолокацию ")
+                || n.equals("использовать геолокацию") || n.startsWith("использовать геолокацию ")
                 || n.equals("геолокация") || n.equals("use location") || n.equals("gps")) {
             return Kind.GPS;
         }
@@ -457,7 +600,9 @@ public final class AirplaneGuard {
         if (k.equals("toggle_nfc") || k.equals("nfc_switch")) {
             return Kind.NFC;
         }
-        if (k.equals("use_location") || k.equals("location_switch") || k.equals("location_toggle")) {
+        if (k.equals("use_location") || k.equals("location_switch") || k.equals("location_toggle")
+                || k.equals("oplus_location_enable") || k.equals("location_master_switch")
+                || k.equals("main_toggle_location") || k.equals("key_location_toggle")) {
             return Kind.GPS;
         }
         return null;
@@ -496,6 +641,29 @@ public final class AirplaneGuard {
                     boolean enabling = !button.isChecked();
                     if (block(button.getContext(), kind, enabling, replay(param))) {
                         param.setResult(Boolean.FALSE);
+                    }
+                }
+            });
+            XposedBridge.hookAllMethods(clazz, "setChecked", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof android.widget.CompoundButton)) {
+                        return;
+                    }
+                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Boolean)) {
+                        return;
+                    }
+                    android.widget.CompoundButton button = (android.widget.CompoundButton) param.thisObject;
+                    if (!pressedInChain(button)) {
+                        return;
+                    }
+                    Kind kind = kindOfView(button);
+                    if (kind == null) {
+                        return;
+                    }
+                    boolean enabling = (Boolean) param.args[0];
+                    if (block(button.getContext(), kind, enabling, replay(param))) {
+                        param.setResult(null);
                     }
                 }
             });
