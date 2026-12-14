@@ -77,7 +77,7 @@ public class SectionActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
 
         root.addView(title(SectionMap.screenTitle(section), 26));
-        TextView lead = body("Персонализация этого раздела. Тяни за ⋮⋮. Золотая строка — граница карточки. Серая — живой блок, его не меняем. Пустой подзаголовок не затирает системный текст.");
+        TextView lead = body("Персонализация этого раздела. Тяни за ⋮⋮. Золотая строка без имени — граница карточки. Отступ с полем — название карточки и размер шрифта. Серая строка — живой блок, его состав не меняем. Пустой подзаголовок не затирает системный текст. Где статус живой, поля подзаголовка нет.");
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -186,6 +186,28 @@ public class SectionActivity extends Activity {
             hint.setTextColor(0xFF8E96A3);
             col.addView(hint);
             return box;
+        } else if (SectionMap.isCap(token)) {
+            GradientDrawable mark = new GradientDrawable();
+            mark.setColor(0xFF2C261C);
+            mark.setCornerRadius(dp(16));
+            mark.setStroke(dp(1), 0xFFE7C36A);
+            box.setBackground(mark);
+            String id = SectionMap.capId(token);
+            box.addView(label("Отступ"));
+            String original = SectionMap.capDefaultTitle(id);
+            String custom = TargetStore.get(this, SectionMap.titleKey(section, id), "");
+            box.addView(nameField(id, custom.length() == 0 ? original : custom, original));
+            box.addView(sizeLine(storedSize(id), size -> {
+                TargetStore.put(SectionActivity.this, SectionMap.sizeKey(section, id), String.valueOf(size));
+                markCustom();
+            }));
+            TextView hint = body(SectionMap.capNote(id));
+            hint.setTextColor(0xFF8E96A3);
+            hint.setPadding(0, dp(6), 0, 0);
+            box.addView(hint);
+            if ("1".equals(TargetStore.get(this, SectionMap.hideKey(section, id), ""))) {
+                box.setAlpha(0.45f);
+            }
         } else if (SectionMap.isBrk(token)) {
             GradientDrawable mark = new GradientDrawable();
             mark.setColor(0xFF2C261C);
@@ -199,6 +221,13 @@ public class SectionActivity extends Activity {
         } else if (HomeOrder.isGap(token)) {
             box.addView(label("Отступ, новая карточка"));
             box.addView(gapField(token, index));
+            box.addView(sizeLine(HomeOrder.gapSize(token), size -> {
+                if (index < 0 || index >= rows.size() || !HomeOrder.isGap(rows.get(index))) {
+                    return;
+                }
+                rows.set(index, HomeOrder.gapToken(HomeOrder.gapTitle(rows.get(index)), size));
+                saveLayout();
+            }));
         } else if (SectionMap.isSep(token)) {
             box.addView(label("Разделитель внутри карточки"));
             box.addView(sepField(token, index));
@@ -227,8 +256,22 @@ public class SectionActivity extends Activity {
             }
             String custom = TargetStore.get(this, SectionMap.titleKey(section, token), "");
             box.addView(nameField(token, custom.length() == 0 ? original : custom, original));
-            String summary = TargetStore.get(this, SectionMap.summaryKey(section, token), "");
-            box.addView(summaryField(token, summary));
+            if ("header".equals(kind)) {
+                box.addView(sizeLine(storedSize(token), size -> {
+                    TargetStore.put(SectionActivity.this, SectionMap.sizeKey(section, token), String.valueOf(size));
+                    markCustom();
+                }));
+            } else if (SectionMap.keepsSystemSummary(token)) {
+                TextView locked = body("bt_name".equals(token)
+                        ? "Подзаголовок системный: имя устройства задают сами Настройки."
+                        : "Здесь живой статус. Его не заменяем, чтобы было видно реальное состояние.");
+                locked.setTextColor(0xFF8E96A3);
+                locked.setPadding(0, dp(6), 0, 0);
+                box.addView(locked);
+            } else {
+                String summary = TargetStore.get(this, SectionMap.summaryKey(section, token), "");
+                box.addView(summaryField(token, summary));
+            }
             if ("1".equals(TargetStore.get(this, SectionMap.hideKey(section, token), ""))) {
                 box.setAlpha(0.45f);
             }
@@ -236,7 +279,25 @@ public class SectionActivity extends Activity {
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        if (HomeOrder.isGap(token) || SectionMap.isSep(token) || SectionMap.isBrk(token) || HomeOrder.isUser(token)) {
+        if (SectionMap.isCap(token)) {
+            String id = SectionMap.capId(token);
+            SectionMap.Item capItem = SectionMap.item(section, id);
+            if (capItem != null && "header".equals(capItem.kind)) {
+                boolean hidden = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, id), ""));
+                Button hide = tiny(hidden ? "Показать" : "Скрыть");
+                hide.setOnClickListener(v -> {
+                    boolean now = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, id), ""));
+                    if (now) {
+                        TargetStore.clear(this, SectionMap.hideKey(section, id));
+                    } else {
+                        TargetStore.put(this, SectionMap.hideKey(section, id), "1");
+                    }
+                    markCustom();
+                    paint();
+                });
+                actions.addView(hide);
+            }
+        } else if (HomeOrder.isGap(token) || SectionMap.isSep(token) || SectionMap.isBrk(token) || HomeOrder.isUser(token)) {
             Button remove = tiny("Убрать");
             remove.setOnClickListener(v -> removeAt(index));
             LinearLayout.LayoutParams removeLp = new LinearLayout.LayoutParams(
@@ -261,11 +322,65 @@ public class SectionActivity extends Activity {
             hideLp.leftMargin = dp(8);
             actions.addView(hide, hideLp);
         }
-        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        actionsLp.topMargin = dp(8);
-        box.addView(actions, actionsLp);
+        if (actions.getChildCount() > 0) {
+            LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            actionsLp.topMargin = dp(8);
+            box.addView(actions, actionsLp);
+        }
         return box;
+    }
+
+    private int storedSize(String id) {
+        String raw = TargetStore.get(this, SectionMap.sizeKey(section, id), "");
+        if (raw.length() == 0) {
+            return HomeOrder.TEXT_DEFAULT;
+        }
+        return HomeOrder.clampSize(raw);
+    }
+
+    private LinearLayout sizeLine(int initial, final SizePick pick) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(0, dp(8), 0, 0);
+        TextView caption = body("Шрифт названия");
+        caption.setTextColor(0xFFB7BDC7);
+        line.addView(caption, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final int[] size = new int[] {HomeOrder.clampSize(initial)};
+        final TextView value = body(String.valueOf(size[0]));
+        value.setTextColor(0xFFF4F6F8);
+        value.setGravity(Gravity.CENTER);
+        value.setMinWidth(dp(36));
+        Button minus = tiny("−");
+        Button plus = tiny("+");
+        minus.setOnClickListener(v -> {
+            if (size[0] <= 11) {
+                return;
+            }
+            size[0] = size[0] - 1;
+            value.setText(String.valueOf(size[0]));
+            pick.onSize(size[0]);
+        });
+        plus.setOnClickListener(v -> {
+            if (size[0] >= 28) {
+                return;
+            }
+            size[0] = size[0] + 1;
+            value.setText(String.valueOf(size[0]));
+            pick.onSize(size[0]);
+        });
+        line.addView(minus);
+        line.addView(value);
+        LinearLayout.LayoutParams plusLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plusLp.leftMargin = dp(6);
+        line.addView(plus, plusLp);
+        return line;
+    }
+
+    private interface SizePick {
+        void onSize(int size);
     }
 
     private EditText nameField(String id, String value, String original) {
@@ -373,7 +488,8 @@ public class SectionActivity extends Activity {
         int at = rows.size();
         for (int i = rows.size() - 1; i >= 0; i--) {
             String id = rows.get(i);
-            if (!HomeOrder.isGap(id) && !SectionMap.isSep(id) && !SectionMap.isBrk(id)) {
+            if (!HomeOrder.isGap(id) && !SectionMap.isSep(id) && !SectionMap.isBrk(id)
+                    && !SectionMap.isCap(id) && !SectionMap.isDyn(id)) {
                 at = i;
                 break;
             }
@@ -418,7 +534,7 @@ public class SectionActivity extends Activity {
 
     private String kindLabel(String kind) {
         if ("header".equals(kind)) {
-            return "Подпись над карточкой";
+            return "Отступ";
         }
         if ("block".equals(kind)) {
             return "Системный блок. Состав живой, подпись можно сменить";

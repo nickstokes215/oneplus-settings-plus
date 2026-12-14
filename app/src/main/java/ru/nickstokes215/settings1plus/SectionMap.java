@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
  * Карта внутренних экранов Настроек OnePlus Open, OxygenOS 15.
  * Слой не общий: у каждого раздела главной свой список.
  * Отступ (gap) начинает новую карточку. Разделитель (sep) — строка внутри текущей карточки.
+ * cap — уже существующая подпись карточки: имя и размер шрифта, состав под ней не трогаем.
  */
 public final class SectionMap {
 
@@ -125,12 +126,12 @@ public final class SectionMap {
                 row("sys_dev", "Возможности разработчика"),
                 row("sys_recommend", "Рекомендуемые сервисы")
         });
-        // brk — граница серой карточки. dyn — живой кусок: в слое только подпись, на телефоне его не трогаем.
+        // brk — граница без своего имени. cap — подпись карточки, её можно переименовать. dyn — живой кусок без своей подписи.
         LAYOUT.put("wifi", new String[] {
-                "wifi_main", "wifi_assist", "brk", "dyn:wifi_saved", "brk", "dyn:wifi_avail"
+                "wifi_main", "wifi_assist", "cap:wifi_saved", "cap:wifi_avail"
         });
         LAYOUT.put("bluetooth", new String[] {
-                "bt_main", "bt_name", "brk", "dyn:bt_paired", "brk", "dyn:bt_avail"
+                "bt_main", "bt_name", "cap:bt_paired", "cap:bt_avail"
         });
         LAYOUT.put("mobile", new String[] {
                 "dyn:mobile_sims", "brk",
@@ -145,29 +146,27 @@ public final class SectionMap {
                 "share_multi", "share_iphone", "share_windows", "share_cast", "share_sensor", "share_quick"
         });
         LAYOUT.put("location", new String[] {
-                "loc_main", "brk",
-                "loc_manage", "loc_scan", "brk",
-                "dyn:loc_recent", "brk",
+                "loc_main", "cap:loc_manage", "loc_scan", "cap:loc_recent", "brk",
                 "loc_safe", "loc_quake", "loc_share", "loc_precise", "loc_timeline", "loc_emergency"
         });
         LAYOUT.put("display", new String[] {
-                "disp_theme", "disp_schedule", "disp_dark", "brk",
-                "disp_bright_h", "dyn:disp_slider", "disp_auto", "brk",
+                "disp_theme", "disp_schedule", "disp_dark", "cap:disp_bright_h",
+                "dyn:disp_slider", "disp_auto", "brk",
                 "disp_color", "disp_eye", "disp_tone", "brk",
                 "disp_font", "disp_scale", "brk",
-                "disp_o1", "disp_sharp", "disp_video", "brk",
+                "cap:disp_o1", "disp_sharp", "disp_video", "brk",
                 "disp_rotate", "disp_timeout", "disp_attention", "disp_hz", "disp_full", "brk",
                 "dyn:disp_seek"
         });
         LAYOUT.put("sound", new String[] {
                 "snd_captions", "brk",
-                "snd_vib_ring", "snd_vib_level", "snd_mute_media", "snd_dnd", "brk",
-                "snd_vol", "dyn:snd_sliders", "brk",
+                "snd_vib_ring", "snd_vib_level", "snd_mute_media", "snd_dnd", "cap:snd_vol",
+                "dyn:snd_sliders", "brk",
                 "snd_key", "brk",
                 "snd_app_vol", "brk",
-                "snd_ring", "snd_ringtone", "snd_notify", "snd_more_sounds", "brk",
-                "snd_fx", "snd_fx_set", "brk",
-                "snd_haptic_h", "snd_haptic", "brk",
+                "cap:snd_ring", "snd_ringtone", "snd_notify", "snd_more_sounds", "brk",
+                "cap:snd_fx", "snd_fx_set", "brk",
+                "cap:snd_haptic_h", "snd_haptic", "brk",
                 "snd_more", "brk",
                 "dyn:snd_seek"
         });
@@ -273,23 +272,28 @@ public final class SectionMap {
         if (id.endsWith("_maybe") || id.indexOf("_seek_") >= 0) {
             return null;
         }
-        if ("wifi_saved".equals(id)) {
-            return "dyn:wifi_saved";
+        if ("wifi_saved".equals(id) || "dyn:wifi_saved".equals(id)) {
+            return "cap:wifi_saved";
         }
-        if ("wifi_avail".equals(id)) {
-            return "dyn:wifi_avail";
+        if ("wifi_avail".equals(id) || "dyn:wifi_avail".equals(id)) {
+            return "cap:wifi_avail";
         }
-        if ("bt_paired".equals(id)) {
-            return "dyn:bt_paired";
+        if ("bt_paired".equals(id) || "dyn:bt_paired".equals(id)) {
+            return "cap:bt_paired";
         }
-        if ("bt_avail".equals(id)) {
-            return "dyn:bt_avail";
+        if ("bt_avail".equals(id) || "dyn:bt_avail".equals(id)) {
+            return "cap:bt_avail";
+        }
+        if ("loc_recent".equals(id) || "dyn:loc_recent".equals(id)) {
+            return "cap:loc_recent";
+        }
+        if ("loc_manage".equals(id) || "disp_bright_h".equals(id) || "disp_o1".equals(id)
+                || "snd_vol".equals(id) || "snd_ring".equals(id) || "snd_fx".equals(id)
+                || "snd_haptic_h".equals(id)) {
+            return "cap:" + id;
         }
         if ("mobile_sims".equals(id)) {
             return "dyn:mobile_sims";
-        }
-        if ("loc_recent".equals(id)) {
-            return "dyn:loc_recent";
         }
         if ("disp_slider".equals(id)) {
             return "dyn:disp_slider";
@@ -298,6 +302,70 @@ public final class SectionMap {
             return "dyn:snd_sliders";
         }
         return id;
+    }
+
+    /** Подпись уже существующей карточки. Хук меняет имя и размер, детей не переписывает. */
+    public static boolean isCap(String token) {
+        return token != null && token.startsWith("cap:") && token.length() > 4;
+    }
+
+    public static String capId(String token) {
+        if (!isCap(token)) {
+            return "";
+        }
+        String rest = token.substring(4);
+        int cut = rest.indexOf(':');
+        return cut < 0 ? rest : rest.substring(0, cut);
+    }
+
+    public static String capDefaultTitle(String id) {
+        if ("wifi_saved".equals(id)) {
+            return "Сохранённые сети";
+        }
+        if ("wifi_avail".equals(id)) {
+            return "Доступные сети";
+        }
+        if ("bt_paired".equals(id)) {
+            return "Сопряжённые устройства";
+        }
+        if ("bt_avail".equals(id)) {
+            return "Доступные устройства";
+        }
+        if ("loc_recent".equals(id)) {
+            return "Недавние запросы местоположения";
+        }
+        for (int i = 0; i < SECTIONS.length; i++) {
+            Item item = item(SECTIONS[i], id);
+            if (item != null) {
+                return item.title;
+            }
+        }
+        return "";
+    }
+
+    public static String capNote(String id) {
+        if ("wifi_saved".equals(id)) {
+            return "Список под этой подписью постоянно обновляется. Состав сетей здесь не задаётся.";
+        }
+        if ("wifi_avail".equals(id)) {
+            return "Доступные сети и кнопка «Обновить» остаются живыми.";
+        }
+        if ("bt_paired".equals(id)) {
+            return "Список сопряжённых устройств живой, поимённо не меняется.";
+        }
+        if ("bt_avail".equals(id)) {
+            return "Устройства рядом — живой список, его не переписываем.";
+        }
+        if ("loc_recent".equals(id)) {
+            return "Приложения в списке живые, поимённо не меняются.";
+        }
+        if ("disp_bright_h".equals(id)) {
+            return "Подпись над ползунком яркости. Сам ползунок системный.";
+        }
+        if ("snd_vol".equals(id)) {
+            return "Подпись над ползунками громкости. Уровни не трогаем.";
+        }
+        return "Название карточки на экране телефона. Пункты под ним остаются системными.";
     }
 
     public static boolean isSep(String token) {
@@ -350,6 +418,39 @@ public final class SectionMap {
         return "sec_hide_" + section + "_" + id;
     }
 
+    /** Размер шрифта подписи карточки. Пусто — системный размер не трогаем. Диапазон 11–28, как на главной. */
+    public static String sizeKey(String section, String id) {
+        return "sec_size_" + section + "_" + id;
+    }
+
+    /** Подзаголовок системный: живой статус или имя, которым управляют сами Настройки. */
+    public static boolean keepsSystemSummary(String id) {
+        if (id == null) {
+            return false;
+        }
+        if ("bt_name".equals(id)) {
+            return true;
+        }
+        return "mobile_calls".equals(id)
+                || "mobile_inet".equals(id)
+                || "mobile_data".equals(id)
+                || "mobile_usage".equals(id)
+                || "mobile_esim".equals(id)
+                || "mobile_beacon".equals(id)
+                || "share_hotspot".equals(id)
+                || "share_vpn".equals(id)
+                || "share_nfc".equals(id)
+                || "share_dns".equals(id)
+                || "share_windows".equals(id)
+                || "share_cast".equals(id)
+                || "disp_schedule".equals(id)
+                || "disp_sharp".equals(id)
+                || "disp_video".equals(id)
+                || "disp_hz".equals(id)
+                || "snd_ringtone".equals(id)
+                || "snd_notify".equals(id);
+    }
+
     /** Подсказка в пустом поле. На телефон не пишется, пока человек сам не введёт текст. */
     public static String summaryHint(String id) {
         if (id == null) {
@@ -394,7 +495,7 @@ public final class SectionMap {
                 if (id == null || id.length() == 0) {
                     continue;
                 }
-                boolean marker = HomeOrder.isGap(id) || isSep(id) || isBrk(id) || isDyn(id);
+                boolean marker = HomeOrder.isGap(id) || isSep(id) || isBrk(id) || isDyn(id) || isCap(id);
                 if (!marker && rows.contains(id)) {
                     continue;
                 }
@@ -409,14 +510,38 @@ public final class SectionMap {
         ArrayList<String> defaults = defaultLayout(section);
         for (int i = 0; i < defaults.size(); i++) {
             String id = defaults.get(i);
-            if (isBrk(id) || HomeOrder.isGap(id) || isSep(id)) {
+            if (isBrk(id) || HomeOrder.isGap(id) || isSep(id) || isCap(id) || isDyn(id)) {
+                continue;
+            }
+            if (hasCap(rows, id)) {
                 continue;
             }
             if (!rows.contains(id)) {
                 rows.add(id);
             }
         }
+        foldNamedGaps(rows);
         return rows;
+    }
+
+    private static boolean hasCap(ArrayList<String> rows, String id) {
+        for (int i = 0; i < rows.size(); i++) {
+            if (isCap(rows.get(i)) && id.equals(capId(rows.get(i)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Имя уже на отступе. Отдельная пустая граница прямо перед ним не нужна. */
+    private static void foldNamedGaps(ArrayList<String> rows) {
+        for (int i = 0; i < rows.size() - 1; ) {
+            if (isBrk(rows.get(i)) && isCap(rows.get(i + 1))) {
+                rows.remove(i);
+                continue;
+            }
+            i++;
+        }
     }
 
     public static String join(ArrayList<String> rows) {

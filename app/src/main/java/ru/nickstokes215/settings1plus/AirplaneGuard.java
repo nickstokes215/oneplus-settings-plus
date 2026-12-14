@@ -23,8 +23,12 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import java.util.Map;
 
-/** Подтверждение перед сменой авиарежима в приложении Настройки. */
+/** Подтверждение перед авиарежимом, Wi-Fi, Bluetooth, геолокацией и NFC. Один тумблер модуля на все пять. */
 public final class AirplaneGuard {
+
+    private enum Kind {
+        AIR, WIFI, BT, GPS, NFC
+    }
 
     private static final ThreadLocal<Boolean> PASS = new ThreadLocal<Boolean>();
     private static volatile boolean showing;
@@ -42,7 +46,8 @@ public final class AirplaneGuard {
         hookClick(loader, "com.coui.appcompat.preference.COUISwitchPreference", "onClick");
         hookChange(loader, "androidx.preference.Preference");
         hookChange(loader, "android.support.v7.preference.Preference");
-        XposedBridge.log((String) "SettingsPlus: авиарежим под защитой");
+        hookSwitchView(loader);
+        XposedBridge.log((String) "SettingsPlus: подтверждение переключателей");
     }
 
     private static void hookClick(ClassLoader loader, String className, final String method) {
@@ -51,11 +56,12 @@ public final class AirplaneGuard {
             XposedBridge.hookAllMethods(clazz, method, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!isPlane(param.thisObject)) {
+                    Kind kind = kindOf(param.thisObject);
+                    if (kind == null) {
                         return;
                     }
                     boolean enabling = !checked(param.thisObject);
-                    if (block(contextOf(param.thisObject), enabling, replay(param))) {
+                    if (block(contextOf(param.thisObject), kind, enabling, replay(param))) {
                         param.setResult(null);
                     }
                 }
@@ -70,11 +76,12 @@ public final class AirplaneGuard {
             XposedBridge.hookAllMethods(clazz, "callChangeListener", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!isPlane(param.thisObject)) {
+                    Kind kind = kindOf(param.thisObject);
+                    if (kind == null) {
                         return;
                     }
                     boolean enabling = nextFromArg(param, !checked(param.thisObject));
-                    if (block(contextOf(param.thisObject), enabling, replay(param))) {
+                    if (block(contextOf(param.thisObject), kind, enabling, replay(param))) {
                         param.setResult(Boolean.FALSE);
                     }
                 }
@@ -90,14 +97,14 @@ public final class AirplaneGuard {
                 try {
                     XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args);
                 } catch (Throwable throwable) {
-                    XposedBridge.log((String) ("SettingsPlus: авиарежим " + throwable));
+                    XposedBridge.log((String) ("SettingsPlus: подтверждение " + throwable));
                 }
             }
         };
     }
 
     /** true — исходный вызов надо отменить, ждём кнопку. */
-    public static boolean block(Context context, final boolean enabling, final Runnable replay) {
+    public static boolean block(Context context, final Kind kind, final boolean enabling, final Runnable replay) {
         if (Boolean.TRUE.equals(PASS.get())) {
             return false;
         }
@@ -121,10 +128,10 @@ public final class AirplaneGuard {
                     return;
                 }
                 try {
-                    showMaterial(activity, enabling, replay);
+                    showMaterial(activity, kind, enabling, replay);
                 } catch (Throwable throwable) {
                     showing = false;
-                    XposedBridge.log((String) ("SettingsPlus: диалог авиарежима " + throwable));
+                    XposedBridge.log((String) ("SettingsPlus: диалог подтверждения " + throwable));
                     PASS.set(Boolean.TRUE);
                     try {
                         replay.run();
@@ -142,63 +149,52 @@ public final class AirplaneGuard {
         return true;
     }
 
-    /** Карточка в духе Material 3: скругление 28, тон и две кнопки. */
-    private static void showMaterial(final Activity activity, boolean enabling, final Runnable replay) {
+    /** Карточка без значка: заголовок по центру, у обеих кнопок явный контур. */
+    private static void showMaterial(final Activity activity, Kind kind, boolean enabling, final Runnable replay) {
         final boolean dark = (activity.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        final int surface = dark ? 0xFF1C1B1F : 0xFFFFFBFE;
-        final int onSurface = dark ? 0xFFE6E1E5 : 0xFF1C1B1F;
-        final int variant = dark ? 0xFFCAC4D0 : 0xFF49454F;
-        final int primary = dark ? 0xFFD0BCFF : 0xFF6750A4;
-        final int onPrimary = dark ? 0xFF381E72 : 0xFFFFFFFF;
-        final int container = dark ? 0xFF4F378B : 0xFFEADDFF;
+        final int surface = dark ? 0xFF17181B : 0xFFF7F8FA;
+        final int onSurface = dark ? 0xFFF4F6F8 : 0xFF16181C;
+        final int variant = dark ? 0xFFB7BDC7 : 0xFF4E5662;
+        final int stroke = dark ? 0xFF8B93A0 : 0xFF6E7682;
+        final int accent = dark ? 0xFFE7C36A : 0xFF8A6420;
+        final int accentFill = dark ? 0xFF2A2618 : 0xFFFFF6E4;
+        final int accentText = dark ? 0xFFF6E7B8 : 0xFF5C430C;
 
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(activity, 24);
-        panel.setPadding(pad, pad, pad, dp(activity, 16));
+        panel.setPadding(pad, dp(activity, 22), pad, dp(activity, 18));
         GradientDrawable plate = new GradientDrawable();
         plate.setColor(surface);
         plate.setCornerRadius(dp(activity, 28));
+        plate.setStroke(dp(activity, 1), dark ? 0xFF3A3E46 : 0xFFE2E5EA);
         panel.setBackground(plate);
-        panel.setElevation(dp(activity, 6));
-
-        TextView badge = new TextView(activity);
-        badge.setText("\u2708");
-        badge.setGravity(Gravity.CENTER);
-        badge.setTextColor(primary);
-        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        badge.setIncludeFontPadding(false);
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(container);
-        badge.setBackground(circle);
-        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48));
-        badgeLp.bottomMargin = dp(activity, 16);
-        panel.addView(badge, badgeLp);
+        panel.setElevation(dp(activity, 8));
 
         TextView title = new TextView(activity);
-        title.setText("Авиарежим");
+        title.setText(titleOf(kind));
         title.setTextColor(onSurface);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        title.setGravity(Gravity.CENTER);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         title.setPadding(0, 0, 0, dp(activity, 12));
-        panel.addView(title);
+        panel.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView body = new TextView(activity);
-        body.setText(enabling
-                ? "Сейчас включится авиарежим. Сотовая связь, Wi-Fi и Bluetooth отключатся."
-                : "Сейчас выключится авиарежим. Связь снова включится.");
+        body.setText(bodyOf(kind, enabling));
         body.setTextColor(variant);
-        body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        body.setLineSpacing(dp(activity, 2), 1f);
+        body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        body.setLineSpacing(dp(activity, 3), 1f);
         panel.addView(body);
 
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.END);
+        row.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rowLp.topMargin = dp(activity, 20);
+        rowLp.topMargin = dp(activity, 22);
         panel.addView(row, rowLp);
 
         final Dialog dialog = new Dialog(activity);
@@ -208,7 +204,7 @@ public final class AirplaneGuard {
         dialog.setOnCancelListener(d -> showing = false);
         dialog.setOnDismissListener(d -> showing = false);
 
-        TextView cancel = materialButton(activity, "Отмена", primary, 0, false);
+        TextView cancel = materialButton(activity, "Отмена", onSurface, 0x00000000, stroke, false);
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -216,12 +212,11 @@ public final class AirplaneGuard {
                 dialog.dismiss();
             }
         });
-        row.addView(cancel);
+        row.addView(cancel, new LinearLayout.LayoutParams(0, dp(activity, 48), 1f));
 
-        TextView ok = materialButton(activity, enabling ? "Включить" : "Отключить", onPrimary, primary, true);
-        LinearLayout.LayoutParams okLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        okLp.leftMargin = dp(activity, 8);
+        TextView ok = materialButton(activity, enabling ? "Включить" : "Отключить", accentText, accentFill, accent, true);
+        LinearLayout.LayoutParams okLp = new LinearLayout.LayoutParams(0, dp(activity, 48), 1f);
+        okLp.leftMargin = dp(activity, 10);
         ok.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -250,29 +245,70 @@ public final class AirplaneGuard {
         }
     }
 
-    private static TextView materialButton(Context context, String label, int text, int fill, boolean filled) {
+    private static TextView materialButton(Context context, String label, int text, int fill, int stroke, boolean strong) {
         TextView view = new TextView(context);
         view.setText(label);
         view.setTextColor(text);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        if (strong) {
+            view.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        }
         view.setGravity(Gravity.CENTER);
-        view.setMinHeight(dp(context, 40));
-        int h = dp(context, 16);
-        int v = dp(context, 10);
-        view.setPadding(h, v, h, v);
+        view.setMinHeight(dp(context, 48));
+        int h = dp(context, 12);
+        view.setPadding(h, 0, h, 0);
         view.setClickable(true);
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(context, 20));
-        if (filled) {
-            bg.setColor(fill);
-        } else {
-            bg.setColor(0);
-        }
+        bg.setCornerRadius(dp(context, 14));
+        bg.setColor(fill);
+        bg.setStroke(dp(context, 2), stroke);
         view.setBackground(bg);
         return view;
     }
 
-    /** Пустое значение и «1» — диалог включён. «0» — выключен. */
+    private static String titleOf(Kind kind) {
+        if (kind == Kind.WIFI) {
+            return "Wi-Fi";
+        }
+        if (kind == Kind.BT) {
+            return "Bluetooth";
+        }
+        if (kind == Kind.GPS) {
+            return "Геолокация";
+        }
+        if (kind == Kind.NFC) {
+            return "NFC";
+        }
+        return "Авиарежим";
+    }
+
+    private static String bodyOf(Kind kind, boolean enabling) {
+        if (kind == Kind.WIFI) {
+            return enabling
+                    ? "Сейчас включится Wi-Fi. Телефон начнёт искать сети и сможет подключиться к уже сохранённой."
+                    : "Сейчас выключится Wi-Fi. Беспроводные сети отключатся, интернет по Wi-Fi пропадёт.";
+        }
+        if (kind == Kind.BT) {
+            return enabling
+                    ? "Сейчас включится Bluetooth. Телефон сможет снова соединиться с наушниками, часами и другими сопряжёнными устройствами."
+                    : "Сейчас выключится Bluetooth. Сопряжённые устройства отключатся, пока его снова не включат.";
+        }
+        if (kind == Kind.GPS) {
+            return enabling
+                    ? "Сейчас включится геолокация. Приложения с разрешением снова смогут узнавать, где находится телефон."
+                    : "Сейчас выключится геолокация. Карты и другие приложения не будут получать местоположение, пока её не включат.";
+        }
+        if (kind == Kind.NFC) {
+            return enabling
+                    ? "Сейчас включится NFC. Оплата телефоном и обмен с метками сработают, когда устройство поднесут вплотную."
+                    : "Сейчас выключится NFC. Оплата телефоном и быстрый обмен перестанут работать, пока его не включат.";
+        }
+        return enabling
+                ? "Сейчас включится авиарежим. Сотовая связь, Wi-Fi и Bluetooth отключатся, звонки и мобильный интернет пропадут."
+                : "Сейчас выключится авиарежим. Связь сможет включиться снова. Это занимает несколько секунд.";
+    }
+
+    /** Пустое значение и «1» — диалоги включены. «0» — выключены. Один ключ на все пять переключателей. */
     private static boolean confirmOn(Context context) {
         String value = readPref(context, "airplane_confirm");
         return value == null || value.length() == 0 || !"0".equals(value);
@@ -312,16 +348,159 @@ public final class AirplaneGuard {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
-    private static boolean isPlane(Object pref) {
+    private static Kind kindOf(Object pref) {
+        if (pref == null) {
+            return null;
+        }
         String key = text(call(pref, "getKey"));
-        String title = text(call(pref, "getTitle"));
-        String blob = (key + " " + title).toLowerCase();
-        return blob.contains("airplane")
+        String title = text(call(pref, "getTitle")).trim();
+        Kind air = airplaneKind(key + " " + title);
+        if (air != null) {
+            return air;
+        }
+        if (!isSwitch(pref)) {
+            return null;
+        }
+        Kind exact = exactKind(title);
+        if (exact != null) {
+            return exact;
+        }
+        return keyKind(key);
+    }
+
+    /** Короткое имя на самом переключателе. Длинный текст рядом не берём, чтобы не ловить чужие строки. */
+    private static Kind kindOfView(android.widget.CompoundButton button) {
+        String cn = button.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        if (cn.contains("radio")) {
+            return null;
+        }
+        CharSequence own = button.getContentDescription();
+        if (own == null || own.toString().trim().length() == 0) {
+            own = button.getText();
+        }
+        Kind fromOwn = own == null ? null : exactOrAir(own.toString());
+        if (fromOwn != null) {
+            return fromOwn;
+        }
+        android.view.ViewParent parent = button.getParent();
+        for (int hop = 0; parent instanceof android.view.View && hop < 4; hop++) {
+            android.view.View box = (android.view.View) parent;
+            String boxName = box.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (boxName.contains("switchbar") || boxName.contains("mainswitch")) {
+                try {
+                    java.lang.reflect.Method method = box.getClass().getMethod("getTitle");
+                    Object title = method.invoke(box);
+                    if (title != null) {
+                        return exactOrAir(title.toString());
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            parent = box.getParent();
+        }
+        return null;
+    }
+
+    private static Kind exactOrAir(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String n = HomeOrder.norm(raw);
+        if (n.length() == 0 || n.length() > 48) {
+            return null;
+        }
+        Kind exact = exactKind(raw);
+        if (exact != null) {
+            return exact;
+        }
+        return airplaneKind(raw);
+    }
+
+    private static Kind airplaneKind(String raw) {
+        String blob = HomeOrder.norm(raw);
+        if (blob.contains("airplane")
                 || blob.contains("aeroplane")
                 || blob.contains("авиареж")
                 || blob.contains("flight mode")
-                || blob.contains("режим полёта")
-                || blob.contains("режим полета");
+                || blob.contains("режим полета")) {
+            return Kind.AIR;
+        }
+        return null;
+    }
+
+    private static Kind exactKind(String title) {
+        String n = HomeOrder.norm(title);
+        if (n.equals("wi-fi") || n.equals("wifi") || n.equals("wlan") || n.equals("вай-фай") || n.equals("вайфай")) {
+            return Kind.WIFI;
+        }
+        if (n.equals("bluetooth") || n.equals("блутуз") || n.equals("блютуз")) {
+            return Kind.BT;
+        }
+        if (n.equals("nfc")) {
+            return Kind.NFC;
+        }
+        if (n.equals("включить геолокацию") || n.equals("использовать геолокацию")
+                || n.equals("геолокация") || n.equals("use location") || n.equals("gps")) {
+            return Kind.GPS;
+        }
+        return null;
+    }
+
+    private static Kind keyKind(String key) {
+        String k = HomeOrder.norm(key).replace(" ", "");
+        if (k.equals("toggle_wifi") || k.equals("main_toggle_wifi") || k.equals("wifi_switch")) {
+            return Kind.WIFI;
+        }
+        if (k.equals("bluetooth_switch") || k.equals("toggle_bluetooth") || k.equals("bt_switch")) {
+            return Kind.BT;
+        }
+        if (k.equals("toggle_nfc") || k.equals("nfc_switch")) {
+            return Kind.NFC;
+        }
+        if (k.equals("use_location") || k.equals("location_switch") || k.equals("location_toggle")) {
+            return Kind.GPS;
+        }
+        return null;
+    }
+
+    private static boolean isSwitch(Object pref) {
+        String name = pref.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        if (name.contains("jump") || name.contains("category") || name.contains("seek") || name.contains("slider")) {
+            return false;
+        }
+        if (!(name.contains("switch") || name.contains("checkbox") || name.contains("twostate") || name.contains("toggle"))) {
+            return false;
+        }
+        try {
+            pref.getClass().getMethod("isChecked");
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void hookSwitchView(ClassLoader loader) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass("android.widget.CompoundButton", loader);
+            XposedBridge.hookAllMethods(clazz, "performClick", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof android.widget.CompoundButton)) {
+                        return;
+                    }
+                    android.widget.CompoundButton button = (android.widget.CompoundButton) param.thisObject;
+                    Kind kind = kindOfView(button);
+                    if (kind == null) {
+                        return;
+                    }
+                    boolean enabling = !button.isChecked();
+                    if (block(button.getContext(), kind, enabling, replay(param))) {
+                        param.setResult(Boolean.FALSE);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     private static boolean checked(Object pref) {

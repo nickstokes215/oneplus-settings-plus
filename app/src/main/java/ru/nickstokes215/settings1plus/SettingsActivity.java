@@ -1759,8 +1759,8 @@ public class SettingsActivity extends Activity {
     private LinearLayout airplaneCard() {
         LinearLayout card = card();
         card.addView(label("Поведение"));
-        card.addView(title("Авиарежим", 20, true));
-        card.addView(body("Спрашивать подтверждение, когда в системных Настройках нажимаешь авиарежим. По умолчанию диалог включён."));
+        card.addView(title("Подтверждение", 20, true));
+        card.addView(body("Спрашивать, когда в Настройках меняешь авиарежим, Wi-Fi, Bluetooth, геолокацию или NFC. По умолчанию диалог включён. Отдельных тумблеров на каждый пункт нет."));
         boolean on = !"0".equals(TargetStore.get(this, "airplane_confirm", "1"));
         Switch toggle = new Switch(this);
         airplaneSwitch = toggle;

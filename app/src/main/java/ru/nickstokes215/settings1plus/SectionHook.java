@@ -50,6 +50,7 @@ public final class SectionHook {
             ArrayList<String> layout = SectionMap.parseLayout(section, pref(context, SectionMap.layoutKey(section)));
             boolean custom = "1".equals(pref(context, SectionMap.customKey(section)));
             paint(found, section, context);
+            paintCaps(root, section, context, layout);
             if (custom) {
                 place(root, context, section, layout, found);
                 reflow(root);
@@ -71,18 +72,20 @@ public final class SectionHook {
                 continue;
             }
             String title = pref(context, SectionMap.titleKey(section, items[i].id));
-            if (title.length() > 0) {
+            if (title.length() > 0 && !"header".equals(items[i].kind)) {
                 call(pref, "setTitle", title);
             }
-            String summary = pref(context, SectionMap.summaryKey(section, items[i].id));
-            if (summary.length() > 0) {
-                Object layoutBefore = call(pref, "getLayoutResource");
-                call(pref, "setSummary", summary);
-                Object layoutAfter = call(pref, "getLayoutResource");
-                if (layoutBefore instanceof Integer && layoutAfter instanceof Integer
-                        && !layoutBefore.equals(layoutAfter)) {
-                    call(pref, "setLayoutResource", layoutBefore);
+            if (!SectionMap.keepsSystemSummary(items[i].id) && !"header".equals(items[i].kind)) {
+                String summary = pref(context, SectionMap.summaryKey(section, items[i].id));
+                if (summary.length() > 0) {
+                    Object layoutBefore = call(pref, "getLayoutResource");
                     call(pref, "setSummary", summary);
+                    Object layoutAfter = call(pref, "getLayoutResource");
+                    if (layoutBefore instanceof Integer && layoutAfter instanceof Integer
+                            && !layoutBefore.equals(layoutAfter)) {
+                        call(pref, "setLayoutResource", layoutBefore);
+                        call(pref, "setSummary", summary);
+                    }
                 }
             }
             if ("1".equals(pref(context, SectionMap.hideKey(section, items[i].id)))) {
@@ -91,10 +94,44 @@ public final class SectionHook {
         }
     }
 
+    /** Имя и размер уже стоящей подписи. Новую карточку не создаём, живой список под ней не трогаем. */
+    private static void paintCaps(Object root, String section, Context context, ArrayList<String> layout) {
+        for (int i = 0; i < layout.size(); i++) {
+            String token = layout.get(i);
+            if (!SectionMap.isCap(token)) {
+                continue;
+            }
+            String id = SectionMap.capId(token);
+            String custom = pref(context, SectionMap.titleKey(section, id));
+            String fallback = SectionMap.capDefaultTitle(id);
+            Object group = null;
+            if (custom.length() > 0) {
+                group = findGroupByTitle(root, custom);
+            }
+            if (group == null && fallback.length() > 0) {
+                group = findGroupByTitle(root, fallback);
+            }
+            if (group == null) {
+                continue;
+            }
+            int sp = 0;
+            String rawSize = pref(context, SectionMap.sizeKey(section, id));
+            if (rawSize.length() > 0) {
+                sp = HomeOrder.clampSize(rawSize);
+            }
+            MainHook.styleSectionTitle(group, custom.length() > 0 ? custom : null, sp);
+            SectionMap.Item item = SectionMap.item(section, id);
+            if (item != null && "header".equals(item.kind)) {
+                boolean hidden = "1".equals(pref(context, SectionMap.hideKey(section, id)));
+                call(group, "setVisible", Boolean.valueOf(!hidden));
+            }
+        }
+    }
+
     private static void place(Object root, Context context, String section, ArrayList<String> layout, HashMap<String, Object> found) {
         boolean structural = false;
         for (int i = 0; i < layout.size(); i++) {
-            if (SectionMap.isBrk(layout.get(i))) {
+            if (SectionMap.isBrk(layout.get(i)) || SectionMap.isCap(layout.get(i))) {
                 structural = true;
                 break;
             }
@@ -105,7 +142,7 @@ public final class SectionHook {
         String opener = "";
         for (int i = 0; i < layout.size(); i++) {
             String token = layout.get(i);
-            if (SectionMap.isBrk(token) || HomeOrder.isGap(token)) {
+            if (SectionMap.isBrk(token) || SectionMap.isCap(token) || HomeOrder.isGap(token)) {
                 segments.add(current);
                 openers.add(opener);
                 current = new ArrayList<>();
@@ -129,6 +166,8 @@ public final class SectionHook {
                 made++;
                 if (forced != null && forced != root) {
                     call(forced, "setOrder", Integer.valueOf(catOrder));
+                    String gapTitle = HomeOrder.gapTitle(open);
+                    MainHook.styleSectionTitle(forced, gapTitle.length() == 0 ? null : gapTitle, HomeOrder.gapSize(open));
                 }
             }
             Object natural = firstLeafParent(seg, found);
@@ -137,7 +176,7 @@ public final class SectionHook {
             int inner = 0;
             for (int i = 0; i < seg.size(); i++) {
                 String token = seg.get(i);
-                if (SectionMap.isDyn(token)) {
+                if (SectionMap.isDyn(token) || SectionMap.isCap(token)) {
                     continue;
                 }
                 if (SectionMap.isSep(token)) {
@@ -235,7 +274,7 @@ public final class SectionHook {
         boolean seen = false;
         for (int i = 0; i < seg.size(); i++) {
             String token = seg.get(i);
-            if (SectionMap.isDyn(token)) {
+            if (SectionMap.isDyn(token) || SectionMap.isCap(token)) {
                 continue;
             }
             if (SectionMap.isSep(token) || HomeOrder.isUser(token)) {
@@ -570,10 +609,9 @@ public final class SectionHook {
         String fallback = null;
         for (int i = 0; i < items.length; i++) {
             String custom = pref(context, SectionMap.titleKey(section, items[i].id));
-            boolean same = custom.length() > 0
-                    ? HomeOrder.norm(custom).equals(key)
-                    : HomeOrder.norm(items[i].title).equals(key);
-            if (!same) {
+            boolean customSame = custom.length() > 0 && HomeOrder.norm(custom).equals(key);
+            boolean originalSame = HomeOrder.norm(items[i].title).equals(key);
+            if (!customSame && !originalSame) {
                 continue;
             }
             boolean header = "header".equals(items[i].kind);

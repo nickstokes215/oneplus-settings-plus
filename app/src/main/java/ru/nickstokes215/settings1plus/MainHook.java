@@ -171,7 +171,8 @@ IXposedHookZygoteInit {
         MainHook.hookSoftGap(loadPackageParam.classLoader, "android.support.v7.preference.Preference");
         MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.PreferenceCategory");
         MainHook.hookSoftGap(loadPackageParam.classLoader, "com.coui.appcompat.preference.COUIPreferenceCategory");
-        if (bl2) {
+        if (bl2 || wireless) {
+            // Wi-Fi и часто Bluetooth живут в com.oplus.wirelesssettings. Диалог нужен и там.
             AirplaneGuard.install(loadPackageParam.classLoader);
         }
     }
@@ -1726,6 +1727,53 @@ IXposedHookZygoteInit {
         }
         catch (Throwable throwable) {
             // empty catch block
+        }
+    }
+
+    /**
+     * Подпись категории на экране раздела и размер её шрифта.
+     * title == null или пустой — заголовок не затирать. sp <= 0 — размер не трогать.
+     */
+    public static void styleSectionTitle(Object group, String title, int sp) {
+        if (group == null) {
+            return;
+        }
+        if (sp > 0) {
+            String shown = title == null ? "" : title.trim();
+            if (shown.length() == 0) {
+                try {
+                    Object cur = XposedHelpers.callMethod((Object) group, (String) "getTitle", (Object[]) new Object[0]);
+                    shown = cur == null ? "" : cur.toString();
+                } catch (Throwable ignored) {
+                    shown = "";
+                }
+            }
+            nameGroup(group, shown, sp);
+            poke(group);
+            return;
+        }
+        if (title != null && title.trim().length() > 0) {
+            try {
+                XposedHelpers.callMethod((Object) group, (String) "setTitle", (Object[]) new Object[]{title.trim()});
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** Preference.notifyChanged защищённый. Без тычка размер шрифта ждёт повторной привязки строки. */
+    private static void poke(Object pref) {
+        Class<?> type = pref.getClass();
+        while (type != null) {
+            try {
+                java.lang.reflect.Method method = type.getDeclaredMethod("notifyChanged");
+                method.setAccessible(true);
+                method.invoke(pref);
+                return;
+            } catch (NoSuchMethodException ignored) {
+                type = type.getSuperclass();
+            } catch (Throwable ignored) {
+                return;
+            }
         }
     }
 
