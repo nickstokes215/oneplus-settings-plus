@@ -5,7 +5,7 @@ import android.os.Build;
 import android.view.View;
 import android.view.WindowInsets;
 
-/** Отступ от статус-бара и центрирование на широком экране складного телефона. */
+/** Отступы от выреза и раскладка под OnePlus Open: внешний экран, раскрытый внутренний и flex. */
 public final class Screen {
 
     private Screen() {
@@ -13,6 +13,16 @@ public final class Screen {
 
     public static int dp(Activity activity, int value) {
         return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    /**
+     * Раскрытый внутренний экран Open: окно шире 600 dp и почти квадратное.
+     * Внешний экран уже. Полусложенный flex широкий, но низкий — это не раскрытый вид.
+     * Порог не возвращать к «любая ширина»: иначе две колонки сложатся в узкую полосу.
+     */
+    public static boolean unfolded(Activity activity) {
+        android.content.res.Configuration configuration = activity.getResources().getConfiguration();
+        return configuration.screenWidthDp >= 600 && configuration.screenHeightDp >= 600;
     }
 
     public static void apply(Activity activity, View root) {
@@ -38,11 +48,15 @@ public final class Screen {
                 }
             }
             int extra = dp(activity, 16);
+            android.content.res.Configuration configuration = activity.getResources().getConfiguration();
             int width = activity.getResources().getDisplayMetrics().widthPixels;
-            int max = dp(activity, 640);
             int avail = Math.max(0, width - left - right);
             int side = extra;
-            if (avail > max) {
+            // Flex и альбом внешнего экрана: колонка не шире 640 dp, иначе строка тянется поперёк шарнира.
+            // Раскрытый внутренний экран не зажимать: там две колонки на всю ширину.
+            boolean wideShort = configuration.screenWidthDp >= 600 && configuration.screenHeightDp < 600;
+            int max = dp(activity, 640);
+            if (wideShort && avail > max) {
                 side = (avail - max) / 2;
             }
             view.setPadding(left + side, top + extra, right + side, bottom + extra);

@@ -138,8 +138,8 @@ IXposedHookZygoteInit {
         String string = loadPackageParam.packageName;
         boolean bl2 = "com.android.settings".equals(string);
         boolean bl3 = "com.android.settings.intelligence".equals(string);
+        // Пакета com.android.launcher3 на OnePlus Open нет. Хук на него не вешается.
         boolean bl4 = bl = "com.android.launcher".equals(string)
-                || "com.android.launcher3".equals(string)
                 || "com.oplus.launcher".equals(string)
                 || "com.oplus.uxdesign".equals(string);
         if (!(bl2 || bl3 || bl)) {

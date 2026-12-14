@@ -53,7 +53,7 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="Настройки 1+ (Settings 1+): пункты в Настройках, свои имена, пакеты и значки." />
+            android:value="Кастомизация системных Настроек на OxygenOS 15. Свои имена, пакеты, иконки и порядок." />
         <meta-data
             android:name="xposedminversion"
             android:value="93" />

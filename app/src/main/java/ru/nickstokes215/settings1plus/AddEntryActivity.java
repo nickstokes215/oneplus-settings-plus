@@ -10,9 +10,11 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -31,11 +33,9 @@ public class AddEntryActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         TargetStore.clear(this, DRAFT);
-        int pad = dp(16);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF101114);
-        root.setPadding(pad, pad, pad, pad);
 
         TextView header = new TextView(this);
         header.setText("Новый пункт");
@@ -126,7 +126,16 @@ public class AddEntryActivity extends Activity {
         saveLp.topMargin = dp(12);
         root.addView(save, saveLp);
 
-        setContentView(root);
+        ScrollView page = new ScrollView(this);
+        page.setFillViewport(true);
+        page.addView(root, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(0xFF101114);
+        frame.addView(page, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        Screen.apply(this, page);
+        setContentView(frame);
     }
 
     @Override

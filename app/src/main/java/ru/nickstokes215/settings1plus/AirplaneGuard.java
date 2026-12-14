@@ -243,7 +243,9 @@ public final class AirplaneGuard {
         Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(0));
-            int width = (int) (activity.getResources().getDisplayMetrics().widthPixels * 0.88f);
+            // На внутреннем экране Open 88% ширины — это почти весь планшет. Диалог не шире 480 dp.
+            int screen = activity.getResources().getDisplayMetrics().widthPixels;
+            int width = Math.min((int) (screen * 0.88f), dp(activity, 480));
             window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
         }
     }

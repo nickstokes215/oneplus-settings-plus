@@ -93,24 +93,30 @@ public class SettingsActivity extends Activity {
         TextView header = title("Настройки 1+", 28, true);
         root.addView(header);
 
-        TextView lead = body("Каждый пункт главной: имя, сброс, значок из пакета и цвет. После правки нажми «Перезапустить Настройки».");
+        TextView lead = body("Кастомизация системных Настроек на OxygenOS 15. Свои имена, пакеты, иконки и порядок.");
         lead.setPadding(0, dp(8), 0, dp(18));
         root.addView(lead);
 
-        root.addView(airplaneCard(), cardGap());
-        orderCard(root);
+        // На раскрытом внутреннем экране Open две колонки. На внешнем и в flex — одна.
+        LinearLayout primary = new LinearLayout(this);
+        primary.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout secondary = new LinearLayout(this);
+        secondary.setOrientation(LinearLayout.VERTICAL);
+
+        primary.addView(airplaneCard(), cardGap());
+        orderCard(primary);
         userHost = new LinearLayout(this);
         userHost.setOrientation(LinearLayout.VERTICAL);
-        root.addView(userHost);
-        root.addView(iconPackCard());
-        root.addView(backupCard());
+        primary.addView(userHost);
+        secondary.addView(iconPackCard());
+        secondary.addView(backupCard());
 
         Button resetAll = button("Сбросить все настройки модуля", 0xFFFFD6D6, 0xFF8C2F2F);
         resetAll.setOnClickListener(v -> confirmResetAll());
         LinearLayout.LayoutParams resetAllLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         resetAllLp.topMargin = dp(14);
-        root.addView(resetAll, resetAllLp);
+        secondary.addView(resetAll, resetAllLp);
 
         LinearLayout restarts = new LinearLayout(this);
         restarts.setOrientation(LinearLayout.HORIZONTAL);
@@ -125,11 +131,25 @@ public class SettingsActivity extends Activity {
         half2.topMargin = dp(6);
         half2.leftMargin = dp(8);
         restarts.addView(launcher, half2);
-        root.addView(restarts);
+        secondary.addView(restarts);
 
-        TextView hint = body("Команда идёт от root. «Настройки» — это com.android.settings. «Лаунчер» гасит com.android.launcher, com.android.launcher3 и com.oplus.launcher, затем открывает домашний экран.");
+        TextView hint = body("Команда идёт от root. «Настройки» — это com.android.settings. «Лаунчер» гасит com.android.launcher и com.oplus.launcher, затем открывает домашний экран.");
         hint.setPadding(0, dp(10), 0, dp(8));
-        root.addView(hint);
+        secondary.addView(hint);
+
+        if (Screen.unfolded(this)) {
+            LinearLayout columns = new LinearLayout(this);
+            columns.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams col = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            columns.addView(primary, col);
+            LinearLayout.LayoutParams colRight = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            colRight.leftMargin = dp(16);
+            columns.addView(secondary, colRight);
+            root.addView(columns);
+        } else {
+            root.addView(primary);
+            root.addView(secondary);
+        }
 
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1642,7 +1662,6 @@ public class SettingsActivity extends Activity {
         new Thread(() -> {
             String error = execRoot(
                     "am force-stop com.android.launcher || true\n"
-                    + "am force-stop com.android.launcher3 || true\n"
                     + "am force-stop com.oplus.launcher || true\n"
                     + "am start -a android.intent.action.MAIN -c android.intent.category.HOME\n");
             runOnUiThread(() -> {
