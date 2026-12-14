@@ -45,7 +45,7 @@ public class SectionActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
 
         root.addView(title(SectionMap.screenTitle(section), 26));
-        TextView lead = body("Персонализация. Это отдельный слой раздела, не главная. Отступ начинает новую карточку. Разделитель — строка внутри карточки. Пустой подзаголовок оставляет системный.");
+        TextView lead = body("Персонализация. Это отдельный слой раздела, не главная. Золотой отступ — граница карточки, как на телефоне. Тонкая линия между пунктами одной карточки рисуется системой. Кнопка «Отступ» начинает новую карточку, «Разделитель» вставляет свою строку внутрь. Пустой подзаголовок оставляет системный.");
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -66,6 +66,16 @@ public class SectionActivity extends Activity {
             startActivity(intent);
         });
         root.addView(app, topGap());
+
+        Button mesh = button("Сетка как на экране", 0xFFE7C36A, 0xFF1C1E22);
+        mesh.setOnClickListener(v -> {
+            rows.clear();
+            rows.addAll(SectionMap.defaultLayout(section));
+            saveLayout();
+            paint();
+            Toast.makeText(this, "Границы карточек снова как на экране", Toast.LENGTH_SHORT).show();
+        });
+        root.addView(mesh, topGap());
 
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -116,7 +126,17 @@ public class SectionActivity extends Activity {
         lp.bottomMargin = dp(10);
         box.setLayoutParams(lp);
 
-        if (HomeOrder.isGap(token)) {
+        if (SectionMap.isBrk(token)) {
+            GradientDrawable mark = new GradientDrawable();
+            mark.setColor(0xFF2C261C);
+            mark.setCornerRadius(dp(16));
+            mark.setStroke(dp(1), 0xFFE7C36A);
+            box.setBackground(mark);
+            box.addView(label("Отступ. Здесь на телефоне кончается карточка"));
+            TextView hint = body("Пункты выше и ниже живут в разных серых карточках. Убрать границу — склеить их, когда слой уже включён.");
+            hint.setTextColor(0xFF8E96A3);
+            box.addView(hint);
+        } else if (HomeOrder.isGap(token)) {
             box.addView(label("Отступ, новая карточка"));
             box.addView(gapField(token, index));
         } else if (SectionMap.isSep(token)) {
@@ -135,12 +155,13 @@ public class SectionActivity extends Activity {
             SectionMap.Item item = SectionMap.item(section, token);
             String kind = item == null ? "row" : item.kind;
             String original = item == null ? token : item.title;
-            if ("header".equals(kind)) {
-                box.addView(label("Подпись над карточкой"));
-            } else if ("block".equals(kind)) {
-                box.addView(label("Системный блок. Состав живой, подпись можно сменить"));
-            } else {
-                box.addView(label("Пункт"));
+            box.addView(label(kindLabel(kind)));
+            String extra = SectionMap.note(token);
+            if (extra.length() > 0) {
+                TextView note = body(extra);
+                note.setTextColor(0xFF8E96A3);
+                note.setPadding(0, 0, 0, dp(6));
+                box.addView(note);
             }
             String custom = TargetStore.get(this, SectionMap.titleKey(section, token), "");
             box.addView(nameField(token, custom.length() == 0 ? original : custom, original));
@@ -162,7 +183,7 @@ public class SectionActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         downLp.leftMargin = dp(8);
         actions.addView(down, downLp);
-        if (HomeOrder.isGap(token) || SectionMap.isSep(token) || HomeOrder.isUser(token)) {
+        if (HomeOrder.isGap(token) || SectionMap.isSep(token) || SectionMap.isBrk(token) || HomeOrder.isUser(token)) {
             Button remove = tiny("Убрать");
             remove.setOnClickListener(v -> removeAt(index));
             LinearLayout.LayoutParams removeLp = new LinearLayout.LayoutParams(
@@ -220,7 +241,8 @@ public class SectionActivity extends Activity {
     }
 
     private EditText summaryField(String id, String value) {
-        EditText edit = field(value, "Подзаголовок");
+        String hint = SectionMap.summaryHint(id);
+        EditText edit = field(value, hint.length() == 0 ? "Подзаголовок" : hint);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(8);
@@ -298,7 +320,7 @@ public class SectionActivity extends Activity {
         int at = rows.size();
         for (int i = rows.size() - 1; i >= 0; i--) {
             String id = rows.get(i);
-            if (!HomeOrder.isGap(id) && !SectionMap.isSep(id)) {
+            if (!HomeOrder.isGap(id) && !SectionMap.isSep(id) && !SectionMap.isBrk(id)) {
                 at = i;
                 break;
             }
@@ -339,6 +361,16 @@ public class SectionActivity extends Activity {
         }
         saveLayout();
         paint();
+    }
+
+    private String kindLabel(String kind) {
+        if ("header".equals(kind)) {
+            return "Подпись над карточкой";
+        }
+        if ("block".equals(kind)) {
+            return "Системный блок. Состав живой, подпись можно сменить";
+        }
+        return "Пункт";
     }
 
     private void saveLayout() {

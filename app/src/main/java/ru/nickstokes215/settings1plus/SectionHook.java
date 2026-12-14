@@ -84,54 +84,136 @@ public final class SectionHook {
     }
 
     private static void place(Object root, Context context, String section, ArrayList<String> layout, HashMap<String, Object> found) {
-        Object parent = null;
-        int order = 0;
-        int made = 0;
+        boolean structural = false;
+        for (int i = 0; i < layout.size(); i++) {
+            if (SectionMap.isBrk(layout.get(i))) {
+                structural = true;
+                break;
+            }
+        }
+        ArrayList<ArrayList<String>> segments = new ArrayList<>();
+        ArrayList<String> openers = new ArrayList<>();
+        ArrayList<String> current = new ArrayList<>();
+        String opener = "";
         for (int i = 0; i < layout.size(); i++) {
             String token = layout.get(i);
-            if (HomeOrder.isGap(token)) {
-                parent = cardFor(root, context, section, made, HomeOrder.gapTitle(token));
-                call(parent, "setOrder", Integer.valueOf(order));
-                order++;
-                made++;
+            if (SectionMap.isBrk(token) || HomeOrder.isGap(token)) {
+                segments.add(current);
+                openers.add(opener);
+                current = new ArrayList<>();
+                opener = token;
                 continue;
             }
-            if (SectionMap.isSep(token)) {
-                Object host = parent != null ? parent : root;
-                Object sep = ensureSep(host, context, section, made, SectionMap.sepTitle(token));
-                if (sep != null) {
-                    call(sep, "setOrder", Integer.valueOf(order));
-                }
-                order++;
-                made++;
-                continue;
-            }
-            if (HomeOrder.isUser(token)) {
-                Object host = parent != null ? parent : root;
-                UserApps app = UserApps.find(UserApps.parse(pref(context, SectionMap.appsKey(section))), token);
-                if (app != null) {
-                    Object pref = ensureApp(host, context, app);
-                    if (pref != null) {
-                        call(pref, "setOrder", Integer.valueOf(order));
-                    }
-                }
-                order++;
-                continue;
-            }
-            Object pref = found.get(token);
-            if (pref == null) {
-                continue;
-            }
-            if (parent != null && call(pref, "getParent") != parent) {
-                Object old = call(pref, "getParent");
-                if (old != null) {
-                    call(old, "removePreference", pref);
-                }
-                call(parent, "addPreference", pref);
-            }
-            call(pref, "setOrder", Integer.valueOf(order));
-            order++;
+            current.add(token);
         }
+        segments.add(current);
+        openers.add(opener);
+
+        int made = 0;
+        int catOrder = 0;
+        for (int s = 0; s < segments.size(); s++) {
+            ArrayList<String> seg = segments.get(s);
+            String open = openers.get(s);
+            boolean userGap = HomeOrder.isGap(open);
+            Object forced = null;
+            if (userGap) {
+                forced = cardFor(root, context, section, made, HomeOrder.gapTitle(open));
+                made++;
+                if (forced != null && forced != root) {
+                    call(forced, "setOrder", Integer.valueOf(catOrder));
+                }
+            }
+            Object natural = firstLeafParent(seg, found);
+            boolean mixed = structural && !userGap && mixedParents(seg, found);
+            int inner = 0;
+            for (int i = 0; i < seg.size(); i++) {
+                String token = seg.get(i);
+                if (SectionMap.isSep(token)) {
+                    Object host = forced != null ? forced : (natural != null ? natural : root);
+                    Object sep = ensureSep(host, context, section, made, SectionMap.sepTitle(token));
+                    made++;
+                    if (sep != null) {
+                        call(sep, "setOrder", Integer.valueOf(inner));
+                    }
+                    inner += 10;
+                    continue;
+                }
+                if (HomeOrder.isUser(token)) {
+                    Object host = forced != null ? forced : (natural != null ? natural : root);
+                    UserApps app = UserApps.find(UserApps.parse(pref(context, SectionMap.appsKey(section))), token);
+                    if (app != null) {
+                        Object pref = ensureApp(host, context, app);
+                        if (pref != null && host != null && host != root && call(pref, "getParent") != host) {
+                            reparent(pref, host);
+                        }
+                        if (pref != null) {
+                            call(pref, "setOrder", Integer.valueOf(inner));
+                        }
+                    }
+                    inner += 10;
+                    continue;
+                }
+                Object pref = found.get(token);
+                if (pref == null) {
+                    continue;
+                }
+                if (isGroup(pref)) {
+                    call(pref, "setOrder", Integer.valueOf(catOrder + inner));
+                } else {
+                    Object dest = forced;
+                    if (dest == null && mixed && natural != null && natural != root) {
+                        dest = natural;
+                    }
+                    if (dest != null && dest != root && call(pref, "getParent") != dest) {
+                        reparent(pref, dest);
+                    }
+                    call(pref, "setOrder", Integer.valueOf(inner));
+                }
+                inner += 10;
+            }
+            catOrder += 100;
+        }
+    }
+
+    private static void reparent(Object pref, Object dest) {
+        Object old = call(pref, "getParent");
+        if (old != null && old != dest) {
+            call(old, "removePreference", pref);
+        }
+        if (call(pref, "getParent") != dest) {
+            call(dest, "addPreference", pref);
+        }
+    }
+
+    private static Object firstLeafParent(ArrayList<String> seg, HashMap<String, Object> found) {
+        for (int i = 0; i < seg.size(); i++) {
+            Object pref = found.get(seg.get(i));
+            if (pref == null || isGroup(pref)) {
+                continue;
+            }
+            return call(pref, "getParent");
+        }
+        return null;
+    }
+
+    private static boolean mixedParents(ArrayList<String> seg, HashMap<String, Object> found) {
+        Object first = null;
+        for (int i = 0; i < seg.size(); i++) {
+            Object pref = found.get(seg.get(i));
+            if (pref == null || isGroup(pref)) {
+                continue;
+            }
+            Object parent = call(pref, "getParent");
+            if (parent == null) {
+                continue;
+            }
+            if (first == null) {
+                first = parent;
+            } else if (first != parent) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Object cardFor(Object root, Context context, String section, int index, String title) {

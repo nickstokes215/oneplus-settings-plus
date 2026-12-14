@@ -28,6 +28,8 @@ public final class SectionMap {
     }
 
     private static final LinkedHashMap<String, Item[]> MAP = new LinkedHashMap<>();
+    /** Токен brk — граница карточки на экране телефона. Не путать с отступом, который создаёт пользователь. */
+    private static final LinkedHashMap<String, String[]> LAYOUT = new LinkedHashMap<>();
 
     static {
         MAP.put("wifi", new Item[] {
@@ -53,7 +55,8 @@ public final class SectionMap {
                 row("mobile_esim", "eSIM-карта"),
                 row("mobile_beacon", "BeaconLink"),
                 row("mobile_roam", "ORoaming"),
-                header("mobile_maybe", "Возможно, вы ищете:")
+                header("mobile_maybe", "Возможно, вы ищете:"),
+                row("mobile_seek_calls", "Вызовы")
         });
         MAP.put("share", new Item[] {
                 row("share_hotspot", "Персональная точка доступа"),
@@ -99,7 +102,8 @@ public final class SectionMap {
                 row("disp_attention", "Внимание к экрану"),
                 row("disp_hz", "Частота обновления экрана"),
                 row("disp_full", "Полноэкранный режим для приложений"),
-                header("disp_maybe", "Возможно, вы ищете:")
+                header("disp_maybe", "Возможно, вы ищете:"),
+                row("disp_seek_wall", "Обои")
         });
         MAP.put("sound", new Item[] {
                 row("snd_captions", "Автоматические субтитры"),
@@ -120,7 +124,8 @@ public final class SectionMap {
                 header("snd_haptic_h", "Сенсорный отклик"),
                 row("snd_haptic", "Сенсорный отклик"),
                 row("snd_more", "Больше"),
-                header("snd_maybe", "Возможно, вы ищете:")
+                header("snd_maybe", "Возможно, вы ищете:"),
+                row("snd_seek_quiet", "Приглушить уведомления")
         });
         MAP.put("system", new Item[] {
                 row("sys_stylus", "Стилус"),
@@ -133,7 +138,62 @@ public final class SectionMap {
                 row("sys_repair", "Режим ремонта"),
                 row("sys_dev", "Возможности разработчика"),
                 row("sys_recommend", "Рекомендуемые сервисы"),
-                header("sys_maybe", "Возможно, вы ищете:")
+                header("sys_maybe", "Возможно, вы ищете:"),
+                row("sys_seek_power", "Кнопка питания"),
+                row("sys_seek_sched", "Запланировать включение и выключение"),
+                row("sys_seek_motion", "Жесты и движения")
+        });
+        // brk стоит там, где на скрине кончается серая карточка. Пункты между brk живут в одной.
+        LAYOUT.put("wifi", new String[] {
+                "wifi_main", "wifi_assist", "brk", "wifi_saved", "brk", "wifi_avail"
+        });
+        LAYOUT.put("bluetooth", new String[] {
+                "bt_main", "bt_name", "brk", "bt_paired", "brk", "bt_avail"
+        });
+        LAYOUT.put("mobile", new String[] {
+                "mobile_sims", "brk",
+                "mobile_calls", "mobile_inet", "mobile_auto", "mobile_incall", "brk",
+                "mobile_data", "mobile_usage", "brk",
+                "mobile_esim", "mobile_beacon", "mobile_roam", "brk",
+                "mobile_maybe", "mobile_seek_calls"
+        });
+        LAYOUT.put("share", new String[] {
+                "share_hotspot", "brk",
+                "share_vpn", "share_nfc", "share_dns", "brk",
+                "share_multi", "share_iphone", "share_windows", "share_cast", "share_sensor", "share_quick"
+        });
+        LAYOUT.put("location", new String[] {
+                "loc_main", "brk",
+                "loc_manage", "loc_scan", "brk",
+                "loc_recent", "brk",
+                "loc_safe", "loc_quake", "loc_share", "loc_precise", "loc_timeline", "loc_emergency"
+        });
+        LAYOUT.put("display", new String[] {
+                "disp_theme", "disp_schedule", "disp_dark", "brk",
+                "disp_bright_h", "disp_slider", "disp_auto", "brk",
+                "disp_color", "disp_eye", "disp_tone", "brk",
+                "disp_font", "disp_scale", "brk",
+                "disp_o1", "disp_sharp", "disp_video", "brk",
+                "disp_rotate", "disp_timeout", "disp_attention", "disp_hz", "disp_full", "brk",
+                "disp_maybe", "disp_seek_wall"
+        });
+        LAYOUT.put("sound", new String[] {
+                "snd_captions", "brk",
+                "snd_vib_ring", "snd_vib_level", "snd_mute_media", "snd_dnd", "brk",
+                "snd_vol", "snd_sliders", "brk",
+                "snd_key", "brk",
+                "snd_app_vol", "brk",
+                "snd_ring", "snd_ringtone", "snd_notify", "snd_more_sounds", "brk",
+                "snd_fx", "snd_fx_set", "brk",
+                "snd_haptic_h", "snd_haptic", "brk",
+                "snd_more", "brk",
+                "snd_maybe", "snd_seek_quiet"
+        });
+        LAYOUT.put("system", new String[] {
+                "sys_stylus", "sys_nav", "sys_lang", "sys_applang", "sys_keyboard", "sys_time", "brk",
+                "sys_backup", "brk",
+                "sys_repair", "sys_dev", "sys_recommend", "brk",
+                "sys_maybe", "sys_seek_power", "sys_seek_sched", "sys_seek_motion"
         });
     }
 
@@ -165,11 +225,22 @@ public final class SectionMap {
 
     public static ArrayList<String> defaultLayout(String section) {
         ArrayList<String> rows = new ArrayList<>();
+        String[] spec = LAYOUT.get(section);
+        if (spec != null) {
+            for (int i = 0; i < spec.length; i++) {
+                rows.add(spec[i]);
+            }
+            return rows;
+        }
         Item[] items = items(section);
         for (int i = 0; i < items.length; i++) {
             rows.add(items[i].id);
         }
         return rows;
+    }
+
+    public static boolean isBrk(String token) {
+        return "brk".equals(token);
     }
 
     public static boolean isSep(String token) {
@@ -222,16 +293,76 @@ public final class SectionMap {
         return "sec_hide_" + section + "_" + id;
     }
 
+    /** Подсказка в пустом поле. На телефон не пишется, пока человек сам не введёт текст. */
+    public static String summaryHint(String id) {
+        if (id == null) {
+            return "";
+        }
+        if ("bt_name".equals(id)) {
+            return "системное имя устройства";
+        }
+        if ("mobile_auto".equals(id) || "mobile_incall".equals(id) || "mobile_esim".equals(id)
+                || "mobile_roam".equals(id) || "loc_main".equals(id) || "disp_tone".equals(id)
+                || "disp_attention".equals(id) || "snd_vib_level".equals(id) || "snd_fx_set".equals(id)
+                || "snd_haptic".equals(id) || "share_quick".equals(id)) {
+            return "есть системный текст, пустое поле его не трогает";
+        }
+        if ("snd_captions".equals(id)) {
+            return "системный текст про субтитры";
+        }
+        if ("snd_ringtone".equals(id) || "snd_notify".equals(id)) {
+            return "системное имя звука";
+        }
+        if ("share_windows".equals(id) || "mobile_beacon".equals(id) || "disp_schedule".equals(id)
+                || "disp_sharp".equals(id) || "disp_video".equals(id)) {
+            return "есть состояние, например Выкл.";
+        }
+        return "";
+    }
+
+    /** Короткая пометка, почему пункт не стоит дробить поимённо. */
+    public static String note(String id) {
+        if (id == null) {
+            return "";
+        }
+        if ("wifi_saved".equals(id) || "wifi_avail".equals(id)) {
+            return "Подпись над живым списком сетей. Имена сетей не переписываются.";
+        }
+        if ("bt_paired".equals(id) || "bt_avail".equals(id)) {
+            return "Подпись над живым списком устройств.";
+        }
+        if ("loc_recent".equals(id)) {
+            return "Подпись над живым списком приложений. Их имена не трогаем.";
+        }
+        if ("snd_sliders".equals(id) || "disp_slider".equals(id)) {
+            return "Ползунки остаются системными. Меняется подпись блока.";
+        }
+        if ("mobile_sims".equals(id)) {
+            return "Карточки SIM системные. Операторов и номера не переписываем.";
+        }
+        if ("disp_theme".equals(id)) {
+            return "Светлый режим и режим затемнения — один блок, не две строки.";
+        }
+        if (id.endsWith("_maybe") || id.indexOf("_seek_") >= 0) {
+            return "Блок «Возможно, вы ищете». Набор плавает, ловим по имени.";
+        }
+        return "";
+    }
+
     public static ArrayList<String> parseLayout(String section, String saved) {
         ArrayList<String> rows = new ArrayList<>();
         if (saved != null && saved.length() > 0) {
             String[] parts = saved.split(",");
             for (int i = 0; i < parts.length; i++) {
                 String id = parts[i].trim();
-                if (id.length() == 0 || rows.contains(id)) {
+                if (id.length() == 0) {
                     continue;
                 }
-                if (HomeOrder.isGap(id) || isSep(id) || HomeOrder.isUser(id) || item(section, id) != null) {
+                boolean marker = HomeOrder.isGap(id) || isSep(id) || isBrk(id);
+                if (!marker && rows.contains(id)) {
+                    continue;
+                }
+                if (marker || HomeOrder.isUser(id) || item(section, id) != null) {
                     rows.add(id);
                 }
             }
@@ -241,8 +372,12 @@ public final class SectionMap {
         }
         ArrayList<String> defaults = defaultLayout(section);
         for (int i = 0; i < defaults.size(); i++) {
-            if (!rows.contains(defaults.get(i))) {
-                rows.add(defaults.get(i));
+            String id = defaults.get(i);
+            if (isBrk(id) || HomeOrder.isGap(id) || isSep(id)) {
+                continue;
+            }
+            if (!rows.contains(id)) {
+                rows.add(id);
             }
         }
         return rows;

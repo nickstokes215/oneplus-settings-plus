@@ -346,7 +346,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Главная"));
         card.addView(title("Порядок пунктов", 20, true));
-        card.addView(body("Аккаунт зафиксирован сверху. Ниже — первый отступ. Остальные пункты тяни за ⋮⋮. У каждого: своё имя, сброс, значок из пакета и цвет. Если известен системный экран или пакет, он написан под именем."));
+        card.addView(body("Аккаунт зафиксирован сверху. Ниже — первый отступ. Остальные пункты тяни за ⋮⋮. У каждого: своё имя, сброс, значок из пакета и цвет. Если известен системный экран или пакет, он написан под именем. У Wi-Fi, Bluetooth, мобильной сети, подключения, местоположения, экрана, звука и системы под строкой своя карточка «Персонализация»: дверь в слой этого раздела, не общий список."));
         homeRows.clear();
         homeRows.addAll(HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, "")));
         homeRows.remove("account");
@@ -608,18 +608,29 @@ public class SettingsActivity extends Activity {
         }
         row.addView(iconPicker(id));
         if (SectionMap.has(id)) {
-            Button door = button("Персонализация", 0xFFE7C36A, 0xFF1C1E22);
-            door.setOnClickListener(v -> {
+            LinearLayout door = new LinearLayout(this);
+            door.setOrientation(LinearLayout.VERTICAL);
+            door.setPadding(dp(12), dp(12), dp(12), dp(12));
+            GradientDrawable doorBg = new GradientDrawable();
+            doorBg.setColor(0xFF242018);
+            doorBg.setCornerRadius(dp(16));
+            doorBg.setStroke(dp(1), 0xFFE7C36A);
+            door.setBackground(doorBg);
+            TextView doorCap = body("Отдельная карточка этого пункта, не продолжение строки.");
+            doorCap.setTextColor(0xFF8E96A3);
+            doorCap.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            door.addView(doorCap);
+            Button doorBtn = button("Персонализация", 0xFFE7C36A, 0xFF1C1E22);
+            doorBtn.setOnClickListener(v -> {
                 Intent intent = new Intent(this, SectionActivity.class);
                 intent.putExtra("section", id);
                 startActivity(intent);
             });
-            row.addView(door, topGap());
-            TextView doorHint = body("Отдельный слой этого раздела, не продолжение главной.");
-            doorHint.setTextColor(0xFF8E96A3);
-            doorHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            doorHint.setPadding(dp(4), dp(4), 0, 0);
-            row.addView(doorHint);
+            door.addView(doorBtn, topGap());
+            LinearLayout.LayoutParams doorLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            doorLp.topMargin = dp(12);
+            row.addView(door, doorLp);
         }
         return row;
     }
