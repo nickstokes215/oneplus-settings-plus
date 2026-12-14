@@ -1,0 +1,175 @@
+package ru.nickstokes215.settings1plus;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.InputStream;
+import java.util.ArrayList;
+
+/** Новый пункт главной: имя, пакет и один из готовых значков. */
+public class AddEntryActivity extends Activity {
+
+    private static final String DRAFT = "draft_user_pkg";
+    private EditText nameField;
+    private TextView pkgView;
+    private String icon = UserApps.ICONS[0];
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        TargetStore.clear(this, DRAFT);
+        int pad = dp(16);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFF101114);
+        root.setPadding(pad, pad, pad, pad);
+
+        TextView header = new TextView(this);
+        header.setText("Новый пункт");
+        header.setTextColor(0xFFF4F6F8);
+        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        root.addView(header);
+
+        TextView lead = new TextView(this);
+        lead.setText("Имя на главной Настроек, приложение и значок. После сохранения перезапусти Настройки.");
+        lead.setTextColor(0xFFB7BDC7);
+        lead.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        lead.setPadding(0, dp(8), 0, dp(16));
+        root.addView(lead);
+
+        nameField = new EditText(this);
+        nameField.setHint("Название");
+        nameField.setHintTextColor(0xFF7E8694);
+        nameField.setTextColor(0xFFF4F6F8);
+        nameField.setSingleLine(true);
+        nameField.setPadding(dp(12), dp(10), dp(12), dp(10));
+        nameField.setBackgroundColor(0xFF1C1E22);
+        root.addView(nameField);
+
+        Button pick = new Button(this);
+        pick.setAllCaps(false);
+        pick.setText("Выбрать приложение");
+        pick.setTextColor(0xFF101114);
+        pick.setBackgroundColor(0xFFE7C36A);
+        LinearLayout.LayoutParams pickLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pickLp.topMargin = dp(12);
+        pick.setOnClickListener(v -> {
+            Intent intent = new Intent(this, AppPickerActivity.class);
+            intent.putExtra(AppPickerActivity.EXTRA_KEY, DRAFT);
+            intent.putExtra(AppPickerActivity.EXTRA_TITLE, "Приложение пункта");
+            startActivity(intent);
+        });
+        root.addView(pick, pickLp);
+
+        pkgView = new TextView(this);
+        pkgView.setText("Пакет не выбран");
+        pkgView.setTextColor(0xFF9AA0A6);
+        pkgView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        pkgView.setPadding(0, dp(8), 0, dp(12));
+        root.addView(pkgView);
+
+        TextView icons = new TextView(this);
+        icons.setText("Значок");
+        icons.setTextColor(0xFFB7BDC7);
+        icons.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        root.addView(icons);
+
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(8), 0, dp(8));
+        final ImageView[] views = new ImageView[UserApps.ICONS.length];
+        for (int i = 0; i < UserApps.ICONS.length; i++) {
+            final String asset = UserApps.ICONS[i];
+            ImageView view = new ImageView(this);
+            int size = dp(56);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+            lp.rightMargin = dp(8);
+            view.setLayoutParams(lp);
+            view.setPadding(dp(8), dp(8), dp(8), dp(8));
+            view.setImageBitmap(load(asset));
+            view.setBackgroundColor(i == 0 ? 0xFF3A3324 : 0xFF1C1E22);
+            views[i] = view;
+            view.setOnClickListener(v -> {
+                icon = asset;
+                for (int n = 0; n < views.length; n++) {
+                    views[n].setBackgroundColor(UserApps.ICONS[n].equals(icon) ? 0xFF3A3324 : 0xFF1C1E22);
+                }
+            });
+            row.addView(view);
+        }
+        scroll.addView(row);
+        root.addView(scroll);
+
+        Button save = new Button(this);
+        save.setAllCaps(false);
+        save.setText("Добавить");
+        save.setTextColor(0xFF101114);
+        save.setBackgroundColor(0xFF8ED45A);
+        save.setOnClickListener(v -> saveEntry());
+        LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        saveLp.topMargin = dp(12);
+        root.addView(save, saveLp);
+
+        setContentView(root);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        String pkg = TargetStore.get(this, DRAFT, "");
+        pkgView.setText(pkg.length() == 0 ? "Пакет не выбран" : pkg);
+    }
+
+    private void saveEntry() {
+        String title = nameField.getText() == null ? "" : nameField.getText().toString().trim();
+        String pkg = TargetStore.get(this, DRAFT, "").trim();
+        if (title.length() == 0 || pkg.length() == 0) {
+            Toast.makeText(this, "Нужны название и приложение", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ArrayList<UserApps> list = UserApps.parse(TargetStore.get(this, UserApps.KEY, ""));
+        String id = "app_" + Long.toString(System.currentTimeMillis(), 36);
+        list.add(new UserApps(id, title, pkg, icon));
+        TargetStore.put(this, UserApps.KEY, UserApps.join(list));
+        ArrayList<String> rows = HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, ""));
+        if (!rows.contains(id)) {
+            rows.add(id);
+        }
+        TargetStore.put(this, HomeOrder.LAYOUT, HomeOrder.join(rows));
+        TargetStore.put(this, HomeOrder.CUSTOM, "1");
+        TargetStore.clear(this, DRAFT);
+        Toast.makeText(this, "Пункт добавлен", Toast.LENGTH_SHORT).show();
+        finish();
+    }
+
+    private Bitmap load(String asset) {
+        try {
+            InputStream in = getAssets().open(asset.startsWith("assets/") ? asset.substring(7) : asset);
+            Bitmap bitmap = BitmapFactory.decodeStream(in);
+            in.close();
+            return bitmap;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+}

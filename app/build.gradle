@@ -1,0 +1,36 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "ru.nickstokes215.settings1plus"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "ru.nickstokes215.settings1plus"
+        minSdk 28
+        targetSdk 35
+        // Человеческий номер — versionName. Он совпадает с журналом и с витриной, без буквы v.
+        // versionCode — служебный счётчик. Он не равен номеру для людей и назад не откатывается.
+        // Первая публичная сборка несёт счётчик 100. Следующая сборка обязана быть больше.
+        versionCode 100
+        versionName "1.00"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Только на компиляцию. В APK API Xposed не кладём — его даёт LSPosed.
+    compileOnly "de.robv.android.xposed:api:82"
+}

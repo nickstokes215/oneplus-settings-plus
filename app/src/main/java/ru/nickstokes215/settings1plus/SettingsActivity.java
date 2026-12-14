@@ -1,0 +1,1830 @@
+package ru.nickstokes215.settings1plus;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.InputStream;
+
+/**
+ * Экран модуля. Открывается из LSPosed, не из меню приложений.
+ */
+public class SettingsActivity extends Activity {
+
+    private static final int REQ_ICON = 42;
+
+    private String pendingIconId;
+    private TextView superuserPackage;
+    private TextView xposedPackage;
+    private ScrollView scrollView;
+    private LinearLayout userHost;
+    private Switch airplaneSwitch;
+    private final java.util.Map<String, LinearLayout> iconRows = new java.util.HashMap<>();
+    private final java.util.Map<String, Button> galleryButtons = new java.util.HashMap<>();
+    private final java.util.Map<ImageView, Bitmap> rawPresets = new java.util.HashMap<>();
+    private final java.util.Map<String, ImageView> colorButtons = new java.util.HashMap<>();
+    private final java.util.ArrayList<String> homeRows = new java.util.ArrayList<>();
+    private LinearLayout orderList;
+    private int dragFrom = -1;
+    private int dragSlot = -1;
+    private View dragRow;
+    private float grabOffset;
+    private float lastRawY;
+    private int scrollAtStart;
+    private int[] restTop = new int[0];
+    private int[] restHeight = new int[0];
+    private boolean dragMoved;
+    private final Runnable dragScroller = new Runnable() {
+        @Override
+        public void run() {
+            if (dragRow == null || scrollView == null) {
+                return;
+            }
+            int[] origin = new int[2];
+            scrollView.getLocationOnScreen(origin);
+            int edge = dp(72);
+            int step = 0;
+            if (lastRawY < origin[1] + edge) {
+                step = -dp(16);
+            } else if (lastRawY > origin[1] + scrollView.getHeight() - edge) {
+                step = dp(16);
+            }
+            if (step != 0) {
+                scrollView.scrollBy(0, step);
+                stickToFinger(lastRawY);
+                moveSlot(lastRawY);
+            }
+            scrollView.postDelayed(this, 16);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        ScrollView scroll = new ScrollView(this);
+        scrollView = scroll;
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(0xFF101114);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+
+        TextView header = title("Настройки 1+", 28, true);
+        root.addView(header);
+
+        TextView lead = body("Каждый пункт главной: имя, сброс, значок из пакета и цвет. После правки нажми «Перезапустить Настройки».");
+        lead.setPadding(0, dp(8), 0, dp(18));
+        root.addView(lead);
+
+        root.addView(airplaneCard(), cardGap());
+        orderCard(root);
+        userHost = new LinearLayout(this);
+        userHost.setOrientation(LinearLayout.VERTICAL);
+        root.addView(userHost);
+        root.addView(iconPackCard());
+        root.addView(backupCard());
+
+        Button resetAll = button("Сбросить все настройки модуля", 0xFFFFD6D6, 0xFF8C2F2F);
+        resetAll.setOnClickListener(v -> confirmResetAll());
+        LinearLayout.LayoutParams resetAllLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        resetAllLp.topMargin = dp(14);
+        root.addView(resetAll, resetAllLp);
+
+        LinearLayout restarts = new LinearLayout(this);
+        restarts.setOrientation(LinearLayout.HORIZONTAL);
+        Button kill = button("Настройки", 0xFF101114, 0xFFE7C36A);
+        kill.setOnClickListener(v -> restartSettings());
+        Button launcher = button("Лаунчер", 0xFF101114, 0xFF8ED45A);
+        launcher.setOnClickListener(v -> restartLauncher());
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        half.topMargin = dp(6);
+        restarts.addView(kill, half);
+        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        half2.topMargin = dp(6);
+        half2.leftMargin = dp(8);
+        restarts.addView(launcher, half2);
+        root.addView(restarts);
+
+        TextView hint = body("Команда идёт от root. «Настройки» — это com.android.settings. «Лаунчер» гасит com.android.launcher, com.android.launcher3 и com.oplus.launcher, затем открывает домашний экран.");
+        hint.setPadding(0, dp(10), 0, dp(8));
+        root.addView(hint);
+
+        scroll.addView(root, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(0xFF101114);
+        frame.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        Screen.apply(this, scroll);
+        setContentView(frame);
+        if (savedInstanceState != null) {
+            int y = savedInstanceState.getInt("scroll", 0);
+            scroll.post(() -> scroll.scrollTo(0, y));
+        }
+    }
+
+    private void paintUsers() {
+        if (userHost == null) {
+            return;
+        }
+        userHost.removeAllViews();
+        LinearLayout card = card();
+        card.addView(label("Свои пункты"));
+        card.addView(title("Добавить приложение", 20, true));
+        card.addView(body("Свой пункт на главной Настроек: название, пакет и значок. Порядок потом двигается в списке выше."));
+        java.util.ArrayList<UserApps> apps = UserApps.parse(TargetStore.get(this, UserApps.KEY, ""));
+        for (int i = 0; i < apps.size(); i++) {
+            UserApps app = apps.get(i);
+            TextView line = body(app.title + "  ·  " + app.pkg);
+            line.setTextColor(0xFFF4F6F8);
+            line.setPadding(0, dp(8), 0, 0);
+            card.addView(line);
+            Button remove = button("Убрать «" + app.title + "»", 0xFFE6E6E6, 0xFF2A2D33);
+            UserApps chosen = app;
+            remove.setOnClickListener(v -> removeUser(chosen.id));
+            card.addView(remove, topGap());
+        }
+        Button add = button("Добавить приложение", 0xFF101114, 0xFFE7C36A);
+        add.setOnClickListener(v -> startActivity(new Intent(this, AddEntryActivity.class)));
+        card.addView(add, topGap());
+        userHost.addView(card, cardGap());
+    }
+
+    private void removeUser(String id) {
+        java.util.ArrayList<UserApps> apps = UserApps.parse(TargetStore.get(this, UserApps.KEY, ""));
+        for (int i = apps.size() - 1; i >= 0; i--) {
+            if (apps.get(i).id.equals(id)) {
+                apps.remove(i);
+            }
+        }
+        TargetStore.put(this, UserApps.KEY, UserApps.join(apps));
+        homeRows.clear();
+        homeRows.addAll(HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, "")));
+        homeRows.remove(id);
+        TargetStore.put(this, HomeOrder.LAYOUT, HomeOrder.join(HomeOrder.sanitize(homeRows)));
+        TargetStore.put(this, HomeOrder.CUSTOM, "1");
+        paintOrder();
+        paintUsers();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (scrollView != null) {
+            outState.putInt("scroll", scrollView.getScrollY());
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        paintUsers();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_ICON || resultCode != RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        if (pendingIconId == null) {
+            return;
+        }
+        try {
+            IconFit.save(this, data.getData(), pendingIconId);
+            TargetStore.put(this, "iconmode_" + pendingIconId, "custom");
+            paintOrder();
+            Toast.makeText(this, "Своя иконка сохранена", Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            Toast.makeText(this, "Не удалось прочитать картинку", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private TextView slot(LinearLayout root, String id, String original, String fallbackPkg,
+                          String asset, String altAsset, String alt2Asset) {
+        LinearLayout card = card();
+        card.addView(label("Пункт"));
+        card.addView(title(original, 20, true));
+
+        card.addView(caption("Оригинальное имя"));
+        card.addView(body(original));
+
+        card.addView(caption("Новое имя"));
+        EditText name = field(TargetStore.get(this, "title_" + id, original));
+        card.addView(name);
+        Button saveName = button("Сохранить имя", 0xFF101114, 0xFF8ED45A);
+        saveName.setOnClickListener(v -> {
+            String text = name.getText() == null ? "" : name.getText().toString().trim();
+            if (text.length() == 0 || text.equals(original)) {
+                TargetStore.clear(this, "title_" + id);
+                name.setText(original);
+            } else {
+                TargetStore.put(this, "title_" + id, text);
+            }
+            Toast.makeText(this, "Имя сохранено", Toast.LENGTH_SHORT).show();
+        });
+        card.addView(saveName, topGap());
+
+        card.addView(caption("Приложение"));
+        TextView value = body("…");
+        card.addView(value);
+
+        Button pick = button("Выбрать приложение", 0xFF101114, 0xFF8ED45A);
+        pick.setOnClickListener(v -> {
+            Intent intent = new Intent(this, AppPickerActivity.class);
+            intent.putExtra(AppPickerActivity.EXTRA_KEY, "pkg_" + id);
+            intent.putExtra(AppPickerActivity.EXTRA_TITLE, original);
+            startActivity(intent);
+        });
+        card.addView(pick, topGap());
+
+        Button reset = button("Сбросить пакет", 0xFFE6E6E6, 0xFF2A2D33);
+        reset.setOnClickListener(v -> {
+            TargetStore.clear(this, "pkg_" + id);
+            bindPackage(value, "pkg_" + id, fallbackPkg);
+        });
+        card.addView(reset, topGap());
+
+        card.addView(caption("Значок"));
+        card.addView(body("Файл 192×192 px, прозрачный фон. На экране он сожмётся до размера шестерёнки, около 24 dp. 45×45 — это пиксели скриншота, не размер файла."));
+        String mode = TargetStore.get(this, "iconmode_" + id, "default");
+        LinearLayout icons = new LinearLayout(this);
+        icons.setOrientation(LinearLayout.HORIZONTAL);
+        icons.setPadding(0, dp(10), 0, 0);
+        icons.addView(preset(id, "default", asset, "default".equals(mode) || mode.length() == 0));
+        icons.addView(preset(id, "alt", altAsset, "alt".equals(mode)));
+        icons.addView(preset(id, "alt2", alt2Asset, "alt2".equals(mode)));
+        icons.addView(colorButton(id));
+        iconRows.put(id, icons);
+        card.addView(icons);
+
+        Button gallery = button("custom".equals(mode) ? "Своя картинка · выбрана" : "Своя картинка",
+                0xFFE6E6E6, 0xFF2A2D33);
+        gallery.setOnClickListener(v -> {
+            pendingIconId = id;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("image/*");
+            startActivityForResult(intent, REQ_ICON);
+        });
+        galleryButtons.put(id, gallery);
+        card.addView(gallery, topGap());
+
+        root.addView(card, cardGap());
+        return value;
+    }
+
+    private void renameOnly(LinearLayout root) {
+        LinearLayout card = card();
+        card.addView(label("Чужой пункт"));
+        card.addView(title("Oxygen Customizer", 20, true));
+        card.addView(caption("Оригинальное имя"));
+        card.addView(body("Oxygen Customizer"));
+        card.addView(caption("Новое имя"));
+        String current = TargetStore.get(this, "title_oxygen", "Кастомизация");
+        EditText name = field(current);
+        card.addView(name);
+        Button save = button("Сохранить имя", 0xFF101114, 0xFF8ED45A);
+        save.setOnClickListener(v -> {
+            String text = name.getText() == null ? "" : name.getText().toString().trim();
+            if (text.length() == 0) {
+                text = "Кастомизация";
+                name.setText(text);
+            }
+            TargetStore.put(this, "title_oxygen", text);
+            Toast.makeText(this, "Имя сохранено", Toast.LENGTH_SHORT).show();
+        });
+        card.addView(save, topGap());
+        root.addView(card, cardGap());
+    }
+
+    private void orderCard(LinearLayout root) {
+        LinearLayout card = card();
+        card.addView(label("Главная"));
+        card.addView(title("Порядок пунктов", 20, true));
+        card.addView(body("Аккаунт зафиксирован сверху. Ниже — первый отступ. Остальные пункты тяни за ⋮⋮. У каждого: своё имя, сброс, значок из пакета и цвет. Если известен системный экран или пакет, он написан под именем."));
+        homeRows.clear();
+        homeRows.addAll(HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, "")));
+        homeRows.remove("account");
+        card.addView(accountBlock());
+        card.addView(firstGapBlock());
+        orderList = new LinearLayout(this);
+        orderList.setOrientation(LinearLayout.VERTICAL);
+        orderList.setPadding(0, dp(8), 0, 0);
+        card.addView(orderList);
+        paintOrder();
+        Button addGap = button("Добавить отступ", 0xFFE6E6E6, 0xFF2A2D33);
+        addGap.setOnClickListener(v -> addGap());
+        card.addView(addGap, topGap());
+        Button reset = button("Сбросить порядок", 0xFFE6E6E6, 0xFF2A2D33);
+        reset.setOnClickListener(v -> {
+            TargetStore.clear(this, HomeOrder.CUSTOM);
+            TargetStore.clear(this, HomeOrder.LAYOUT);
+            homeRows.clear();
+            homeRows.addAll(HomeOrder.defaultLayout());
+            paintOrder();
+        });
+        card.addView(reset, topGap());
+        root.addView(card, cardGap());
+    }
+
+    /** Аккаунт всегда сверху и отдельно от списка пунктов. Название — категория над карточкой. */
+    private LinearLayout accountBlock() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(4), 0, dp(6));
+        box.addView(caption("Аккаунт"));
+        box.addView(body("Динамическая карточка профиля. Зафиксирована сверху. Текст пишется только надписью над ней, почта внутри карточки не меняется."));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        String custom = TargetStore.get(this, "title_account", "");
+        EditText name = field(custom);
+        name.setHint("Название над аккаунтом (можно пустым)");
+        name.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String text = s == null ? "" : s.toString().trim();
+                if (text.length() == 0) {
+                    TargetStore.clear(SettingsActivity.this, "title_account");
+                } else {
+                    TargetStore.put(SettingsActivity.this, "title_account", text);
+                }
+                TargetStore.put(SettingsActivity.this, HomeOrder.CUSTOM, "1");
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+        row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final boolean[] hidden = new boolean[] {"1".equals(TargetStore.get(this, "hide_account", ""))};
+        final Button hide = tiny(hidden[0] ? "Показать" : "Скрыть");
+        if (hidden[0]) {
+            row.setAlpha(0.45f);
+        }
+        hide.setOnClickListener(v -> {
+            hidden[0] = !hidden[0];
+            if (hidden[0]) {
+                TargetStore.put(this, "hide_account", "1");
+                hide.setText("Показать");
+                row.setAlpha(0.45f);
+            } else {
+                TargetStore.clear(this, "hide_account");
+                hide.setText("Скрыть");
+                row.setAlpha(1f);
+            }
+            TargetStore.put(this, HomeOrder.CUSTOM, "1");
+        });
+        LinearLayout.LayoutParams hideLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hideLp.leftMargin = dp(8);
+        row.addView(hide, hideLp);
+        box.addView(row);
+        box.addView(sizeLine(HomeOrder.clampSize(TargetStore.get(this, "title_account_size", "14")), size -> {
+            TargetStore.put(this, "title_account_size", String.valueOf(size));
+            TargetStore.put(this, HomeOrder.CUSTOM, "1");
+        }));
+        return box;
+    }
+
+    /** Первый отступ зафиксирован сразу под аккаунтом. */
+    private LinearLayout firstGapBlock() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(4), 0, dp(10));
+        box.addView(caption("Первый отступ"));
+        box.addView(body("Зафиксирован под аккаунтом. Открывает первую серую карточку. Имя и размер шрифта задаются здесь."));
+        EditText head = field(TargetStore.get(this, HomeOrder.HEAD, ""));
+        head.setHint("Можно оставить пустым");
+        head.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                TargetStore.put(SettingsActivity.this, HomeOrder.HEAD, s == null ? "" : s.toString());
+                TargetStore.put(SettingsActivity.this, HomeOrder.CUSTOM, "1");
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+        box.addView(head);
+        box.addView(sizeLine(HomeOrder.clampSize(TargetStore.get(this, HomeOrder.HEAD_SIZE, "14")), size -> {
+            TargetStore.put(this, HomeOrder.HEAD_SIZE, String.valueOf(size));
+            TargetStore.put(this, HomeOrder.CUSTOM, "1");
+        }));
+        return box;
+    }
+
+    private void paintOrder() {
+        if (orderList == null) {
+            return;
+        }
+        final int y = scrollView == null ? 0 : scrollView.getScrollY();
+        try {
+            orderList.removeAllViews();
+            for (int i = 0; i < homeRows.size(); i++) {
+                if (orderList.getChildCount() > 0) {
+                    View divider = new View(this);
+                    divider.setBackgroundColor(0xFF343A44);
+                    LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+                    dividerLp.topMargin = dp(10);
+                    dividerLp.bottomMargin = dp(8);
+                    dividerLp.leftMargin = dp(6);
+                    dividerLp.rightMargin = dp(6);
+                    orderList.addView(divider, dividerLp);
+                }
+                String token = homeRows.get(i);
+                if (HomeOrder.isGap(token)) {
+                    orderList.addView(gapRow(token), gapRowLayout());
+                } else {
+                    orderList.addView(itemRow(token));
+                }
+            }
+        } catch (Throwable t) {
+            Toast.makeText(this, "Список порядка не собрался", Toast.LENGTH_LONG).show();
+        }
+        if (scrollView != null) {
+            scrollView.post(() -> scrollView.scrollTo(0, y));
+        }
+    }
+
+    private LinearLayout itemRow(final String id) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(0, dp(12), 0, dp(14));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        head.addView(dragHandle(row));
+        final String original = HomeOrder.isUser(id)
+                ? userTitle(id)
+                : HomeOrder.titleOf(id);
+        String custom = TargetStore.get(this, "title_" + id, "");
+        final EditText name = field(custom.length() == 0 ? original : custom);
+        name.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String text = s == null ? "" : s.toString().trim();
+                if (text.length() == 0 || text.equals(original)) {
+                    TargetStore.clear(SettingsActivity.this, "title_" + id);
+                } else {
+                    TargetStore.put(SettingsActivity.this, "title_" + id, text);
+                }
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+        name.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus && name.getText() != null && name.getText().toString().trim().length() == 0) {
+                name.setText(original);
+            }
+        });
+        head.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(head);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(android.view.Gravity.CENTER);
+        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        actionsLp.topMargin = dp(4);
+        final boolean accountTile = "oplus_account".equals(id);
+        Button reset = tiny("Сброс");
+        reset.setMinWidth(dp(112));
+        reset.setOnClickListener(v -> {
+            TargetStore.clear(this, "title_" + id);
+            TargetStore.clear(this, "iconmode_" + id);
+            TargetStore.clear(this, "iconfile_" + id);
+            TargetStore.clear(this, "color_" + id);
+            name.setText(original);
+            View slot = row.findViewWithTag("icon-slot");
+            if (slot instanceof ImageView) {
+                showSlot((ImageView) slot, id);
+            }
+            ImageView swatch = colorButtons.get(id);
+            if (swatch != null) {
+                paintColorButton(swatch, 0);
+            }
+            Toast.makeText(this, "Имя и значок сброшены", Toast.LENGTH_SHORT).show();
+        });
+        actions.addView(reset);
+        final boolean[] hidden = new boolean[] {
+                accountTile
+                        ? !"0".equals(TargetStore.get(this, "hide_oplus_account", "1"))
+                        : "1".equals(TargetStore.get(this, "hide_" + id, ""))
+        };
+        final Button hide = tiny(hidden[0] ? "Показать" : "Скрыть");
+        hide.setMinWidth(dp(112));
+        if (hidden[0]) {
+            row.setAlpha(0.45f);
+        }
+        hide.setOnClickListener(v -> {
+            hidden[0] = !hidden[0];
+            if (accountTile) {
+                TargetStore.put(this, "hide_oplus_account", hidden[0] ? "1" : "0");
+            } else if (hidden[0]) {
+                TargetStore.put(this, "hide_" + id, "1");
+            } else {
+                TargetStore.clear(this, "hide_" + id);
+            }
+            hide.setText(hidden[0] ? "Показать" : "Скрыть");
+            row.setAlpha(hidden[0] ? 0.45f : 1f);
+            TargetStore.put(this, HomeOrder.CUSTOM, "1");
+        });
+        LinearLayout.LayoutParams hideLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hideLp.leftMargin = dp(8);
+        actions.addView(hide, hideLp);
+        row.addView(actions, actionsLp);
+
+        String path = itemPath(id);
+        if (path.length() > 0) {
+            TextView where = body(path);
+            where.setTextColor(0xFF8E96A3);
+            where.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            where.setPadding(dp(48), dp(2), 0, dp(4));
+            row.addView(where);
+        }
+        row.addView(iconPicker(id));
+        return row;
+    }
+
+    private LinearLayout iconPicker(final String id) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(android.view.Gravity.CENTER);
+        line.setPadding(0, dp(6), 0, 0);
+        final ImageView slot = iconView(false);
+        slot.setTag("icon-slot");
+        fitRowIcon(slot);
+        showSlot(slot, id);
+        slot.setOnClickListener(v -> {
+            TargetStore.clear(this, "iconmode_" + id);
+            TargetStore.clear(this, "iconfile_" + id);
+            showSlot(slot, id);
+        });
+        line.addView(slot);
+        ImageView catalog = iconView(false);
+        fitRowIcon(catalog);
+        catalog.setImageBitmap(uiGlyph("folder"));
+        catalog.setOnClickListener(v -> openCatalog(id, slot));
+        line.addView(catalog);
+        ImageView color = colorButton(id);
+        fitRowIcon(color);
+        LinearLayout.LayoutParams colorLp = (LinearLayout.LayoutParams) color.getLayoutParams();
+        colorLp.leftMargin = 0;
+        colorLp.rightMargin = dp(10);
+        line.addView(color);
+        ImageView file = iconView(false);
+        fitRowIcon(file);
+        file.setImageBitmap(uiGlyph("search"));
+        file.setOnClickListener(v -> {
+            pendingIconId = id;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("image/*");
+            startActivityForResult(intent, REQ_ICON);
+        });
+        line.addView(file);
+        return line;
+    }
+
+    private void showSlot(ImageView slot, String id) {
+        String mode = TargetStore.get(this, "iconmode_" + id, "");
+        if ("pack".equals(mode) || "custom".equals(mode)) {
+            Bitmap bitmap = previewBitmap(id);
+            if (bitmap != null) {
+                slot.setImageBitmap(bitmap);
+                return;
+            }
+        }
+        slot.setImageBitmap(uiGlyph("system"));
+    }
+
+    private Bitmap previewBitmap(String id) {
+        String mode = TargetStore.get(this, "iconmode_" + id, "");
+        if ("pack".equals(mode)) {
+            Bitmap raw = assetBitmap(TargetStore.get(this, "iconfile_" + id, ""));
+            if (raw != null) {
+                return colored(raw, id);
+            }
+        }
+        if ("custom".equals(mode)) {
+            try {
+                Bitmap raw = BitmapFactory.decodeFile(IconFit.file(this, id).getAbsolutePath());
+                if (raw != null) {
+                    return colored(raw, id);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private void openCatalog(final String id, final ImageView slot) {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), dp(12), dp(12), dp(12));
+        LinearLayout grid = null;
+        int columns = 4;
+        for (int i = 0; i <= IconPack.FILES.length; i++) {
+            if (i % columns == 0) {
+                grid = new LinearLayout(this);
+                grid.setOrientation(LinearLayout.HORIZONTAL);
+                box.addView(grid);
+            }
+            final boolean system = i == 0;
+            final String asset = system ? "" : IconPack.FILES[i - 1];
+            ImageView view = iconView(false);
+            view.setImageBitmap(system ? uiGlyph("system") : assetBitmap(asset));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(72), dp(72));
+            lp.setMargins(dp(6), dp(6), dp(6), dp(6));
+            view.setLayoutParams(lp);
+            view.setOnClickListener(v -> {
+                if (system) {
+                    TargetStore.clear(this, "iconmode_" + id);
+                    TargetStore.clear(this, "iconfile_" + id);
+                } else {
+                    TargetStore.put(this, "iconmode_" + id, "pack");
+                    TargetStore.put(this, "iconfile_" + id, asset);
+                }
+                showSlot(slot, id);
+                if (catalogDialog != null) {
+                    catalogDialog.dismiss();
+                }
+            });
+            grid.addView(view);
+        }
+        scroll.addView(box);
+        catalogDialog = new android.app.AlertDialog.Builder(this)
+                .setTitle("Значок")
+                .setView(scroll)
+                .setNegativeButton("Закрыть", null)
+                .show();
+    }
+
+    private android.app.AlertDialog catalogDialog;
+
+    private void confirmResetAll() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Сбросить всё?")
+                .setMessage("Имена, порядок, отступы, значки, цвета, скрытые и свои пункты вернутся к исходным. Модуль останется включён.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Сбросить", (dialog, which) -> resetAll())
+                .show();
+    }
+
+    private void resetAll() {
+        TargetStore.prefs(this).edit().clear().commit();
+        TargetStore.expose(this);
+        java.io.File[] files = getFilesDir().listFiles();
+        if (files != null) {
+            for (int i = 0; i < files.length; i++) {
+                String name = files[i].getName();
+                if (name.startsWith("icon_") && name.endsWith(".png")) {
+                    files[i].delete();
+                }
+            }
+        }
+        homeRows.clear();
+        homeRows.addAll(HomeOrder.defaultLayout());
+        paintOrder();
+        paintUsers();
+        if (airplaneSwitch != null) {
+            airplaneSwitch.setOnCheckedChangeListener(null);
+            airplaneSwitch.setChecked(true);
+            airplaneSwitch.setText("Диалог включён");
+            airplaneSwitch.setOnCheckedChangeListener((button, checked) -> saveAirplaneConfirm(checked));
+        }
+        Toast.makeText(this, "Настройки модуля сброшены", Toast.LENGTH_LONG).show();
+    }
+
+    private String itemPath(String id) {
+        if (HomeOrder.isUser(id)) {
+            UserApps app = UserApps.find(UserApps.parse(TargetStore.get(this, UserApps.KEY, "")), id);
+            if (app == null || app.pkg.length() == 0) {
+                return "";
+            }
+            return "Пакет: " + app.pkg;
+        }
+        String activity = HomeOrder.activityOf(id);
+        if ("homescreen".equals(id)) {
+            return "Пакет: com.android.launcher";
+        }
+        if ("oplus_account".equals(id)) {
+            return "com.oneplus.account / com.platform.account.market.open";
+        }
+        if (activity.length() == 0) {
+            return "";
+        }
+        return "Активити: " + activity;
+    }
+
+    private android.widget.HorizontalScrollView iconStrip(final String id) {
+        android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout icons = new LinearLayout(this);
+        icons.setOrientation(LinearLayout.HORIZONTAL);
+        icons.setPadding(dp(40), dp(4), 0, 0);
+        String mode = TargetStore.get(this, "iconmode_" + id, "");
+        String file = TargetStore.get(this, "iconfile_" + id, "");
+        ImageView system = iconView(mode.length() == 0 || "system".equals(mode));
+        system.setImageBitmap(letterBitmap("SYS"));
+        system.setOnClickListener(v -> {
+            TargetStore.clear(this, "iconmode_" + id);
+            TargetStore.clear(this, "iconfile_" + id);
+            paintOrder();
+        });
+        icons.addView(system);
+        for (int i = 0; i < IconPack.FILES.length; i++) {
+            String asset = IconPack.FILES[i];
+            boolean on = "pack".equals(mode) && asset.equals(file);
+            ImageView view = iconView(on);
+            Bitmap raw = assetBitmap(asset);
+            view.setImageBitmap(colored(raw, id));
+            view.setOnClickListener(v -> {
+                TargetStore.put(this, "iconmode_" + id, "pack");
+                TargetStore.put(this, "iconfile_" + id, asset);
+                paintOrder();
+            });
+            icons.addView(view);
+        }
+        icons.addView(colorButton(id));
+        Button gallery = tiny("custom".equals(mode) ? "Своя" : "Файл");
+        gallery.setOnClickListener(v -> {
+            pendingIconId = id;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("image/*");
+            startActivityForResult(intent, REQ_ICON);
+        });
+        icons.addView(gallery);
+        scroll.addView(icons);
+        return scroll;
+    }
+
+    private Bitmap letterBitmap(String text) {
+        Bitmap bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(0xFF8E96A3);
+        paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+        paint.setTextSize(28f);
+        canvas.drawText(text, 48f, 58f, paint);
+        return bitmap;
+    }
+
+    private LinearLayout iconPackCard() {
+        LinearLayout card = card();
+        card.addView(label("Пакет иконок"));
+        card.addView(title("Значки 192×192", 20, true));
+        card.addView(body("Разноцветные значки 192×192. В строке пункта папка открывает весь набор. Слева виден только свой значок — системный модуль сам не читает."));
+        android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout icons = new LinearLayout(this);
+        icons.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < IconPack.FILES.length; i++) {
+            ImageView view = iconView(false);
+            view.setImageBitmap(assetBitmap(IconPack.FILES[i]));
+            icons.addView(view);
+        }
+        scroll.addView(icons);
+        card.addView(scroll);
+        card.setLayoutParams(cardGap());
+        return card;
+    }
+
+    private LinearLayout backupCard() {
+        LinearLayout card = card();
+        card.addView(label("Копия"));
+        card.addView(title("Экспорт и импорт", 20, true));
+        card.addView(body("Все имена, порядок, значки и цвета. Файл: " + Backup.PATH));
+        Button export = button("Экспорт", 0xFF101114, 0xFF8ED45A);
+        export.setOnClickListener(v -> {
+            try {
+                Backup.export(this);
+                Toast.makeText(this, "Сохранено: " + Backup.PATH, Toast.LENGTH_LONG).show();
+            } catch (Throwable t) {
+                Toast.makeText(this, "Не удалось записать файл. Разреши root или доступ ко всем файлам.", Toast.LENGTH_LONG).show();
+            }
+        });
+        card.addView(export, topGap());
+        Button restore = button("Импорт", 0xFFE6E6E6, 0xFF2A2D33);
+        restore.setOnClickListener(v -> {
+            try {
+                Backup.restore(this);
+                homeRows.clear();
+                homeRows.addAll(HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, "")));
+                paintOrder();
+                paintUsers();
+                Toast.makeText(this, "Настройки восстановлены", Toast.LENGTH_LONG).show();
+            } catch (Throwable t) {
+                Toast.makeText(this, "Файл не прочитан: " + Backup.PATH, Toast.LENGTH_LONG).show();
+            }
+        });
+        card.addView(restore, topGap());
+        LinearLayout.LayoutParams lp = cardGap();
+        card.setLayoutParams(lp);
+        return card;
+    }
+
+    private String userTitle(String id) {
+        UserApps app = UserApps.find(UserApps.parse(TargetStore.get(this, UserApps.KEY, "")), id);
+        if (app == null || app.title.length() == 0) {
+            return id;
+        }
+        return app.title;
+    }
+
+    private LinearLayout gapRow(final String token) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(8), dp(8), dp(8), dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF2C261C);
+        bg.setCornerRadius(dp(12));
+        bg.setStroke(dp(1), 0xFFE7C36A);
+        row.setBackground(bg);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView handle = dragHandle(row);
+        head.addView(handle);
+        TextView name = body("отступ");
+        name.setTextColor(0xFFE7C36A);
+        head.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button remove = tiny("убрать");
+        remove.setOnClickListener(v -> removeGap(row));
+        head.addView(remove);
+        row.addView(head);
+
+        EditText title = field(HomeOrder.gapTitle(token));
+        title.setHint("Название карточки ниже");
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleLp.topMargin = dp(6);
+        title.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                int index = orderList == null ? -1 : orderList.indexOfChild(row);
+                if (index < 0 || index >= homeRows.size() || !HomeOrder.isGap(homeRows.get(index))) {
+                    return;
+                }
+                homeRows.set(index, HomeOrder.gapToken(s == null ? "" : s.toString(),
+                        HomeOrder.gapSize(homeRows.get(index))));
+                TargetStore.put(SettingsActivity.this, HomeOrder.LAYOUT, HomeOrder.join(homeRows));
+                TargetStore.put(SettingsActivity.this, HomeOrder.CUSTOM, "1");
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+        row.addView(title, titleLp);
+        row.addView(sizeLine(HomeOrder.gapSize(token), size -> {
+            int index = orderList == null ? -1 : orderList.indexOfChild(row);
+            if (index < 0 || index >= homeRows.size() || !HomeOrder.isGap(homeRows.get(index))) {
+                return;
+            }
+            String current = homeRows.get(index);
+            homeRows.set(index, HomeOrder.gapToken(HomeOrder.gapTitle(current), size));
+            TargetStore.put(this, HomeOrder.LAYOUT, HomeOrder.join(homeRows));
+            TargetStore.put(this, HomeOrder.CUSTOM, "1");
+        }));
+        return row;
+    }
+
+    private LinearLayout sizeLine(int initial, final SizePick pick) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        line.setPadding(0, dp(6), 0, 0);
+        TextView label = body("Шрифт названия");
+        label.setTextColor(0xFFB7BDC7);
+        line.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final int[] size = new int[] {HomeOrder.clampSize(initial)};
+        final TextView value = body(String.valueOf(size[0]));
+        value.setTextColor(0xFFF4F6F8);
+        value.setGravity(android.view.Gravity.CENTER);
+        value.setMinWidth(dp(36));
+        Button minus = tiny("−");
+        Button plus = tiny("+");
+        minus.setOnClickListener(v -> {
+            if (size[0] <= 11) {
+                return;
+            }
+            size[0] = size[0] - 1;
+            value.setText(String.valueOf(size[0]));
+            pick.onSize(size[0]);
+        });
+        plus.setOnClickListener(v -> {
+            if (size[0] >= 28) {
+                return;
+            }
+            size[0] = size[0] + 1;
+            value.setText(String.valueOf(size[0]));
+            pick.onSize(size[0]);
+        });
+        line.addView(minus);
+        line.addView(value);
+        LinearLayout.LayoutParams plusLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plusLp.leftMargin = dp(6);
+        line.addView(plus, plusLp);
+        return line;
+    }
+
+    private interface SizePick {
+        void onSize(int size);
+    }
+
+    private LinearLayout.LayoutParams gapRowLayout() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        lp.bottomMargin = dp(10);
+        return lp;
+    }
+
+    private TextView dragHandle(View row) {
+        TextView handle = new TextView(this);
+        handle.setText("⋮⋮");
+        handle.setTextColor(0xFF9AA0A8);
+        handle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        handle.setGravity(android.view.Gravity.CENTER);
+        handle.setMinWidth(dp(48));
+        handle.setMinHeight(dp(48));
+        handle.setPadding(dp(6), dp(8), dp(10), dp(8));
+        handle.setTag(row);
+        handle.setOnTouchListener(this::onDragTouch);
+        return handle;
+    }
+
+    private boolean onDragTouch(View handle, android.view.MotionEvent event) {
+        try {
+            Object tagged = handle.getTag();
+            if (!(tagged instanceof View) || orderList == null) {
+                return false;
+            }
+            View row = (View) tagged;
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    beginDrag(row, event.getRawY());
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (dragRow == null) {
+                        return false;
+                    }
+                    lastRawY = event.getRawY();
+                    if (scrollView != null) {
+                        scrollView.requestDisallowInterceptTouchEvent(true);
+                    }
+                    stickToFinger(lastRawY);
+                    moveSlot(lastRawY);
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    finishDrag();
+                    return true;
+                default:
+                    return false;
+            }
+        } catch (Throwable t) {
+            finishDrag();
+            Toast.makeText(this, "Не удалось перетащить", Toast.LENGTH_SHORT).show();
+            return true;
+        }
+    }
+
+    private void beginDrag(View row, float rawY) {
+        dragRow = row;
+        dragFrom = orderList.indexOfChild(row);
+        dragSlot = dragFrom;
+        dragMoved = false;
+        lastRawY = rawY;
+        int[] at = new int[2];
+        row.getLocationOnScreen(at);
+        grabOffset = rawY - at[1];
+        scrollAtStart = scrollView == null ? 0 : scrollView.getScrollY();
+        int count = orderList.getChildCount();
+        restTop = new int[count];
+        restHeight = new int[count];
+        for (int i = 0; i < count; i++) {
+            View child = orderList.getChildAt(i);
+            int[] loc = new int[2];
+            child.getLocationOnScreen(loc);
+            restTop[i] = loc[1];
+            restHeight[i] = Math.max(child.getHeight(), dp(48));
+            child.animate().cancel();
+            child.setTranslationY(0f);
+        }
+        row.setTranslationZ(dp(12));
+        row.setAlpha(0.96f);
+        if (scrollView != null) {
+            scrollView.requestDisallowInterceptTouchEvent(true);
+            scrollView.removeCallbacks(dragScroller);
+            scrollView.postDelayed(dragScroller, 16);
+        }
+        buzz(true);
+    }
+
+    private void stickToFinger(float rawY) {
+        if (dragRow == null) {
+            return;
+        }
+        int[] at = new int[2];
+        dragRow.getLocationOnScreen(at);
+        float desired = rawY - grabOffset;
+        dragRow.setTranslationY(dragRow.getTranslationY() + (desired - at[1]));
+    }
+
+    private void moveSlot(float rawY) {
+        if (dragRow == null || dragFrom < 0 || restTop.length == 0) {
+            return;
+        }
+        float center = rawY - grabOffset + dragRow.getHeight() / 2f;
+        int scrolled = scrollView == null ? 0 : scrollView.getScrollY() - scrollAtStart;
+        int target = dragFrom;
+        if (center >= restTop[dragFrom] - scrolled + restHeight[dragFrom] / 2f) {
+            for (int i = dragFrom + 1; i < restTop.length; i++) {
+                float mid = restTop[i] - scrolled + restHeight[i] / 2f;
+                if (center > mid) {
+                    target = i;
+                }
+            }
+        } else {
+            for (int i = dragFrom - 1; i >= 0; i--) {
+                float mid = restTop[i] - scrolled + restHeight[i] / 2f;
+                if (center < mid) {
+                    target = i;
+                }
+            }
+        }
+        if (target == dragSlot) {
+            return;
+        }
+        dragSlot = target;
+        dragMoved = true;
+        int span = dragRow.getHeight();
+        ViewGroup.LayoutParams raw = dragRow.getLayoutParams();
+        if (raw instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) raw;
+            span += margins.topMargin + margins.bottomMargin;
+        }
+        for (int i = 0; i < orderList.getChildCount(); i++) {
+            View child = orderList.getChildAt(i);
+            if (child == dragRow) {
+                continue;
+            }
+            float shift = 0f;
+            if (dragFrom < dragSlot && i > dragFrom && i <= dragSlot) {
+                shift = -span;
+            } else if (dragFrom > dragSlot && i >= dragSlot && i < dragFrom) {
+                shift = span;
+            }
+            child.animate().cancel();
+            child.setTranslationY(shift);
+        }
+        buzz(false);
+    }
+
+    private void finishDrag() {
+        if (scrollView != null) {
+            scrollView.removeCallbacks(dragScroller);
+        }
+        View row = dragRow;
+        int from = dragFrom;
+        int to = dragSlot;
+        boolean moved = dragMoved && from >= 0 && to >= 0 && from != to;
+        dragRow = null;
+        dragFrom = -1;
+        dragSlot = -1;
+        dragMoved = false;
+        if (orderList != null) {
+            for (int i = 0; i < orderList.getChildCount(); i++) {
+                View child = orderList.getChildAt(i);
+                child.animate().cancel();
+                child.setTranslationY(0f);
+                child.setTranslationZ(0f);
+                child.setAlpha(1f);
+            }
+        }
+        if (row != null) {
+            row.setAlpha(1f);
+            row.setTranslationZ(0f);
+        }
+        if (!moved) {
+            return;
+        }
+        buzz(true);
+        if (from >= homeRows.size()) {
+            return;
+        }
+        String token = homeRows.remove(from);
+        if (to > homeRows.size()) {
+            to = homeRows.size();
+        }
+        homeRows.add(to, token);
+        saveLayout();
+        paintOrder();
+    }
+
+    private void buzz(boolean strong) {
+        try {
+            android.os.Vibrator vibrator = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+            if (vibrator == null) {
+                haptic(strong);
+                return;
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                vibrator.vibrate(android.os.VibrationEffect.createPredefined(
+                        strong ? android.os.VibrationEffect.EFFECT_CLICK : android.os.VibrationEffect.EFFECT_TICK));
+            } else if (android.os.Build.VERSION.SDK_INT >= 26) {
+                vibrator.vibrate(android.os.VibrationEffect.createOneShot(
+                        strong ? 28 : 12, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+            } else {
+                vibrator.vibrate(strong ? 28 : 12);
+            }
+            haptic(strong);
+        } catch (Throwable ignored) {
+            haptic(strong);
+        }
+    }
+
+    private void haptic(boolean strong) {
+        try {
+            View view = dragRow != null ? dragRow : scrollView;
+            if (view != null) {
+                view.performHapticFeedback(strong
+                        ? android.view.HapticFeedbackConstants.LONG_PRESS
+                        : android.view.HapticFeedbackConstants.CLOCK_TICK);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void addGap() {
+        int at = homeRows.size();
+        for (int i = homeRows.size() - 1; i >= 0; i--) {
+            if (!HomeOrder.isGap(homeRows.get(i))) {
+                at = i;
+                break;
+            }
+        }
+        if (at <= 0) {
+            at = 1;
+        }
+        homeRows.add(at, HomeOrder.GAP);
+        saveLayout();
+        paintOrder();
+    }
+
+    private void removeGap(View row) {
+        if (orderList == null) {
+            return;
+        }
+        int index = orderList.indexOfChild(row);
+        if (index < 0 || index >= homeRows.size() || !HomeOrder.isGap(homeRows.get(index))) {
+            return;
+        }
+        homeRows.remove(index);
+        saveLayout();
+        paintOrder();
+    }
+
+    private void saveLayout() {
+        java.util.ArrayList<String> clean = HomeOrder.sanitize(homeRows);
+        homeRows.clear();
+        homeRows.addAll(clean);
+        TargetStore.put(this, HomeOrder.LAYOUT, HomeOrder.join(homeRows));
+        TargetStore.put(this, HomeOrder.CUSTOM, "1");
+    }
+
+    private int indexAt(float rawY) {
+        int count = orderList.getChildCount();
+        if (count == 0) {
+            return -1;
+        }
+        int[] origin = new int[2];
+        orderList.getLocationOnScreen(origin);
+        float y = rawY - origin[1];
+        int acc = 0;
+        for (int i = 0; i < count; i++) {
+            View child = orderList.getChildAt(i);
+            int height = child.getHeight();
+            if (height <= 0) {
+                height = dp(48);
+            }
+            ViewGroup.LayoutParams lp = child.getLayoutParams();
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                height += ((ViewGroup.MarginLayoutParams) lp).bottomMargin;
+            }
+            if (y < acc + height / 2f) {
+                return i;
+            }
+            acc += height;
+        }
+        return count - 1;
+    }
+
+    private void autoScroll(float rawY) {
+        if (scrollView == null) {
+            return;
+        }
+        int[] origin = new int[2];
+        scrollView.getLocationOnScreen(origin);
+        int edge = dp(64);
+        if (rawY < origin[1] + edge) {
+            scrollView.scrollBy(0, -dp(18));
+        } else if (rawY > origin[1] + scrollView.getHeight() - edge) {
+            scrollView.scrollBy(0, dp(18));
+        }
+    }
+
+    private Button tiny(String text) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setTextColor(0xFFE6E6E6);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        button.setMinWidth(dp(64));
+        button.setMinimumHeight(dp(36));
+        button.setPadding(dp(8), 0, dp(8), 0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF2A2D33);
+        bg.setCornerRadius(dp(10));
+        button.setBackground(bg);
+        return button;
+    }
+
+    private ImageView preset(String id, String mode, String asset, boolean selected) {
+        ImageView view = iconView(selected);
+        view.setTag(mode);
+        Bitmap raw = assetBitmap(asset);
+        rawPresets.put(view, raw);
+        view.setImageBitmap(colored(raw, id));
+        view.setOnClickListener(v -> {
+            TargetStore.put(this, "iconmode_" + id, mode);
+            showMode(id, mode);
+        });
+        return view;
+    }
+
+    private ImageView colorButton(String id) {
+        ImageView view = iconView(false);
+        view.setTag("color");
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) view.getLayoutParams();
+        lp.leftMargin = dp(16);
+        view.setLayoutParams(lp);
+        paintColorButton(view, storedColor(id));
+        view.setOnClickListener(v -> openPalette(id));
+        colorButtons.put(id, view);
+        return view;
+    }
+
+    private void openPalette(String id) {
+        int[] colors = {
+                0xFF56B062, 0xFF2E7D32, 0xFF8BC34A, 0xFF26A69A, 0xFF00ACC1,
+                0xFF3A6FE0, 0xFF1E88E5, 0xFF5C6BC0, 0xFF8E24AA, 0xFFD81B60,
+                0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF6D4C41, 0xFF78909C,
+                0xFFECEFF1, 0xFFB0BEC5, 0xFF455A64, 0xFFFFFFFF, 0xFF212121
+        };
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(12), dp(16), dp(8));
+        LinearLayout row = null;
+        for (int i = 0; i < colors.length; i++) {
+            if (i % 5 == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                box.addView(row);
+            }
+            int color = colors[i];
+            View swatch = new View(this);
+            int size = dp(44);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+            lp.setMargins(dp(6), dp(6), dp(6), dp(6));
+            swatch.setLayoutParams(lp);
+            GradientDrawable dot = new GradientDrawable();
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setColor(color);
+            dot.setStroke(dp(1), 0x33000000);
+            swatch.setBackground(dot);
+            swatch.setOnClickListener(v -> {
+                TargetStore.put(this, "color_" + id, String.format("#%06X", color & 0xFFFFFF));
+                applyIconColor(id);
+            });
+            row.addView(swatch);
+        }
+        Button reset = button("Как было", 0xFFE6E6E6, 0xFF2A2D33);
+        reset.setOnClickListener(v -> {
+            TargetStore.clear(this, "color_" + id);
+            applyIconColor(id);
+        });
+        box.addView(reset, topGap());
+        scroll.addView(box);
+        android.app.AlertDialog[] dialog = new android.app.AlertDialog[1];
+        for (int i = 0; i < box.getChildCount(); i++) {
+            View child = box.getChildAt(i);
+            if (!(child instanceof LinearLayout)) {
+                continue;
+            }
+            LinearLayout line = (LinearLayout) child;
+            for (int j = 0; j < line.getChildCount(); j++) {
+                View swatch = line.getChildAt(j);
+                swatch.setOnClickListener(v -> {
+                    int color = ((GradientDrawable) swatch.getBackground()).getColor().getDefaultColor();
+                    TargetStore.put(this, "color_" + id, String.format("#%06X", color & 0xFFFFFF));
+                    applyIconColor(id);
+                    if (dialog[0] != null) {
+                        dialog[0].dismiss();
+                    }
+                });
+            }
+        }
+        reset.setOnClickListener(v -> {
+            TargetStore.clear(this, "color_" + id);
+            applyIconColor(id);
+            if (dialog[0] != null) {
+                dialog[0].dismiss();
+            }
+        });
+        dialog[0] = new android.app.AlertDialog.Builder(this)
+                .setTitle("Цвет значка")
+                .setView(scroll)
+                .setNegativeButton("Закрыть", null)
+                .show();
+    }
+
+    private void applyIconColor(String id) {
+        LinearLayout row = iconRows.get(id);
+        if (row != null) {
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (!(child instanceof ImageView)) {
+                    continue;
+                }
+                Bitmap raw = rawPresets.get(child);
+                if (raw != null) {
+                    ((ImageView) child).setImageBitmap(colored(raw, id));
+                }
+            }
+        }
+        ImageView button = colorButtons.get(id);
+        if (button != null) {
+            paintColorButton(button, storedColor(id));
+        }
+    }
+
+    private Bitmap colored(Bitmap source, String id) {
+        int color = storedColor(id);
+        if (source == null || color == 0) {
+            return source;
+        }
+        Bitmap out = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(out);
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                color, android.graphics.PorterDuff.Mode.SRC_IN));
+        canvas.drawBitmap(source, 0, 0, paint);
+        return out;
+    }
+
+    private int storedColor(String id) {
+        String raw = TargetStore.get(this, "color_" + id, "");
+        if (raw.length() == 0) {
+            return 0;
+        }
+        try {
+            return android.graphics.Color.parseColor(raw);
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private void paintColorButton(ImageView view, int color) {
+        int size = dp(40);
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        float cx = size / 2f;
+        float radius = size / 2f - dp(2);
+        if (color == 0) {
+            int[] slices = {0xFF56B062, 0xFF3A6FE0, 0xFFE53935, 0xFFFDD835};
+            android.graphics.RectF oval = new android.graphics.RectF(cx - radius, cx - radius, cx + radius, cx + radius);
+            for (int i = 0; i < slices.length; i++) {
+                paint.setColor(slices[i]);
+                canvas.drawArc(oval, i * 90f, 90f, true, paint);
+            }
+        } else {
+            paint.setColor(color);
+            canvas.drawCircle(cx, cx, radius, paint);
+        }
+        view.setImageBitmap(bitmap);
+    }
+
+    /** Подсветка выбранного значка без пересоздания экрана, чтобы не прыгать наверх. */
+    private void showMode(String id, String mode) {
+        LinearLayout row = iconRows.get(id);
+        if (row != null) {
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (child instanceof ImageView && !"color".equals(String.valueOf(child.getTag()))) {
+                    paintIconFrame((ImageView) child, mode.equals(String.valueOf(child.getTag())));
+                }
+            }
+        }
+        Button gallery = galleryButtons.get(id);
+        if (gallery != null) {
+            gallery.setText("custom".equals(mode) ? "Своя картинка · выбрана" : "Своя картинка");
+        }
+    }
+
+    private void paintIconFrame(ImageView view, boolean selected) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF121418);
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(dp(selected ? 2 : 1), selected ? 0xFF8ED45A : 0xFF3A3E46);
+        view.setBackground(bg);
+    }
+
+    private ImageView customPreset(String id, boolean selected) {
+        ImageView view = iconView(selected);
+        Bitmap bitmap = null;
+        if (IconFit.file(this, id).isFile()) {
+            bitmap = BitmapFactory.decodeFile(IconFit.file(this, id).getAbsolutePath());
+        }
+        if (bitmap != null) {
+            view.setImageBitmap(bitmap);
+        } else {
+            view.setImageBitmap(assetBitmap("ic_super_alt.png"));
+            view.setAlpha(0.35f);
+        }
+        view.setOnClickListener(v -> {
+            if (!IconFit.file(this, id).isFile()) {
+                pendingIconId = id;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("image/*");
+                startActivityForResult(intent, REQ_ICON);
+                return;
+            }
+            TargetStore.put(this, "iconmode_" + id, "custom");
+            recreate();
+        });
+        return view;
+    }
+
+    private ImageView iconView(boolean selected) {
+        ImageView view = new ImageView(this);
+        int size = dp(64);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+        lp.rightMargin = dp(10);
+        view.setLayoutParams(lp);
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        view.setPadding(dp(8), dp(8), dp(8), dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF121418);
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(dp(selected ? 2 : 1), selected ? 0xFF8ED45A : 0xFF3A3E46);
+        view.setBackground(bg);
+        return view;
+    }
+
+    private Bitmap assetBitmap(String name) {
+        try {
+            InputStream in = getAssets().open(name);
+            try {
+                return BitmapFactory.decodeStream(in);
+            } finally {
+                in.close();
+            }
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private void bindPackage(TextView value, String key, String fallback) {
+        if (value == null) {
+            return;
+        }
+        String pkg = TargetStore.get(this, key, fallback);
+        String label = labelOf(pkg);
+        boolean custom = !pkg.equals(fallback);
+        value.setText((custom ? "Выбрано: " : "Сейчас: ") + label + "\n" + pkg);
+    }
+
+    private String labelOf(String packageName) {
+        try {
+            PackageManager pm = getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString();
+        } catch (Throwable t) {
+            return "не установлено";
+        }
+    }
+
+    private void fitRowIcon(ImageView view) {
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) view.getLayoutParams();
+        int size = dp(52);
+        lp.width = size;
+        lp.height = size;
+        lp.rightMargin = dp(10);
+        view.setPadding(dp(6), dp(6), dp(6), dp(6));
+        view.setLayoutParams(lp);
+    }
+
+    /** Шестерёнка — системный значок, папка — каталог, лупа — свой файл. */
+    private Bitmap uiGlyph(String kind) {
+        Bitmap bitmap = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setStyle(android.graphics.Paint.Style.STROKE);
+        paint.setStrokeWidth(14f);
+        paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+        paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        paint.setColor(0xFFE7ECF2);
+        if ("folder".equals(kind)) {
+            android.graphics.Path path = new android.graphics.Path();
+            path.moveTo(34f, 78f);
+            path.lineTo(34f, 56f);
+            path.lineTo(84f, 56f);
+            path.lineTo(100f, 76f);
+            path.lineTo(158f, 76f);
+            path.lineTo(158f, 146f);
+            path.lineTo(34f, 146f);
+            path.close();
+            canvas.drawPath(path, paint);
+        } else if ("search".equals(kind)) {
+            canvas.drawCircle(84f, 84f, 38f, paint);
+            canvas.drawLine(112f, 112f, 154f, 154f, paint);
+        } else {
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(0xFFE8EDF2);
+            android.graphics.Path gear = new android.graphics.Path();
+            gear.setFillType(android.graphics.Path.FillType.EVEN_ODD);
+            int teeth = 8;
+            float cx = 96f;
+            float cy = 96f;
+            float outer = 78f;
+            float valley = 56f;
+            for (int i = 0; i < teeth; i++) {
+                double base = -Math.PI / 2.0 + i * 2.0 * Math.PI / teeth;
+                double[] deltas = {-0.26, -0.08, 0.08, 0.26};
+                float[] radii = {valley, outer, outer, valley};
+                for (int k = 0; k < deltas.length; k++) {
+                    double angle = base + deltas[k];
+                    float x = cx + (float) Math.cos(angle) * radii[k];
+                    float y = cy + (float) Math.sin(angle) * radii[k];
+                    if (i == 0 && k == 0) {
+                        gear.moveTo(x, y);
+                    } else {
+                        gear.lineTo(x, y);
+                    }
+                }
+            }
+            gear.close();
+            gear.addCircle(cx, cy, 22f, android.graphics.Path.Direction.CW);
+            canvas.drawPath(gear, paint);
+        }
+        return bitmap;
+    }
+
+    private void restartLauncher() {
+        Toast.makeText(this, "Перезапуск лаунчера от root…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String error = execRoot(
+                    "am force-stop com.android.launcher || true\n"
+                    + "am force-stop com.android.launcher3 || true\n"
+                    + "am force-stop com.oplus.launcher || true\n"
+                    + "am start -a android.intent.action.MAIN -c android.intent.category.HOME\n");
+            runOnUiThread(() -> {
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
+    private void restartSettings() {
+        Toast.makeText(this, "Перезапуск Настроек от root…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String error = execRoot("am force-stop com.android.settings\n");
+            runOnUiThread(() -> {
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Intent intent = new Intent(android.provider.Settings.ACTION_SETTINGS);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                try {
+                    startActivity(intent);
+                } catch (Throwable t) {
+                    Toast.makeText(this, "Настройки остановлены, но не открылись", Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
+    /** Пишет команды в stdin su. Так понимает и KernelSU, и Magisk. */
+    private String execRoot(String script) {
+        String[] bins = {
+                "su",
+                "/system/bin/su",
+                "/debug_ramdisk/su",
+                "/data/adb/ksu/bin/su",
+                "/data/adb/magisk/su"
+        };
+        StringBuilder details = new StringBuilder();
+        for (int i = 0; i < bins.length; i++) {
+            String bin = bins[i];
+            try {
+                Process process = new ProcessBuilder(bin).redirectErrorStream(true).start();
+                java.io.OutputStream raw = process.getOutputStream();
+                raw.write(script.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                raw.write("exit\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                raw.flush();
+                raw.close();
+                boolean finished = process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS);
+                if (!finished) {
+                    process.destroyForcibly();
+                    details.append(bin).append(": таймаут. Нажми «Разрешить» в KernelSU и повтори\n");
+                    continue;
+                }
+                int code = process.exitValue();
+                if (code == 0) {
+                    return null;
+                }
+                details.append(bin).append(" код ").append(code).append('\n');
+            } catch (Throwable t) {
+                details.append(bin).append(": нет\n");
+            }
+        }
+        return "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details;
+    }
+
+    private LinearLayout airplaneCard() {
+        LinearLayout card = card();
+        card.addView(label("Поведение"));
+        card.addView(title("Авиарежим", 20, true));
+        card.addView(body("Спрашивать подтверждение, когда в системных Настройках нажимаешь авиарежим. По умолчанию диалог включён."));
+        boolean on = !"0".equals(TargetStore.get(this, "airplane_confirm", "1"));
+        Switch toggle = new Switch(this);
+        airplaneSwitch = toggle;
+        toggle.setChecked(on);
+        toggle.setText(on ? "Диалог включён" : "Диалог отключён");
+        toggle.setTextColor(0xFFF4F6F8);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setPadding(0, dp(8), 0, 0);
+        toggle.setOnCheckedChangeListener((button, checked) -> saveAirplaneConfirm(checked));
+        card.addView(toggle, topGap());
+        return card;
+    }
+
+    private void saveAirplaneConfirm(boolean checked) {
+        TargetStore.put(this, "airplane_confirm", checked ? "1" : "0");
+        if (airplaneSwitch != null) {
+            airplaneSwitch.setText(checked ? "Диалог включён" : "Диалог отключён");
+        }
+    }
+
+    private LinearLayout card() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int inner = dp(16);
+        card.setPadding(inner, inner, inner, inner);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF1C1E22);
+        bg.setCornerRadius(dp(18));
+        card.setBackground(bg);
+        return card;
+    }
+
+    private TextView label(String text) {
+        TextView view = body(text.toUpperCase());
+        view.setTextColor(0xFF8ED45A);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        view.setLetterSpacing(0.08f);
+        return view;
+    }
+
+    private TextView caption(String text) {
+        TextView view = body(text);
+        view.setTextColor(0xFF8B93A0);
+        view.setPadding(0, dp(12), 0, dp(4));
+        return view;
+    }
+
+    private TextView title(String text, int sp, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextColor(0xFFF4F6F8);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        if (bold) {
+            view.setTypeface(Typeface.DEFAULT_BOLD);
+        }
+        return view;
+    }
+
+    private TextView body(String text) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextColor(0xFFC5CBD4);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        return view;
+    }
+
+    private EditText field(String value) {
+        EditText edit = new EditText(this);
+        edit.setText(value);
+        edit.setSingleLine(true);
+        edit.setTextColor(0xFFF4F6F8);
+        edit.setHintTextColor(0xFF7E8694);
+        edit.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF121418);
+        bg.setCornerRadius(dp(12));
+        bg.setStroke(dp(1), 0xFF3A3E46);
+        edit.setBackground(bg);
+        return edit;
+    }
+
+    private Button button(String text, int textColor, int fill) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setTextColor(textColor);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        button.setGravity(Gravity.CENTER);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(fill);
+        bg.setCornerRadius(dp(12));
+        button.setBackground(bg);
+        return button;
+    }
+
+    private LinearLayout.LayoutParams topGap() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams cardGap() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(14);
+        return lp;
+    }
+
+    private int dp(int value) {
+        return Screen.dp(this, value);
+    }
+}

@@ -1,0 +1,84 @@
+package ru.nickstokes215.settings1plus;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
+
+import java.io.File;
+
+/** Отдаёт выбранный пакет процессу Настроек. Внутри только имена пакетов. */
+public class PrefsProvider extends ContentProvider {
+
+    @Override
+    public boolean onCreate() {
+        return true;
+    }
+
+    @Override
+    public Bundle call(String method, String arg, Bundle extras) {
+        if (!"get".equals(method) || arg == null || getContext() == null) {
+            return null;
+        }
+        String value = getContext()
+                .getSharedPreferences(TargetStore.PREF, android.content.Context.MODE_PRIVATE)
+                .getString(arg, null);
+        if (value == null || value.length() == 0) {
+            return null;
+        }
+        Bundle result = new Bundle();
+        result.putString(arg, value);
+        return result;
+    }
+
+    @Override
+    public ParcelFileDescriptor openFile(Uri uri, String mode) {
+        if (getContext() == null || uri == null || uri.getPath() == null) {
+            return null;
+        }
+        String path = uri.getPath();
+        if (!path.startsWith("/icon/")) {
+            return null;
+        }
+        String id = path.substring("/icon/".length());
+        if (id.length() == 0 || id.indexOf('/') >= 0 || id.indexOf('.') >= 0) {
+            return null;
+        }
+        File file = IconFit.file(getContext(), id);
+        if (!file.isFile()) {
+            return null;
+        }
+        try {
+            return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    @Override
+    public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+        return null;
+    }
+
+    @Override
+    public String getType(Uri uri) {
+        return null;
+    }
+
+    @Override
+    public Uri insert(Uri uri, ContentValues values) {
+        return null;
+    }
+
+    @Override
+    public int delete(Uri uri, String selection, String[] selectionArgs) {
+        return 0;
+    }
+
+    @Override
+    public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
+        return 0;
+    }
+}
