@@ -133,7 +133,7 @@ public class SettingsActivity extends Activity {
         restarts.addView(launcher, half2);
         secondary.addView(restarts);
 
-        TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings, com.android.phone и com.qualcomm.qti.networksetting. Wi-Fi во втором пакете, мобильная сеть в третьем или в четвёртом. Связь на секунду может пропасть. Новые пакеты в области LSPosed отмечаются руками. «Лаунчер» гасит com.android.launcher и com.oplus.launcher, затем открывает домашний экран.");
+        TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.android.phone. Wi-Fi во втором пакете, мобильная сеть в процессе телефона. Связь на секунду может пропасть. «Лаунчер» гасит com.android.launcher и com.oplus.launcher, затем открывает домашний экран.");
         hint.setPadding(0, dp(10), 0, dp(8));
         secondary.addView(hint);
 
@@ -1703,8 +1703,7 @@ public class SettingsActivity extends Activity {
             String error = execRoot(
                     "am force-stop com.android.settings || true\n"
                     + "am force-stop com.oplus.wirelesssettings || true\n"
-                    + "am force-stop com.android.phone || true\n"
-                    + "am force-stop com.qualcomm.qti.networksetting || true\n");
+                    + "am force-stop com.android.phone || true\n");
             runOnUiThread(() -> {
                 if (error != null) {
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();

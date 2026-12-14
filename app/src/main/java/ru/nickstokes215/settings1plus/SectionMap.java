@@ -655,10 +655,12 @@ public final class SectionMap {
             return "wifi";
         }
         if (name.contains("mobilenetwork")
-                || name.contains("simsettings")
-                || name.contains("mobilesettings")
+                || name.contains("simsetting")
+                || name.contains("mobilesetting")
                 || name.contains("siminfo")
+                || name.contains("simcard")
                 || name.contains("multisim")
+                || name.contains("dualsim")
                 || name.contains("simmanagement")
                 || name.contains("simpreference")
                 || name.contains("cellular")) {

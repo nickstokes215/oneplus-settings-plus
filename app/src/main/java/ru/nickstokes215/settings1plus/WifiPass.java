@@ -6,6 +6,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
+import android.os.Bundle;
 import android.widget.Toast;
 
 import java.lang.reflect.Field;
@@ -147,7 +148,6 @@ public final class WifiPass {
             } catch (Throwable ignored) {
             }
             call(host, "notifyHierarchyChanged");
-            XposedBridge.log("SettingsPlus: на экране сети показан пароль сохранённой конфигурации");
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: пароль сети не показался");
             XposedBridge.log(t);
@@ -215,48 +215,445 @@ public final class WifiPass {
         return null;
     }
 
-    /** Пароль только этой страницы. Список всех сетей и текущее подключение не подставляем. */
+    /** Пароль только этой страницы. Общий список и текущее подключение сами по себе не берём. */
     private static String secretOf(Context context, Object root) {
         Activity activity = activityOf(context);
+        ArrayList<Hit> hits = pageHits(activity);
+        ArrayList<Saved> saved = loadSaved(context);
+        fillFromHits(saved, hits);
+        int netId = pageNetworkId(activity);
+        if (netId >= 0) {
+            String byId = secretById(saved, netId);
+            if (knownAnswer(byId)) {
+                note(activity, true);
+                return byId;
+            }
+            String mem = secretForId(hits, netId);
+            if (knownAnswer(mem)) {
+                note(activity, true);
+                return mem;
+            }
+        }
         String ssid = pageSsid(activity, root);
-        ArrayList<Hit> hits = new ArrayList<>();
-        if (activity != null) {
-            ArrayList<Object> bag = new ArrayList<>();
-            bag.add(activity);
-            collectFragments(activity, bag);
-            HashSet<Object> seen = new HashSet<>();
-            for (int i = 0; i < bag.size(); i++) {
-                collectHits(bag.get(i), hits, seen, 0);
+        if (usableSsid(ssid)) {
+            String byName = secretBySsid(saved, ssid);
+            if (knownAnswer(byName)) {
+                note(activity, true);
+                return byName;
+            }
+            String mem = secretFor(hits, HomeOrder.norm(unquote(ssid)));
+            if (knownAnswer(mem)) {
+                note(activity, true);
+                return mem;
             }
         }
-        String want = HomeOrder.norm(unquote(ssid));
-        if (want.length() > 0) {
-            String matched = secretFor(hits, want);
-            if (knownAnswer(matched)) {
-                return matched;
-            }
-            String saved = fromSaved(context, ssid);
-            if (knownAnswer(saved)) {
-                return saved;
-            }
-        } else {
-            String only = onlySecret(hits);
-            if (knownAnswer(only)) {
-                return only;
-            }
-            String lone = onlySsid(hits);
-            if (usableSsid(lone)) {
-                String saved = fromSaved(context, lone);
-                if (knownAnswer(saved)) {
-                    return saved;
-                }
-                String matched = secretFor(hits, HomeOrder.norm(unquote(lone)));
-                if (knownAnswer(matched)) {
-                    return matched;
-                }
-            }
+        ArrayList<String> texts = pageTexts(activity, root);
+        String shown = secretByTexts(saved, texts);
+        if (knownAnswer(shown)) {
+            note(activity, true);
+            return shown;
         }
+        String fromHit = secretByHitTexts(hits, texts);
+        if (knownAnswer(fromHit)) {
+            note(activity, true);
+            return fromHit;
+        }
+        note(activity, false);
         return "неизвестно";
+    }
+
+    private static final HashSet<Integer> NOTED = new HashSet<Integer>();
+
+    /** В журнал пишется только факт, не сам пароль. */
+    private static void note(Activity activity, boolean found) {
+        if (activity == null) {
+            return;
+        }
+        int key = System.identityHashCode(activity) * 2 + (found ? 1 : 0);
+        if (!NOTED.add(Integer.valueOf(key))) {
+            return;
+        }
+        if (found) {
+            XposedBridge.log("SettingsPlus: пароль этой сети прочитан");
+        } else {
+            XposedBridge.log("SettingsPlus: страница не назвала сохранённую сеть, пароль не подставлен");
+        }
+    }
+
+    private static ArrayList<Hit> pageHits(Activity activity) {
+        ArrayList<Hit> hits = new ArrayList<>();
+        if (activity == null) {
+            return hits;
+        }
+        ArrayList<Object> bag = new ArrayList<>();
+        bag.add(activity);
+        collectFragments(activity, bag);
+        HashSet<Object> seen = new HashSet<>();
+        for (int i = 0; i < bag.size(); i++) {
+            collectHits(bag.get(i), hits, seen, 0);
+        }
+        return hits;
+    }
+
+    private static final class Saved {
+        String ssid = "";
+        int networkId = -1;
+        String secret = "";
+    }
+
+    private static ArrayList<Saved> loadSaved(Context context) {
+        ArrayList<Saved> out = new ArrayList<>();
+        if (context == null) {
+            return out;
+        }
+        try {
+            Object wm = context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            Object raw = call(wm, "getPrivilegedConfiguredNetworks");
+            if (!(raw instanceof List)) {
+                raw = call(wm, "getConfiguredNetworks");
+            }
+            if (!(raw instanceof List)) {
+                return out;
+            }
+            List<?> list = (List<?>) raw;
+            for (int i = 0; i < list.size(); i++) {
+                Object config = list.get(i);
+                if (config == null) {
+                    continue;
+                }
+                Saved row = new Saved();
+                row.ssid = unquote(stringOf(read(config, "SSID"))).trim();
+                if (row.ssid.length() == 0) {
+                    row.ssid = unquote(stringOf(call(config, "getWifiSsid"))).trim();
+                }
+                Object id = read(config, "networkId");
+                if (id instanceof Integer) {
+                    row.networkId = ((Integer) id).intValue();
+                }
+                row.secret = fromConfig(config);
+                if (row.ssid.length() == 0 && row.networkId < 0) {
+                    continue;
+                }
+                out.add(row);
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    /** Секрет со страницы дописывается только к той же сети, не к первой в списке. */
+    private static void fillFromHits(ArrayList<Saved> saved, ArrayList<Hit> hits) {
+        for (int i = 0; i < saved.size(); i++) {
+            Saved row = saved.get(i);
+            if (knownAnswer(row.secret)) {
+                continue;
+            }
+            for (int n = 0; n < hits.size(); n++) {
+                Hit hit = hits.get(n);
+                boolean idMatch = row.networkId >= 0 && row.networkId == hit.networkId;
+                boolean nameMatch = usableSsid(row.ssid) && sameSsid(row.ssid, hit.ssid);
+                if ((idMatch || nameMatch) && knownAnswer(hit.secret)) {
+                    row.secret = hit.secret;
+                    break;
+                }
+            }
+        }
+    }
+
+    private static String secretById(ArrayList<Saved> saved, int netId) {
+        String secret = "";
+        boolean got = false;
+        for (int i = 0; i < saved.size(); i++) {
+            Saved row = saved.get(i);
+            if (row.networkId != netId || !knownAnswer(row.secret)) {
+                continue;
+            }
+            if (!got) {
+                secret = row.secret;
+                got = true;
+                continue;
+            }
+            if (!secret.equals(row.secret)) {
+                return "";
+            }
+        }
+        return got ? secret : "";
+    }
+
+    private static String secretBySsid(ArrayList<Saved> saved, String ssid) {
+        String want = HomeOrder.norm(unquote(ssid));
+        String secret = "";
+        boolean got = false;
+        for (int i = 0; i < saved.size(); i++) {
+            Saved row = saved.get(i);
+            if (!want.equals(HomeOrder.norm(unquote(row.ssid))) || !knownAnswer(row.secret)) {
+                continue;
+            }
+            if (!got) {
+                secret = row.secret;
+                got = true;
+                continue;
+            }
+            if (!secret.equals(row.secret)) {
+                return "";
+            }
+        }
+        return got ? secret : "";
+    }
+
+    private static String secretForId(ArrayList<Hit> hits, int netId) {
+        String secret = "";
+        boolean got = false;
+        for (int i = 0; i < hits.size(); i++) {
+            Hit hit = hits.get(i);
+            if (hit.networkId != netId || !knownAnswer(hit.secret)) {
+                continue;
+            }
+            if (!got) {
+                secret = hit.secret;
+                got = true;
+                continue;
+            }
+            if (!secret.equals(hit.secret)) {
+                return "";
+            }
+        }
+        return got ? secret : "";
+    }
+
+    private static String secretByTexts(ArrayList<Saved> saved, ArrayList<String> texts) {
+        return secretByNames(texts, new NameSecret() {
+            @Override
+            public String secret(String name) {
+                return secretBySsid(saved, name);
+            }
+        });
+    }
+
+    private static String secretByHitTexts(ArrayList<Hit> hits, ArrayList<String> texts) {
+        return secretByNames(texts, new NameSecret() {
+            @Override
+            public String secret(String name) {
+                return secretFor(hits, HomeOrder.norm(unquote(name)));
+            }
+        });
+    }
+
+    private interface NameSecret {
+        String secret(String name);
+    }
+
+    /** Сначала точное имя на экране. Если точного нет — одно имя с коротким хвостом вроде «(5 ГГц)». */
+    private static String secretByNames(ArrayList<String> texts, NameSecret source) {
+        String exactName = "";
+        String exactSecret = "";
+        String looseName = "";
+        String looseSecret = "";
+        int loose = 0;
+        for (int i = 0; i < texts.size(); i++) {
+            String text = texts.get(i);
+            if (!candidateName(text)) {
+                continue;
+            }
+            String hit = source.secret(text);
+            if (!knownAnswer(hit)) {
+                continue;
+            }
+            String norm = HomeOrder.norm(unquote(text));
+            if (exactName.length() == 0) {
+                exactName = norm;
+                exactSecret = hit;
+            } else if (!exactName.equals(norm)) {
+                return "";
+            }
+        }
+        if (exactName.length() > 0) {
+            return exactSecret;
+        }
+        for (int i = 0; i < texts.size(); i++) {
+            String text = texts.get(i);
+            if (text == null || text.length() == 0 || text.length() > 48) {
+                continue;
+            }
+            String normText = HomeOrder.norm(unquote(text));
+            String trimmed = trimTail(normText);
+            if (trimmed.length() == 0 || !candidateName(trimmed)) {
+                continue;
+            }
+            String hit = source.secret(trimmed);
+            if (!knownAnswer(hit)) {
+                continue;
+            }
+            String matched = HomeOrder.norm(trimmed);
+            if (loose == 0) {
+                looseName = matched;
+                looseSecret = hit;
+                loose = 1;
+            } else if (!looseName.equals(matched)) {
+                return "";
+            }
+        }
+        return loose == 1 ? looseSecret : "";
+    }
+
+    private static String trimTail(String normText) {
+        int cut = normText.indexOf(" (");
+        if (cut < 0) {
+            cut = normText.indexOf(" —");
+        }
+        if (cut < 0) {
+            cut = normText.indexOf(" -");
+        }
+        if (cut < 2) {
+            return "";
+        }
+        return normText.substring(0, cut).trim();
+    }
+
+    private static boolean candidateName(String text) {
+        if (!usableSsid(text) || detailLabel(text) || looksLikeClass(text)) {
+            return false;
+        }
+        String n = HomeOrder.norm(text);
+        return !n.equals("неизвестно") && !n.equals("пароль") && !n.equals("password");
+    }
+
+    private static boolean looksLikeClass(String text) {
+        if (text == null) {
+            return false;
+        }
+        String n = text.trim();
+        return n.contains("/") || n.startsWith("com.") || n.startsWith("android.") || n.contains("WifiEntry");
+    }
+
+    private static int pageNetworkId(Activity activity) {
+        if (activity == null) {
+            return -1;
+        }
+        int id = idFromIntent(activity.getIntent());
+        if (id >= 0) {
+            return id;
+        }
+        ArrayList<Object> bag = new ArrayList<>();
+        collectFragments(activity, bag);
+        for (int i = 0; i < bag.size(); i++) {
+            Object args = call(bag.get(i), "getArguments");
+            if (args instanceof Bundle) {
+                int found = idFromBundle((Bundle) args);
+                if (found >= 0) {
+                    return found;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static int idFromIntent(Intent intent) {
+        if (intent == null || intent.getExtras() == null) {
+            return -1;
+        }
+        return idFromBundle(intent.getExtras());
+    }
+
+    private static int idFromBundle(Bundle bundle) {
+        if (bundle == null) {
+            return -1;
+        }
+        for (String key : bundle.keySet()) {
+            if (key == null) {
+                continue;
+            }
+            Object value;
+            try {
+                value = bundle.get(key);
+            } catch (Throwable t) {
+                continue;
+            }
+            if (value instanceof Bundle) {
+                int nested = idFromBundle((Bundle) value);
+                if (nested >= 0) {
+                    return nested;
+                }
+                continue;
+            }
+            String low = key.toLowerCase(java.util.Locale.ROOT);
+            if (!low.contains("networkid") && !low.contains("network_id") && !low.contains("netid")) {
+                continue;
+            }
+            if (value instanceof Integer && ((Integer) value).intValue() >= 0) {
+                return ((Integer) value).intValue();
+            }
+            if (value instanceof Long) {
+                long wide = ((Long) value).longValue();
+                if (wide >= 0 && wide <= Integer.MAX_VALUE) {
+                    return (int) wide;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static ArrayList<String> pageTexts(Activity activity, Object root) {
+        ArrayList<String> out = new ArrayList<>();
+        if (activity != null) {
+            addText(out, stringOf(activity.getTitle()));
+            addText(out, SectionHook.chromeTitle(activity));
+            try {
+                collectViewText(activity.getWindow().getDecorView(), out, 0);
+            } catch (Throwable ignored) {
+            }
+        }
+        collectPrefTexts(root, out, 0);
+        return out;
+    }
+
+    private static void addText(ArrayList<String> out, String raw) {
+        if (raw == null || out.size() > 80) {
+            return;
+        }
+        String text = unquote(raw).trim();
+        if (text.length() == 0 || text.length() > 48) {
+            return;
+        }
+        out.add(text);
+    }
+
+    private static void collectViewText(android.view.View view, ArrayList<String> out, int depth) {
+        if (view == null || depth > 16 || out.size() > 80) {
+            return;
+        }
+        if (view instanceof android.widget.TextView) {
+            CharSequence text = ((android.widget.TextView) view).getText();
+            addText(out, text == null ? "" : text.toString());
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            int count = Math.min(group.getChildCount(), 24);
+            for (int i = 0; i < count; i++) {
+                collectViewText(group.getChildAt(i), out, depth + 1);
+            }
+        }
+    }
+
+    private static void collectPrefTexts(Object node, ArrayList<String> out, int depth) {
+        if (node == null || depth > 6 || out.size() > 80) {
+            return;
+        }
+        int count;
+        try {
+            count = (Integer) XposedHelpers.callMethod(node, "getPreferenceCount");
+        } catch (Throwable t) {
+            return;
+        }
+        for (int i = 0; i < count; i++) {
+            Object child = call(node, "getPreference", Integer.valueOf(i));
+            if (child == null) {
+                continue;
+            }
+            addText(out, stringOf(call(child, "getTitle")));
+            addText(out, stringOf(call(child, "getSummary")));
+            collectPrefTexts(child, out, depth + 1);
+        }
     }
 
     private static void refreshSecret(Object pref) {
@@ -326,39 +723,68 @@ public final class WifiPass {
     private static String ssidFromIntent(Activity activity) {
         try {
             Intent intent = activity.getIntent();
-            if (intent == null || intent.getExtras() == null) {
-                return "";
+            if (intent != null && intent.getExtras() != null) {
+                String found = ssidFromBundle(intent.getExtras());
+                if (usableSsid(found)) {
+                    return found;
+                }
             }
-            for (String key : intent.getExtras().keySet()) {
-                if (key == null) {
-                    continue;
-                }
-                String low = key.toLowerCase(java.util.Locale.ROOT);
-                if (!low.contains("ssid") && !low.contains("wifientry") && !low.contains("networkname")
-                        && !low.contains("ap_name") && !low.contains("apname")) {
-                    continue;
-                }
-                Object value = intent.getExtras().get(key);
-                if (value == null || value instanceof List || value instanceof Map) {
-                    continue;
-                }
-                if (!(value instanceof String) && !(value instanceof CharSequence)) {
-                    String parsedObject = ssidOf(value);
-                    if (usableSsid(parsedObject)) {
-                        return parsedObject;
+            ArrayList<Object> bag = new ArrayList<>();
+            collectFragments(activity, bag);
+            for (int i = 0; i < bag.size(); i++) {
+                Object args = call(bag.get(i), "getArguments");
+                if (args instanceof Bundle) {
+                    String found = ssidFromBundle((Bundle) args);
+                    if (usableSsid(found)) {
+                        return found;
                     }
-                    continue;
-                }
-                String text = unquote(value.toString()).trim();
-                if (usableSsid(text)) {
-                    return text;
-                }
-                String parsed = ssidFromEntryKey(value.toString());
-                if (usableSsid(parsed)) {
-                    return parsed;
                 }
             }
         } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private static String ssidFromBundle(Bundle bundle) {
+        if (bundle == null) {
+            return "";
+        }
+        for (String key : bundle.keySet()) {
+            if (key == null) {
+                continue;
+            }
+            Object value;
+            try {
+                value = bundle.get(key);
+            } catch (Throwable t) {
+                continue;
+            }
+            if (value instanceof Bundle) {
+                String nested = ssidFromBundle((Bundle) value);
+                if (usableSsid(nested)) {
+                    return nested;
+                }
+                continue;
+            }
+            String low = key.toLowerCase(java.util.Locale.ROOT);
+            boolean hint = low.contains("ssid") || low.contains("wifi") || low.contains("entry")
+                    || low.contains("networkname") || low.contains("apname") || low.contains("ap_name");
+            if (!hint || value == null || value instanceof List || value instanceof Map) {
+                continue;
+            }
+            String raw = stringOf(value);
+            String parsed = ssidFromEntryKey(raw);
+            if (usableSsid(parsed)) {
+                return parsed;
+            }
+            String text = unquote(raw).trim();
+            if (usableSsid(text) && !looksLikeClass(text)) {
+                return text;
+            }
+            String parsedObject = ssidOf(value);
+            if (usableSsid(parsedObject)) {
+                return parsedObject;
+            }
         }
         return "";
     }
@@ -611,6 +1037,10 @@ public final class WifiPass {
         if (psk.length() > 0 && !psk.equals("*") && !psk.equals("null")) {
             return psk;
         }
+        String phrase = unquote(stringOf(call(config, "getPassphrase")));
+        if (phrase.length() > 0 && !phrase.equals("*") && !phrase.equals("null")) {
+            return phrase;
+        }
         String extra = fieldSecret(config);
         if (extra.length() > 0) {
             return extra;
@@ -753,6 +1183,7 @@ public final class WifiPass {
     private static final class Hit {
         String ssid = "";
         String secret = "";
+        int networkId = -1;
     }
 
     private static void collectHits(Object object, ArrayList<Hit> hits, HashSet<Object> seen, int depth) {
@@ -781,8 +1212,10 @@ public final class WifiPass {
             Field[] fields = clazz.getDeclaredFields();
             for (int i = 0; i < fields.length; i++) {
                 String name = fields[i].getName().toLowerCase(java.util.Locale.ROOT);
-                if (name.contains("list") || name.contains("cache") || name.contains("listener")
-                        || name.contains("callback") || name.contains("adapter")) {
+                if (name.contains("cache") || name.contains("listener")
+                        || name.contains("callback") || name.contains("adapter")
+                        || name.contains("saved") || name.contains("scan")
+                        || name.contains("history") || name.contains("configured")) {
                     continue;
                 }
                 try {
@@ -791,7 +1224,16 @@ public final class WifiPass {
                     if (value == null || value instanceof String || value instanceof Number || value instanceof Boolean) {
                         continue;
                     }
-                    if (value instanceof List || value instanceof Map || value.getClass().isArray()) {
+                    if (value instanceof List) {
+                        List<?> nested = (List<?>) value;
+                        if (nested.size() > 0 && nested.size() <= 6 && depth < 4) {
+                            for (int n = 0; n < nested.size(); n++) {
+                                collectHits(nested.get(n), hits, seen, depth + 1);
+                            }
+                        }
+                        continue;
+                    }
+                    if (value instanceof Map || value.getClass().isArray()) {
                         continue;
                     }
                     String valueType = value.getClass().getName();
@@ -828,6 +1270,10 @@ public final class WifiPass {
         hit.ssid = ssidOf(entry);
         if (config) {
             hit.secret = fromConfig(entry);
+            Object id = read(entry, "networkId");
+            if (id instanceof Integer) {
+                hit.networkId = ((Integer) id).intValue();
+            }
         } else {
             Object nested = call(entry, "getWifiConfiguration");
             if (nested != null) {
@@ -835,6 +1281,10 @@ public final class WifiPass {
                     hit.ssid = ssidOf(nested);
                 }
                 hit.secret = fromConfig(nested);
+                Object id = read(nested, "networkId");
+                if (id instanceof Integer) {
+                    hit.networkId = ((Integer) id).intValue();
+                }
             }
             if (hit.secret.length() == 0) {
                 String direct = unquote(stringOf(call(entry, "getPassword")));

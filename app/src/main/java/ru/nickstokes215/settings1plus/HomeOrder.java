@@ -336,7 +336,8 @@ public final class HomeOrder {
         if (key.equals("для разработчиков") || key.equals("параметры разработчика")) {
             return "developer";
         }
-        if (key.equals("мобильная сеть") || key.equals("мобильные сети")) {
+        if (key.equals("мобильная сеть") || key.startsWith("мобильная сеть ")
+                || key.equals("мобильные сети") || key.startsWith("мобильные сети ")) {
             return "mobile";
         }
         for (int i = 0; i < ITEMS.length; i++) {

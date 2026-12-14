@@ -711,6 +711,16 @@ public final class SectionHook {
             className = className + " " + fragmentNames(activity);
         }
         String title = activity == null || activity.getTitle() == null ? "" : activity.getTitle().toString();
+        if (activity != null && "com.android.phone".equals(activity.getPackageName())) {
+            String low = className.toLowerCase(java.util.Locale.ROOT);
+            String normTitle = HomeOrder.norm(title + " " + chromeTitle(activity));
+            if (low.contains("simsetting") || low.contains("mobilenetwork") || low.contains("mobilesetting")
+                    || low.contains("siminfo") || low.contains("simcard") || low.contains("multisim")
+                    || low.contains("dualsim") || low.contains("cellular")
+                    || normTitle.contains("мобильн") || normTitle.contains("сим-карт") || normTitle.contains("sim-карт")) {
+                return "mobile";
+            }
+        }
         String found = SectionMap.sectionOfScreen(title, className);
         if (found != null) {
             return found;
@@ -831,8 +841,7 @@ public final class SectionHook {
         }
         String pkg = activity.getPackageName();
         if (!"com.android.phone".equals(pkg)
-                && !"com.oplus.wirelesssettings".equals(pkg)
-                && !"com.qualcomm.qti.networksetting".equals(pkg)) {
+                && !"com.oplus.wirelesssettings".equals(pkg)) {
             return;
         }
         String key = className + "|" + title;

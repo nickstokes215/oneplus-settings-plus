@@ -112,7 +112,7 @@ public class SectionActivity extends Activity {
         Button restart = button("Перезапуск Настроек", 0xFF101114, 0xFFE7C36A);
         restart.setOnClickListener(v -> restartSettings());
         root.addView(restart, topGap());
-        TextView restartHint = body("От root. Гасит Настройки, беспроводные настройки, процесс телефона и пакет сети Qualcomm, если он есть. Мобильная сеть может быть в любом из них. Связь на секунду может пропасть. Новые пакеты в области LSPosed отмечаются руками: com.android.phone и com.qualcomm.qti.networksetting.");
+        TextView restartHint = body("От root. Гасит Настройки, беспроводные настройки и процесс телефона. Мобильная сеть на OxygenOS живёт в процессе телефона, отдельного пакета Qualcomm на этом аппарате нет. Связь на секунду может пропасть.");
         restartHint.setTextColor(0xFF8E96A3);
         restartHint.setPadding(0, dp(8), 0, dp(12));
         root.addView(restartHint);
@@ -836,8 +836,7 @@ public class SectionActivity extends Activity {
             String error = execRoot(
                     "am force-stop com.android.settings || true\n"
                     + "am force-stop com.oplus.wirelesssettings || true\n"
-                    + "am force-stop com.android.phone || true\n"
-                    + "am force-stop com.qualcomm.qti.networksetting || true\n");
+                    + "am force-stop com.android.phone || true\n");
             runOnUiThread(() -> {
                 if (error != null) {
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();

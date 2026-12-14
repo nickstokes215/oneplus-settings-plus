@@ -129,8 +129,119 @@ IXposedHookZygoteInit {
     private static final float ICON_DP = 24.0f;
     private static final Set<View> ICON_POSTED;
 
+    private static volatile boolean sPhoneArmed;
+
     public void initZygote(IXposedHookZygoteInit.StartupParam startupParam) {
         sModulePath = startupParam.modulePath;
+        final MainHook self = this;
+        try {
+            XposedBridge.hookAllMethods(Activity.class, "onResume", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(XC_MethodHook.MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof Activity)) {
+                            return;
+                        }
+                        Activity activity = (Activity) param.thisObject;
+                        if (!"com.android.phone".equals(activity.getPackageName())) {
+                            return;
+                        }
+                        self.armPhone(activity);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: хук процесса телефона не встал");
+            XposedBridge.log(t);
+        }
+    }
+
+    /** Экран SIM в процессе телефона. Область LSPosed этот пакет часто не содержит, поэтому цепляемся из zygote. */
+    private void armPhone(Activity activity) {
+        if (!mobileActivity(activity)) {
+            return;
+        }
+        if (!sPhoneArmed) {
+            sPhoneArmed = true;
+            ClassLoader loader = activity.getClassLoader();
+            this.hookRename(loader);
+            this.hookAddPreference(loader, "androidx.preference.PreferenceGroup");
+            this.hookAddPreference(loader, "android.support.v7.preference.PreferenceGroup");
+            MainHook.hookSoftGap(loader, "androidx.preference.Preference");
+            MainHook.hookSoftGap(loader, "android.support.v7.preference.Preference");
+            MainHook.hookSoftGap(loader, "androidx.preference.PreferenceCategory");
+            MainHook.hookSoftGap(loader, "com.coui.appcompat.preference.COUIPreferenceCategory");
+            XposedBridge.log("SettingsPlus: слой мобильной сети подключён к процессу телефона");
+        }
+        new Handler(Looper.getMainLooper()).postDelayed(() -> pokeMobile(activity), 250L);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> pokeMobile(activity), 900L);
+    }
+
+    private static boolean mobileActivity(Activity activity) {
+        String name = activity.getClass().getName().toLowerCase(Locale.ROOT);
+        if (name.contains("simsetting") || name.contains("siminfo") || name.contains("simcard")
+                || name.contains("mobilenetwork") || name.contains("mobilesetting")
+                || name.contains("multisim") || name.contains("dualsim") || name.contains("cellular")) {
+            return true;
+        }
+        String title = activity.getTitle() == null ? "" : HomeOrder.norm(activity.getTitle().toString());
+        if (title.contains("мобильн") || title.contains("сим-карт") || title.contains("sim-карт")) {
+            return true;
+        }
+        String chrome = HomeOrder.norm(SectionHook.chromeTitle(activity));
+        return chrome.contains("мобильн") || chrome.contains("сим-карт") || chrome.contains("sim-карт");
+    }
+
+    private static void pokeMobile(Activity activity) {
+        try {
+            if (activity.isFinishing()) {
+                return;
+            }
+            Object root = preferenceScreen(activity);
+            if (root != null && SectionHook.owns(root, activity)) {
+                SectionHook.apply(root, activity);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Object preferenceScreen(Activity activity) {
+        ArrayList<Object> bag = new ArrayList<Object>();
+        bag.add(activity);
+        appendFragments(activity, bag, 0);
+        for (int i = 0; i < bag.size(); i++) {
+            Object screen = callObject(bag.get(i), "getPreferenceScreen");
+            if (screen != null) {
+                return screen;
+            }
+        }
+        return null;
+    }
+
+    private static void appendFragments(Object host, ArrayList<Object> bag, int depth) {
+        if (host == null || depth > 4) {
+            return;
+        }
+        String[] methods = {"getSupportFragmentManager", "getFragmentManager", "getChildFragmentManager"};
+        for (int i = 0; i < methods.length; i++) {
+            try {
+                Object manager = XposedHelpers.callMethod(host, methods[i]);
+                Object raw = XposedHelpers.callMethod(manager, "getFragments");
+                if (!(raw instanceof List)) {
+                    continue;
+                }
+                List<?> list = (List<?>) raw;
+                for (int n = 0; n < list.size(); n++) {
+                    Object fragment = list.get(n);
+                    if (fragment != null && !bag.contains(fragment)) {
+                        bag.add(fragment);
+                        appendFragments(fragment, bag, depth + 1);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam loadPackageParam) {
@@ -140,30 +251,28 @@ IXposedHookZygoteInit {
         boolean bl3 = "com.android.settings.intelligence".equals(string);
         // Экран Wi-Fi на OxygenOS — это отдельное приложение, не com.android.settings.
         boolean wireless = "com.oplus.wirelesssettings".equals(string);
-        // «Мобильная сеть» открывается в процессе телефона. Звонилку не переписываем: слой только если экран узнан.
+        // «Мобильная сеть» открывается в процессе телефона. Звонилку не переписываем.
         boolean phone = "com.android.phone".equals(string);
-        // На части сборок Qualcomm экран сети живёт отдельным пакетом.
-        boolean network = "com.qualcomm.qti.networksetting".equals(string);
         // Пакета com.android.launcher3 на OnePlus Open нет. Хук на него не вешается.
         boolean bl4 = bl = "com.android.launcher".equals(string)
                 || "com.oplus.launcher".equals(string)
                 || "com.oplus.uxdesign".equals(string);
-        if (!(bl2 || bl3 || bl || wireless || phone || network)) {
+        if (!(bl2 || bl3 || bl || wireless || phone)) {
             return;
         }
         XposedBridge.log((String)("SettingsPlus: \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d \u0432 " + string));
         if (bl2 || bl3) {
             this.hookSearch(loadPackageParam.classLoader);
         }
-        if (!bl2 && !bl && !wireless && !phone && !network) {
+        if (!bl2 && !bl && !wireless && !phone) {
             return;
         }
-        if (bl2 || wireless || phone || network) {
+        if (bl2 || wireless || phone) {
             this.hookRename(loadPackageParam.classLoader);
         } else if (bl) {
             this.hookRename(loadPackageParam.classLoader);
         }
-        if (!bl2 && !wireless && !phone && !network) {
+        if (!bl2 && !wireless && !phone) {
             return;
         }
         this.hookAddPreference(loadPackageParam.classLoader, "androidx.preference.PreferenceGroup");
@@ -175,6 +284,9 @@ IXposedHookZygoteInit {
         MainHook.hookSoftGap(loadPackageParam.classLoader, "android.support.v7.preference.Preference");
         MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.PreferenceCategory");
         MainHook.hookSoftGap(loadPackageParam.classLoader, "com.coui.appcompat.preference.COUIPreferenceCategory");
+        if (phone) {
+            sPhoneArmed = true;
+        }
         if (bl2) {
             SectionHook.installThemeLabels(loadPackageParam.classLoader);
         }
