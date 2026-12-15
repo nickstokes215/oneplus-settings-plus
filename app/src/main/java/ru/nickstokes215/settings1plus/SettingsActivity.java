@@ -133,7 +133,7 @@ public class SettingsActivity extends Activity {
         restarts.addView(launcher, half2);
         secondary.addView(restarts);
 
-        TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings и com.oplus.wirelesssettings. Процесс телефона не трогает. «Лаунчер» гасит com.android.launcher и com.oplus.launcher, затем открывает домашний экран.");
+        TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.oplus.notificationmanager. Процесс телефона не трогает. Если экран уведомлений живёт в менеджере уведомлений, без этой остановки правки там не подхватятся. «Лаунчер» гасит com.android.launcher и com.oplus.launcher, затем открывает домашний экран.");
         hint.setPadding(0, dp(10), 0, dp(8));
         secondary.addView(hint);
 
@@ -1869,7 +1869,8 @@ public class SettingsActivity extends Activity {
         new Thread(() -> {
             String error = execRoot(
                     "am force-stop com.android.settings || true\n"
-                    + "am force-stop com.oplus.wirelesssettings || true\n");
+                    + "am force-stop com.oplus.wirelesssettings || true\n"
+                    + "am force-stop com.oplus.notificationmanager || true\n");
             runOnUiThread(() -> {
                 if (error != null) {
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();
@@ -1959,41 +1960,6 @@ public class SettingsActivity extends Activity {
             pass.setText(checked ? "Строка включена" : "Строка отключена");
         });
         card.addView(pass, topGap());
-        View splitFood = new View(this);
-        splitFood.setBackgroundColor(0xFF343A44);
-        LinearLayout.LayoutParams foodLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        foodLp.topMargin = dp(16);
-        foodLp.bottomMargin = dp(4);
-        card.addView(splitFood, foodLp);
-        card.addView(title("Swiggy и Zomato", 20, true));
-        card.addView(body("Прячет эти строки и блок «Оповещения приложений» по тексту, даже если экран уведомлений не узнался. По умолчанию скрыто."));
-        boolean foodOn = !"0".equals(TargetStore.get(this, "hide_food_apps", "1"));
-        Switch food = new Switch(this);
-        food.setChecked(foodOn);
-        food.setText(foodOn ? "Скрыто" : "Показано");
-        food.setTextColor(0xFFF4F6F8);
-        food.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        food.setPadding(0, dp(8), 0, 0);
-        food.setOnCheckedChangeListener((button, checked) -> {
-            TargetStore.put(this, "hide_food_apps", checked ? "1" : "0");
-            food.setText(checked ? "Скрыто" : "Показано");
-        });
-        card.addView(food, topGap());
-        card.addView(title("Погода и время", 20, true));
-        card.addView(body("Прячет мёртвую строку «Погода и время» в других настройках уведомлений. По умолчанию скрыто."));
-        boolean weatherOn = !"0".equals(TargetStore.get(this, "hide_weather_time", "1"));
-        Switch weather = new Switch(this);
-        weather.setChecked(weatherOn);
-        weather.setText(weatherOn ? "Скрыто" : "Показано");
-        weather.setTextColor(0xFFF4F6F8);
-        weather.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        weather.setPadding(0, dp(8), 0, 0);
-        weather.setOnCheckedChangeListener((button, checked) -> {
-            TargetStore.put(this, "hide_weather_time", checked ? "1" : "0");
-            weather.setText(checked ? "Скрыто" : "Показано");
-        });
-        card.addView(weather, topGap());
         return card;
     }
 

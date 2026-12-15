@@ -67,13 +67,16 @@ public final class NotifyPatch {
         if (!"com.android.settings".equals(pkg) && !manager) {
             return;
         }
-        if (foodWanted(activity)) {
+        boolean screen = manager || notesish(activity);
+        // Метод 2 прячет те же строки по тексту и вне узнанного экрана. Сам по себе пункт не прячет.
+        boolean wide = screen || textMethod(activity);
+        if (foodWanted(activity) && wide) {
             hideViews(activity, "Оповещения приложений", "Уведомления приложений", "Swiggy", "Zomato");
         }
-        if (weatherWanted(activity)) {
+        if (weatherWanted(activity) && wide) {
             hideViews(activity, "Погода и время");
         }
-        if (!manager && !notesish(activity)) {
+        if (!screen) {
             return;
         }
         if ("1".equals(stored(activity, SectionMap.hideKey("notify", "ntf_place")))) {
@@ -253,22 +256,44 @@ public final class NotifyPatch {
 
     private static String renameTo = "";
 
+    public static final String BUBBLE_TITLE = "Плавающие уведомления";
+
     /**
-     * Слой уведомлений дважды не попал в экран. Эти две строки прячутся по тексту,
-     * без заголовка активности. Пустой тумблер значит «скрыто».
+     * Пустая строка — это не Bubble. Иначе имя, которым надо заменить «Bubble-уведомления».
+     * Уже заменённый текст сюда не возвращается, чтобы не зациклить setText.
+     */
+    public static String bubbleRename(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String trimmed = raw.trim();
+        if (trimmed.equals(BUBBLE_TITLE)) {
+            return "";
+        }
+        String norm = HomeOrder.norm(trimmed);
+        if ("bubble-уведомления".equals(norm)) {
+            return BUBBLE_TITLE;
+        }
+        if (norm.startsWith("bubble") && norm.contains("уведом")) {
+            return BUBBLE_TITLE;
+        }
+        return "";
+    }
+
+    /** Метод 2: прятать по тексту. Пустое значение и всё, кроме «2», — метод 1. */
+    public static boolean textMethod(Context context) {
+        return "2".equals(stored(context, "notify_hide_mode"));
+    }
+
+    /**
+     * Скрытие только когда в слое нажато «Скрыть». Само по себе не включается.
      */
     public static boolean foodWanted(Context context) {
-        if ("0".equals(stored(context, "hide_food_apps"))) {
-            return "1".equals(stored(context, SectionMap.hideKey("notify", "ntf_food")));
-        }
-        return true;
+        return "1".equals(stored(context, SectionMap.hideKey("notify", "ntf_food")));
     }
 
     public static boolean weatherWanted(Context context) {
-        if ("0".equals(stored(context, "hide_weather_time"))) {
-            return "1".equals(stored(context, SectionMap.hideKey("ntf_more", "ntfm_weather")));
-        }
-        return true;
+        return "1".equals(stored(context, SectionMap.hideKey("ntf_more", "ntfm_weather")));
     }
 
     public static boolean dimmingTitle(String raw) {
@@ -287,11 +312,22 @@ public final class NotifyPatch {
             return NONE;
         }
         String norm = HomeOrder.norm(raw);
-        if (foodLine(norm) && foodWanted(view.getContext())) {
-            return HIDE;
+        String bubble = bubbleRename(raw);
+        if (bubble.length() > 0) {
+            if (textMethod(view.getContext())
+                    && "1".equals(stored(view.getContext(), SectionMap.hideKey("ntf_more", "ntfm_bubble")))) {
+                return HIDE;
+            }
+            renameTo = bubble;
+            return RENAME;
         }
-        if ("погода и время".equals(norm) && weatherWanted(view.getContext())) {
-            return HIDE;
+        if (textMethod(view.getContext())) {
+            if (foodLine(norm) && foodWanted(view.getContext())) {
+                return HIDE;
+            }
+            if ("погода и время".equals(norm) && weatherWanted(view.getContext())) {
+                return HIDE;
+            }
         }
         if (appCount(raw) && dimmingAround(view)) {
             return CLEAR;
@@ -342,18 +378,33 @@ public final class NotifyPatch {
         for (int s = 0; s < sections.length; s++) {
             SectionMap.Item[] items = SectionMap.items(sections[s]);
             for (int i = 0; i < items.length; i++) {
-                if (!norm.equals(HomeOrder.norm(items[i].title))) {
+                String forced = SectionMap.forcedTitle(items[i].id);
+                boolean hit = norm.equals(HomeOrder.norm(items[i].title))
+                        || (forced.length() > 0 && norm.equals(HomeOrder.norm(forced)));
+                if (!hit) {
                     continue;
                 }
                 if ("ntf_place".equals(items[i].id) && !notesScreen(context)) {
                     return NONE;
                 }
-                if ("1".equals(stored(context, SectionMap.hideKey(sections[s], items[i].id)))) {
+                if (textMethod(context)
+                        && "1".equals(stored(context, SectionMap.hideKey(sections[s], items[i].id)))) {
                     return HIDE;
+                }
+                if (SectionMap.lockedName(items[i].id)) {
+                    if (forced.length() > 0 && !forced.equals(raw)) {
+                        renameTo = forced;
+                        return RENAME;
+                    }
+                    return NONE;
                 }
                 String custom = stored(context, SectionMap.titleKey(sections[s], items[i].id));
                 if (custom.length() > 0 && !custom.equals(raw)) {
                     renameTo = custom;
+                    return RENAME;
+                }
+                if (forced.length() > 0 && !forced.equals(raw)) {
+                    renameTo = forced;
                     return RENAME;
                 }
                 return NONE;

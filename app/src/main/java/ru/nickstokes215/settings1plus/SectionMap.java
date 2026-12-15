@@ -507,7 +507,19 @@ public final class SectionMap {
         if ("disp_dark_card".equals(id)) {
             return "Тёмная тема";
         }
+        if ("ntfm_bubble".equals(id)) {
+            return "Плавающие уведомления";
+        }
         return "";
+    }
+
+    /** Имя на телефоне своё, в модуле поле закрыто. Скрытие остаётся. */
+    public static boolean lockedName(String id) {
+        return "ntfm_traffic".equals(id)
+                || "ntfm_mute".equals(id)
+                || "ntfm_bubble".equals(id)
+                || "ntfm_silent".equals(id)
+                || "ntfm_enhanced".equals(id);
     }
 
     /** Подзаголовок не показываем: живой статус, переключатель или пункт без своей подписи. */

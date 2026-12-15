@@ -513,6 +513,13 @@ IXposedHookZygoteInit {
             objectArray[n] = stripped;
             string3 = stripped;
         }
+        if (MainHook.hookedHost(context)) {
+            String bubble = NotifyPatch.bubbleRename(string3);
+            if (bubble.length() > 0) {
+                objectArray[n] = bubble;
+                return;
+            }
+        }
         if (object != null && MainHook.isGroup(object) && HomeOrder.idForTitle(string3) == null) {
             return;
         }
@@ -783,7 +790,7 @@ IXposedHookZygoteInit {
             Intent intent = new Intent();
             intent.setClassName("ru.nickstokes215.settings1plus", "ru.nickstokes215.settings1plus.FolderActivity");
             intent.putExtra("section", folder.id);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
             XposedHelpers.callMethod(pref, "setIntent", intent);
         } catch (Throwable ignored) {
         }
@@ -813,7 +820,7 @@ IXposedHookZygoteInit {
                     Intent intent = new Intent();
                     intent.setClassName("ru.nickstokes215.settings1plus", "ru.nickstokes215.settings1plus.FolderActivity");
                     intent.putExtra("section", id);
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
                     try {
                         context.startActivity(intent);
                     } catch (Throwable t) {

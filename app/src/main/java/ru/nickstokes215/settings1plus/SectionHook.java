@@ -38,10 +38,15 @@ public final class SectionHook {
             SectionMap.Item[] items = SectionMap.items(watched[s]);
             for (int i = 0; i < items.length; i++) {
                 WATCH.add(HomeOrder.norm(items[i].title));
+                String forced = SectionMap.forcedTitle(items[i].id);
+                if (forced.length() > 0) {
+                    WATCH.add(HomeOrder.norm(forced));
+                }
             }
         }
         WATCH.add("swiggy");
         WATCH.add("zomato");
+        WATCH.add("уведомления приложений");
         WATCH.add("экран блокировки");
         WATCH.add("уведомление");
         WATCH.add("значки приложений");
@@ -106,7 +111,10 @@ public final class SectionHook {
             if (pref == null) {
                 continue;
             }
-            String title = pref(context, SectionMap.titleKey(section, items[i].id));
+            String title = "";
+            if (!SectionMap.lockedName(items[i].id)) {
+                title = pref(context, SectionMap.titleKey(section, items[i].id));
+            }
             if (title.length() == 0) {
                 title = SectionMap.forcedTitle(items[i].id);
             }
@@ -593,41 +601,9 @@ public final class SectionHook {
                 || key.startsWith("settings_plus_sec_app_");
     }
 
+    /** Полосу слева больше не рисуем: ни у своих приложений, ни у своих разделов. */
     private static void markUserRow(android.view.View item, boolean mine) {
-        android.view.View title = item.findViewById(16908310);
-        if (mine && title instanceof android.widget.TextView) {
-            ((android.widget.TextView) title).setTextColor(0xFFE7C36A);
-        }
-        Object old = item.getTag(USER_MARK);
-        if (!mine) {
-            clearOverlay(item, USER_MARK);
-            return;
-        }
-        final android.graphics.drawable.GradientDrawable bar;
-        if (old instanceof android.graphics.drawable.GradientDrawable) {
-            bar = (android.graphics.drawable.GradientDrawable) old;
-        } else {
-            bar = new android.graphics.drawable.GradientDrawable();
-            bar.setColor(0xFFE7C36A);
-            item.getOverlay().add(bar);
-            item.setTag(USER_MARK, bar);
-        }
-        item.post(new Runnable() {
-            @Override
-            public void run() {
-                int height = item.getHeight();
-                if (height <= 0) {
-                    return;
-                }
-                float density = item.getResources().getDisplayMetrics().density;
-                int width = Math.max(1, Math.round(4f * density));
-                int pad = Math.round(6f * density);
-                int inset = Math.min(pad, Math.max(0, (height - Math.round(16f * density)) / 2));
-                bar.setCornerRadius(width);
-                bar.setBounds(Math.round(2f * density), inset, Math.round(2f * density) + width, height - inset);
-                item.invalidate();
-            }
-        });
+        clearOverlay(item, USER_MARK);
     }
 
     private static void clearOverlay(android.view.View item, int tag) {
@@ -725,7 +701,7 @@ public final class SectionHook {
         }
         try {
             ROW_BIND.set(Boolean.TRUE);
-            if (("swiggy".equals(norm) || "zomato".equals(norm))
+            if (("swiggy".equals(norm) || "zomato".equals(norm) || "уведомления приложений".equals(norm))
                     && "1".equals(pref(context, SectionMap.hideKey("notify", "ntf_food")))) {
                 concealRow(pref, item);
                 return;
@@ -759,8 +735,13 @@ public final class SectionHook {
             SectionMap.Item[] items = SectionMap.items(sections[s]);
             for (int i = 0; i < items.length; i++) {
                 String original = HomeOrder.norm(items[i].title);
-                String custom = pref(context, SectionMap.titleKey(sections[s], items[i].id));
-                if (!norm.equals(original) && !norm.equals(HomeOrder.norm(custom))) {
+                String forced = SectionMap.forcedTitle(items[i].id);
+                String custom = "";
+                if (!SectionMap.lockedName(items[i].id)) {
+                    custom = pref(context, SectionMap.titleKey(sections[s], items[i].id));
+                }
+                boolean forcedSame = forced.length() > 0 && norm.equals(HomeOrder.norm(forced));
+                if (!norm.equals(original) && !norm.equals(HomeOrder.norm(custom)) && !forcedSame) {
                     continue;
                 }
                 if ("ntf_place".equals(items[i].id) && !notesScreen(context)) {
@@ -773,6 +754,8 @@ public final class SectionHook {
                 releaseRow(item);
                 if (custom.length() > 0 && !custom.equals(raw)) {
                     call(pref, "setTitle", custom);
+                } else if (forced.length() > 0 && !forced.equals(raw)) {
+                    call(pref, "setTitle", forced);
                 }
                 return true;
             }

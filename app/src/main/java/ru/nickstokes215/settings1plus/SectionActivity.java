@@ -25,6 +25,8 @@ public class SectionActivity extends Activity {
     private final ArrayList<String> rows = new ArrayList<>();
     private LinearLayout list;
     private ScrollView scrollView;
+    private Button method1;
+    private Button method2;
     private int dragFrom = -1;
     private int dragSlot = -1;
     private View dragRow;
@@ -91,6 +93,9 @@ public class SectionActivity extends Activity {
         TextView lead = body(leadText);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
+        if ("notify".equals(section) || "ntf_more".equals(section)) {
+            root.addView(methodCard());
+        }
 
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -127,7 +132,7 @@ public class SectionActivity extends Activity {
         Button restart = button("Перезапуск Настроек", 0xFF101114, 0xFFE7C36A);
         restart.setOnClickListener(v -> restartSettings());
         root.addView(restart, topGap());
-        TextView restartHint = body("От root. Гасит Настройки и беспроводные настройки. Процесс телефона не трогает, связь из-за этой кнопки не пропадает.");
+        TextView restartHint = body("От root. Гасит Настройки, беспроводные настройки и менеджер уведомлений. Процесс телефона не трогает, связь из-за этой кнопки не пропадает. Менеджер нужен, чтобы скрытие и имена на экране уведомлений перечитались.");
         restartHint.setTextColor(0xFF8E96A3);
         restartHint.setPadding(0, dp(8), 0, dp(12));
         root.addView(restartHint);
@@ -275,6 +280,23 @@ public class SectionActivity extends Activity {
                 box.addView(note);
             }
             String custom = TargetStore.get(this, SectionMap.titleKey(section, token), "");
+            if (SectionMap.lockedName(token)) {
+                if (custom.length() > 0) {
+                    TargetStore.clear(this, SectionMap.titleKey(section, token));
+                }
+                String shown = "ntfm_bubble".equals(token) ? NotifyPatch.BUBBLE_TITLE : original;
+                TextView fixed = body(shown);
+                fixed.setTextColor(0xFFF4F6F8);
+                fixed.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+                box.addView(fixed);
+                String lockNote = "ntfm_bubble".equals(token)
+                        ? "На телефоне было «Bubble-уведомления». Имя заменяется само, поле закрыто."
+                        : "Имя системное. Здесь его не меняем.";
+                TextView lockedNote = body(lockNote);
+                lockedNote.setTextColor(0xFF8E96A3);
+                lockedNote.setPadding(0, dp(6), 0, 0);
+                box.addView(lockedNote);
+            } else {
             String forced = SectionMap.forcedTitle(token);
             String baseline = forced.length() > 0 ? forced : original;
             String shown = custom.length() == 0 ? baseline : custom;
@@ -304,6 +326,7 @@ public class SectionActivity extends Activity {
             } else {
                 String summary = TargetStore.get(this, SectionMap.summaryKey(section, token), "");
                 box.addView(summaryField(token, summary));
+            }
             }
             if ("1".equals(TargetStore.get(this, SectionMap.hideKey(section, token), ""))) {
                 box.setAlpha(0.45f);
@@ -343,6 +366,20 @@ public class SectionActivity extends Activity {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             removeLp.leftMargin = dp(8);
             actions.addView(remove, removeLp);
+        } else if (SectionMap.lockedName(token)) {
+            boolean hidden = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, token), ""));
+            Button hide = tiny(hidden ? "Показать" : "Скрыть");
+            hide.setOnClickListener(v -> {
+                boolean now = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, token), ""));
+                if (now) {
+                    TargetStore.clear(this, SectionMap.hideKey(section, token));
+                } else {
+                    TargetStore.put(this, SectionMap.hideKey(section, token), "1");
+                }
+                markCustom();
+                paint();
+            });
+            actions.addView(hide);
         } else {
             boolean hidden = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, token), ""));
             Button reset = tiny("Сброс");
@@ -870,12 +907,71 @@ public class SectionActivity extends Activity {
         paint();
     }
 
+    private LinearLayout methodCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(12), dp(12), dp(12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF1A1D22);
+        bg.setCornerRadius(dp(16));
+        card.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(12);
+        card.setLayoutParams(lp);
+        card.addView(label("Режим работы"));
+        TextView note = body("Оба метода ничего не прячут сами. Прячет кнопка «Скрыть» у пункта. Метод 1 узнаёт экран уведомлений: так скрытие сработало после перезапуска менеджера уведомлений. Метод 2 прячет те же строки по самому тексту, если экран не узнался. По умолчанию метод 1.");
+        note.setTextColor(0xFF8E96A3);
+        card.addView(note);
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setPadding(0, dp(10), 0, 0);
+        method1 = button("Метод 1", 0xFFE6E6E6, 0xFF2A2D33);
+        method2 = button("Метод 2", 0xFFE6E6E6, 0xFF2A2D33);
+        method1.setOnClickListener(v -> saveMode(false));
+        method2.setOnClickListener(v -> saveMode(true));
+        line.addView(method1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        second.leftMargin = dp(8);
+        line.addView(method2, second);
+        card.addView(line);
+        paintMode();
+        return card;
+    }
+
+    private void saveMode(boolean second) {
+        if (second) {
+            TargetStore.put(this, "notify_hide_mode", "2");
+        } else {
+            TargetStore.clear(this, "notify_hide_mode");
+        }
+        paintMode();
+    }
+
+    private void paintMode() {
+        boolean second = "2".equals(TargetStore.get(this, "notify_hide_mode", ""));
+        styleMode(method1, !second);
+        styleMode(method2, second);
+    }
+
+    private void styleMode(Button button, boolean on) {
+        if (button == null) {
+            return;
+        }
+        button.setTextColor(on ? 0xFF101114 : 0xFFE6E6E6);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(on ? 0xFFE7C36A : 0xFF2A2D33);
+        bg.setCornerRadius(dp(12));
+        button.setBackground(bg);
+    }
+
     private void restartSettings() {
         Toast.makeText(this, "Перезапуск Настроек от root…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String error = execRoot(
                     "am force-stop com.android.settings || true\n"
-                    + "am force-stop com.oplus.wirelesssettings || true\n");
+                    + "am force-stop com.oplus.wirelesssettings || true\n"
+                    + "am force-stop com.oplus.notificationmanager || true\n");
             runOnUiThread(() -> {
                 if (error != null) {
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();
