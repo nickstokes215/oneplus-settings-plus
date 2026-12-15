@@ -78,9 +78,17 @@ public class SectionActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
 
         root.addView(title(folder ? UserFolders.titleOf(this, section) : SectionMap.screenTitle(section), 26));
-        TextView lead = body(folder
-                ? "Свой раздел. Сюда добавляются только твои пункты: приложение, отступ, разделитель. На главной Настроек это отдельная папка."
-                : "Персонализация этого раздела. Тяни за ⋮⋮. Золотая строка без имени — граница карточки. Отступ с полем — название карточки и размер шрифта. Серая строка — живой блок, его состав не меняем. Пустой подзаголовок не затирает системный текст. Где статус живой, поля подзаголовка нет.");
+        String leadText;
+        if (folder) {
+            leadText = "Свой раздел. Сюда добавляются только твои пункты: приложение, отступ, разделитель. На главной Настроек это отдельная папка.";
+        } else if ("notify".equals(section)) {
+            leadText = "Экран уведомлений. Подзаголовок здесь не задаётся. Тяни за ⋮⋮. Золотая строка — граница карточки. Серая — живой список приложений. «Оповещения приложений» прячет Swiggy и Zomato на экране живых оповещений, отдельной кнопки там нет. У «Другие настройки уведомлений» есть «Состав экрана».";
+        } else if (SectionMap.plain(section)) {
+            leadText = "Пункты этого экрана можно скрыть по одному. Подзаголовки не задаются и не создаются.";
+        } else {
+            leadText = "Персонализация этого раздела. Тяни за ⋮⋮. Золотая строка без имени — граница карточки. Отступ с полем — название карточки и размер шрифта. Серая строка — живой блок, его состав не меняем. Пустой подзаголовок не затирает системный текст. Где статус живой, поля подзаголовка нет.";
+        }
+        TextView lead = body(leadText);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -88,6 +96,7 @@ public class SectionActivity extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
         root.addView(list);
 
+        if (!folder && !SectionMap.plain(section)) {
         Button gap = button("Отступ", 0xFF101114, 0xFFE7C36A);
         gap.setOnClickListener(v -> insert(HomeOrder.GAP));
         root.addView(gap, topGap());
@@ -101,6 +110,7 @@ public class SectionActivity extends Activity {
             startActivity(intent);
         });
         root.addView(app, topGap());
+        }
 
         if (!folder) {
         Button mesh = button("Сетка как на экране", 0xFFE7C36A, 0xFF1C1E22);
@@ -198,7 +208,7 @@ public class SectionActivity extends Activity {
             mark.setStroke(dp(1), 0xFFE7C36A);
             box.setBackground(mark);
             String id = SectionMap.capId(token);
-            box.addView(label("Отступ"));
+            box.addView(label("ntf_place".equals(id) ? "Блок из трёх карточек" : "Отступ"));
             String original = SectionMap.capDefaultTitle(id);
             String custom = TargetStore.get(this, SectionMap.titleKey(section, id), "");
             box.addView(nameField(id, custom.length() == 0 ? original : custom, original));
@@ -272,6 +282,8 @@ public class SectionActivity extends Activity {
                     TargetStore.put(SectionActivity.this, SectionMap.sizeKey(section, token), String.valueOf(size));
                     markCustom();
                 }));
+            } else if (SectionMap.bare(token)) {
+                // Подзаголовок в уведомлениях не задаётся и не объясняется.
             } else if (SectionMap.noSubtitle(token)) {
                 String lockedText;
                 if ("bt_name".equals(token)) {
@@ -358,6 +370,15 @@ public class SectionActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             actionsLp.topMargin = dp(8);
             box.addView(actions, actionsLp);
+        }
+        if ("ntf_other".equals(token)) {
+            Button door = button("Состав экрана", 0xFF101114, 0xFFE7C36A);
+            door.setOnClickListener(v -> {
+                Intent intent = new Intent(this, SectionActivity.class);
+                intent.putExtra("section", "ntf_more");
+                startActivity(intent);
+            });
+            box.addView(door, topGap());
         }
         return box;
     }

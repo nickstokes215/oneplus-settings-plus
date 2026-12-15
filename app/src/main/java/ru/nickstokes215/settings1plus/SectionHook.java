@@ -54,10 +54,20 @@ public final class SectionHook {
             collect(root, section, context, found, 0);
             ArrayList<String> layout = SectionMap.parseLayout(section, pref(context, SectionMap.layoutKey(section)));
             boolean custom = "1".equals(pref(context, SectionMap.customKey(section)));
-            paint(found, section, context);
+            boolean hid = paint(found, section, context);
             paintCaps(root, section, context, layout);
+            if ("notify".equals(section) && "1".equals(pref(context, SectionMap.hideKey(section, "ntf_place")))) {
+                hid = setExact(root, "По местоположению", false) || hid;
+                hid = setExact(root, "Экран блокировки", false) || hid;
+                hid = setExact(root, "Уведомление", false) || hid;
+                hid = setExact(root, "Значки приложений", false) || hid;
+                NotifyPatch.hideViews(activityOf(context),
+                        "По местоположению", "Экран блокировки", "Уведомление", "Значки приложений");
+            }
             if (custom) {
                 place(root, context, section, layout, found);
+            }
+            if (custom || hid) {
                 reflow(root);
             }
             XposedBridge.log("SettingsPlus: слой «" + section + "» обновлён");
@@ -69,7 +79,8 @@ public final class SectionHook {
         }
     }
 
-    private static void paint(HashMap<String, Object> found, String section, Context context) {
+    private static boolean paint(HashMap<String, Object> found, String section, Context context) {
+        boolean hid = false;
         SectionMap.Item[] items = SectionMap.items(section);
         for (int i = 0; i < items.length; i++) {
             Object pref = found.get(items[i].id);
@@ -92,8 +103,44 @@ public final class SectionHook {
             }
             if ("1".equals(pref(context, SectionMap.hideKey(section, items[i].id)))) {
                 call(pref, "setVisible", Boolean.FALSE);
+                rememberCorner(call(pref, "getParent"));
+                hid = true;
             }
         }
+        return hid;
+    }
+
+    private static boolean setExact(Object node, String title, boolean visible) {
+        return setExact(node, HomeOrder.norm(title), visible, 0);
+    }
+
+    /** Точное имя, не кусок фразы. Пустой заголовок не подходит. */
+    private static boolean setExact(Object node, String want, boolean visible, int depth) {
+        if (node == null || depth > 8 || want.length() == 0) {
+            return false;
+        }
+        int count;
+        try {
+            count = (Integer) XposedHelpers.callMethod(node, "getPreferenceCount");
+        } catch (Throwable t) {
+            return false;
+        }
+        boolean hit = false;
+        for (int i = 0; i < count; i++) {
+            Object child = call(node, "getPreference", Integer.valueOf(i));
+            if (child == null) {
+                continue;
+            }
+            if (want.equals(HomeOrder.norm(stringOf(call(child, "getTitle")).trim()))) {
+                call(child, "setVisible", Boolean.valueOf(visible));
+                rememberCorner(call(child, "getParent"));
+                hit = true;
+            }
+            if (setExact(child, want, visible, depth + 1)) {
+                hit = true;
+            }
+        }
+        return hit;
     }
 
     /** Имя и размер уже стоящей подписи. Новую карточку не создаём, живой список под ней не трогаем. */

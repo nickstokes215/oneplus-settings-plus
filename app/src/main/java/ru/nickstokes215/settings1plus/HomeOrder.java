@@ -370,6 +370,12 @@ public final class HomeOrder {
         if (key.startsWith("звуки и вибра")) {
             return "sound";
         }
+        if (key.startsWith("другие настройки уведом")) {
+            return "ntf_more";
+        }
+        if (key.startsWith("живые оповещения")) {
+            return "ntf_live";
+        }
         if (key.startsWith("уведомлени")) {
             return "notify";
         }

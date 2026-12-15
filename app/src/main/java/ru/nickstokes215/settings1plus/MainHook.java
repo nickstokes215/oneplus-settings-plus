@@ -909,6 +909,10 @@ IXposedHookZygoteInit {
             SectionHook.apply(object, early);
             return;
         }
+        if (NotifyPatch.owns(object, early)) {
+            NotifyPatch.apply(object, early);
+            return;
+        }
         MainHook.scheduleQuietPin(object);
         int added = 0;
         Object object2;

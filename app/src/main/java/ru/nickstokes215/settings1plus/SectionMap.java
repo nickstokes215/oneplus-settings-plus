@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 public final class SectionMap {
 
     public static final String[] SECTIONS = {
-            "wifi", "bluetooth", "share", "location", "display", "sound", "system"
+            "wifi", "bluetooth", "share", "location", "display", "sound", "system", "notify", "ntf_more"
     };
 
     public static final class Item {
@@ -127,6 +127,26 @@ public final class SectionMap {
                 row("sys_dev", "Возможности разработчика"),
                 row("sys_recommend", "Рекомендуемые сервисы")
         });
+        MAP.put("notify", new Item[] {
+                row("ntf_status", "Строка состояния"),
+                row("ntf_quick", "Быстрые настройки"),
+                row("ntf_live", "Живые оповещения"),
+                row("ntf_food", "Оповещения приложений"),
+                header("ntf_place", "По местоположению"),
+                row("ntf_lock", "Скрывать данные уведомлений на экране блокировки"),
+                row("ntf_wake", "Включать экран при получении уведомлений"),
+                row("ntf_other", "Другие настройки уведомлений")
+        });
+        MAP.put("ntf_more", new Item[] {
+                row("ntfm_traffic", "Отображать расход трафика данных в быстрых настройках"),
+                row("ntfm_mute", "Приглушить уведомления"),
+                row("ntfm_bubble", "Bubble-уведомления"),
+                row("ntfm_silent", "Скрыть беззвучные уведомления из строки состояния"),
+                row("ntfm_enhanced", "Расширенные уведомления"),
+                row("ntfm_weather", "Погода и время"),
+                row("ntfm_smart", "Умная защита уведомлений"),
+                row("ntfm_log", "Журнал уведомлений")
+        });
         // brk — граница без своего имени. cap — подпись карточки, её можно переименовать. dyn — живой кусок без своей подписи.
         LAYOUT.put("wifi", new String[] {
                 "wifi_main", "wifi_assist", "cap:wifi_saved", "cap:wifi_avail"
@@ -177,6 +197,16 @@ public final class SectionMap {
                 "sys_repair", "sys_dev", "sys_recommend", "brk",
                 "dyn:sys_seek"
         });
+        LAYOUT.put("notify", new String[] {
+                "ntf_status", "ntf_quick", "ntf_live", "ntf_food", "brk",
+                "cap:ntf_place", "brk",
+                "ntf_lock", "ntf_wake", "ntf_other", "brk",
+                "dyn:ntf_apps"
+        });
+        LAYOUT.put("ntf_more", new String[] {
+                "ntfm_traffic", "brk",
+                "ntfm_mute", "ntfm_bubble", "ntfm_silent", "ntfm_enhanced", "ntfm_weather", "ntfm_smart", "ntfm_log"
+        });
     }
 
     private SectionMap() {
@@ -225,7 +255,20 @@ public final class SectionMap {
     }
 
     public static String screenTitle(String section) {
+        if ("ntf_more".equals(section)) {
+            return "Другие настройки уведомлений";
+        }
         return HomeOrder.titleOf(section);
+    }
+
+    /** Короткий состав: только скрытие и имя, без отступов, разделителей и своих приложений. */
+    public static boolean plain(String section) {
+        return "ntf_more".equals(section);
+    }
+
+    /** Подзаголовок в слое не показываем и не объясняем. */
+    public static boolean bare(String id) {
+        return id != null && (id.startsWith("ntf_") || id.startsWith("ntfm_"));
     }
 
     public static ArrayList<String> defaultLayout(String section) {
@@ -284,6 +327,9 @@ public final class SectionMap {
         }
         if ("snd_sliders".equals(id)) {
             return "Ползунки громкости: мультимедиа, рингтон, уведомление, будильник. Уровни не трогаем.";
+        }
+        if ("ntf_apps".equals(id)) {
+            return "Уведомления приложений. Список недавних живой, приложения поимённо не входят.";
         }
         return "Динамический блок. На телефоне его не меняем.";
     }
@@ -392,6 +438,9 @@ public final class SectionMap {
         if ("snd_vol".equals(id)) {
             return "Подпись над ползунками громкости. Уровни не трогаем.";
         }
+        if ("ntf_place".equals(id)) {
+            return "Три карточки: экран блокировки, уведомление, значки. Скрыть убирает весь блок.";
+        }
         return "Название карточки на экране телефона. Пункты под ним остаются системными.";
     }
 
@@ -468,6 +517,9 @@ public final class SectionMap {
 
     /** Подзаголовок убран по просьбе: на телефоне он не нужен. */
     public static boolean isFixedRow(String id) {
+        if (bare(id)) {
+            return true;
+        }
         return "disp_full".equals(id)
                 || "disp_light".equals(id)
                 || "disp_dark_card".equals(id)
@@ -564,6 +616,15 @@ public final class SectionMap {
         if ("disp_light".equals(id) || "disp_dark_card".equals(id)) {
             return "Две карточки рядом. Длинное системное имя на экране меняется на короткое.";
         }
+        if ("ntf_food".equals(id)) {
+            return "Не строка этого экрана. Скрыть убирает на «Живых оповещениях» блок Swiggy и Zomato. Отдельной персонализации там нет.";
+        }
+        if ("ntf_other".equals(id)) {
+            return "Свой экран. Кнопка «Состав экрана» открывает пункты, среди них «Погода и время».";
+        }
+        if ("ntfm_weather".equals(id)) {
+            return "На этом телефоне пункт не открывается. Скрыть убирает строку.";
+        }
         return "";
     }
 
@@ -651,6 +712,10 @@ public final class SectionMap {
     /** Какому разделу принадлежит заголовок уже открытого экрана. */
     public static String sectionOfScreen(String title, String className) {
         String id = HomeOrder.idForScreen(title);
+        // «Живые оповещения» не слой главной карточки уведомлений. Иначе класс дашборда перехватывает экран.
+        if ("ntf_live".equals(id)) {
+            return null;
+        }
         if (has(id)) {
             return id;
         }
