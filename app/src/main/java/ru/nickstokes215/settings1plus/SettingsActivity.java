@@ -133,7 +133,7 @@ public class SettingsActivity extends Activity {
         restarts.addView(launcher, half2);
         secondary.addView(restarts);
 
-        TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.android.phone. Wi-Fi во втором пакете, мобильная сеть в процессе телефона. Связь на секунду может пропасть. «Лаунчер» гасит com.android.launcher и com.oplus.launcher, затем открывает домашний экран.");
+        TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings и com.oplus.wirelesssettings. Процесс телефона не трогает. «Лаунчер» гасит com.android.launcher и com.oplus.launcher, затем открывает домашний экран.");
         hint.setPadding(0, dp(10), 0, dp(8));
         secondary.addView(hint);
 
@@ -346,7 +346,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Главная"));
         card.addView(title("Порядок пунктов", 20, true));
-        card.addView(body("Аккаунт зафиксирован сверху. Ниже — первый отступ. Остальные пункты тяни за ⋮⋮. У каждого: своё имя, сброс, значок из пакета и цвет. Если известен системный экран или пакет, он написан под именем. У Wi-Fi, Bluetooth, мобильной сети, подключения, местоположения, экрана, звука и системы под строкой своя карточка «Персонализация»: дверь в слой этого раздела, не общий список."));
+        card.addView(body("Аккаунт зафиксирован сверху. Ниже — первый отступ. Остальные пункты тяни за ⋮⋮. У каждого: своё имя, сброс, значок из пакета и цвет. Если известен системный экран или пакет, он написан под именем. У Wi-Fi, Bluetooth, подключения, местоположения, экрана, звука и системы под строкой своя карточка «Персонализация»: дверь в слой этого раздела, не общий список. У мобильной сети такой двери нет."));
         homeRows.clear();
         homeRows.addAll(HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, "")));
         homeRows.remove("account");
@@ -506,6 +506,13 @@ public class SettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(0, dp(12), 0, dp(14));
+        if (HomeOrder.isUser(id)) {
+            GradientDrawable mine = new GradientDrawable();
+            mine.setColor(0xFF3A2E14);
+            mine.setCornerRadius(dp(12));
+            mine.setStroke(dp(1), 0xFFE7C36A);
+            row.setBackground(mine);
+        }
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -1702,8 +1709,7 @@ public class SettingsActivity extends Activity {
         new Thread(() -> {
             String error = execRoot(
                     "am force-stop com.android.settings || true\n"
-                    + "am force-stop com.oplus.wirelesssettings || true\n"
-                    + "am force-stop com.android.phone || true\n");
+                    + "am force-stop com.oplus.wirelesssettings || true\n");
             runOnUiThread(() -> {
                 if (error != null) {
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();
@@ -1772,6 +1778,20 @@ public class SettingsActivity extends Activity {
         toggle.setPadding(0, dp(8), 0, 0);
         toggle.setOnCheckedChangeListener((button, checked) -> saveAirplaneConfirm(checked));
         card.addView(toggle, topGap());
+        card.addView(title("Пароль Wi-Fi", 20, true));
+        card.addView(body("Строка «Пароль» на экране сохранённой сети. По умолчанию включена. Выключенная строка не показывается и пароль не читает."));
+        boolean passOn = !"0".equals(TargetStore.get(this, "wifi_pass_show", "1"));
+        Switch pass = new Switch(this);
+        pass.setChecked(passOn);
+        pass.setText(passOn ? "Строка включена" : "Строка отключена");
+        pass.setTextColor(0xFFF4F6F8);
+        pass.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        pass.setPadding(0, dp(8), 0, 0);
+        pass.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "wifi_pass_show", checked ? "1" : "0");
+            pass.setText(checked ? "Строка включена" : "Строка отключена");
+        });
+        card.addView(pass, topGap());
         return card;
     }
 

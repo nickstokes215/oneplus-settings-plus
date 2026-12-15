@@ -6,6 +6,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.widget.Toast;
 
@@ -27,6 +28,8 @@ import de.robv.android.xposed.XposedHelpers;
 public final class WifiPass {
 
     private static final String KEY = "settings_plus_wifi_pass";
+    /** Пусто и «1» — строка есть. «0» — человек выключил её в блоке «Поведение». */
+    private static final String TOGGLE = "wifi_pass_show";
 
     private WifiPass() {
     }
@@ -103,6 +106,10 @@ public final class WifiPass {
         }
         try {
             MainHook.markApplying(true);
+            if (!shown(context)) {
+                dropRow(root);
+                return;
+            }
             String secret = secretOf(context, root);
             Object host = hostFor(root);
             if (host == null) {
@@ -154,6 +161,52 @@ public final class WifiPass {
         } finally {
             MainHook.markApplying(false);
         }
+    }
+
+    private static boolean shown(Context context) {
+        String value = readPref(context, TOGGLE);
+        return value == null || value.length() == 0 || !"0".equals(value);
+    }
+
+    private static void dropRow(Object root) {
+        Object pref = call(root, "findPreference", KEY);
+        if (pref == null) {
+            return;
+        }
+        Object parent = call(pref, "getParent");
+        if (parent != null) {
+            call(parent, "removePreference", pref);
+        }
+    }
+
+    private static String readPref(Context context, String key) {
+        if (context != null) {
+            try {
+                Bundle bundle = context.getContentResolver().call(
+                        Uri.parse("content://ru.nickstokes215.settings1plus.prefs"), "get", key, null);
+                if (bundle != null) {
+                    String value = bundle.getString(key);
+                    if (value != null && value.length() > 0) {
+                        return value;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            Class<?> clazz = XposedHelpers.findClass("de.robv.android.xposed.XSharedPreferences", null);
+            Object prefs = XposedHelpers.newInstance(clazz, "ru.nickstokes215.settings1plus", "targets");
+            try {
+                XposedHelpers.callMethod(prefs, "reload");
+            } catch (Throwable ignored) {
+            }
+            Object value = XposedHelpers.callMethod(prefs, "getString", key, "");
+            if (value instanceof String && ((String) value).length() > 0) {
+                return (String) value;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     private static Object hostFor(Object root) {

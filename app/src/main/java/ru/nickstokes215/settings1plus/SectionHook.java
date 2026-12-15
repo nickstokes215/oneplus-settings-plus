@@ -25,6 +25,9 @@ import de.robv.android.xposed.XposedHelpers;
  */
 public final class SectionHook {
 
+    private static final ArrayList<Object> CORNER_GROUPS = new ArrayList<>();
+    private static final int USER_MARK = 0x51a70001;
+
     private SectionHook() {
     }
 
@@ -46,6 +49,7 @@ public final class SectionHook {
         }
         try {
             MainHook.markApplying(true);
+            CORNER_GROUPS.clear();
             HashMap<String, Object> found = new HashMap<>();
             collect(root, section, context, found, 0);
             ArrayList<String> layout = SectionMap.parseLayout(section, pref(context, SectionMap.layoutKey(section)));
@@ -214,10 +218,14 @@ public final class SectionHook {
                     dest = natural;
                 }
                 if (dest != null && dest != root && call(pref, "getParent") != dest) {
+                    Object oldParent = call(pref, "getParent");
                     reparent(pref, dest);
+                    rememberCorner(oldParent);
+                    rememberCorner(dest);
                 }
                 if (dirty) {
                     call(pref, "setOrder", Integer.valueOf(inner));
+                    rememberCorner(call(pref, "getParent"));
                 }
                 inner += 10;
             }
@@ -320,9 +328,10 @@ public final class SectionHook {
             }
             shown.add(child);
         }
-        if (!groupHasOurs(shown)) {
+        if (!groupHasOurs(shown) && !CORNER_GROUPS.contains(node)) {
             return;
         }
+        sortByOrder(shown);
         for (int i = 0; i < shown.size(); i++) {
             int pos = shown.size() <= 1 ? 4 : (i == 0 ? 1 : (i == shown.size() - 1 ? 3 : 2));
             try {
@@ -330,6 +339,26 @@ public final class SectionHook {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    private static void rememberCorner(Object group) {
+        if (group != null && isGroup(group) && !CORNER_GROUPS.contains(group)) {
+            CORNER_GROUPS.add(group);
+        }
+    }
+
+    private static void sortByOrder(ArrayList<Object> shown) {
+        shown.sort(new java.util.Comparator<Object>() {
+            @Override
+            public int compare(Object left, Object right) {
+                return Integer.compare(orderOf(left), orderOf(right));
+            }
+        });
+    }
+
+    private static int orderOf(Object pref) {
+        Object raw = call(pref, "getOrder");
+        return raw instanceof Integer ? (Integer) raw : 0;
     }
 
     private static boolean groupHasOurs(ArrayList<Object> shown) {
@@ -366,6 +395,8 @@ public final class SectionHook {
             android.view.View item = (android.view.View) itemObject;
             String key = stringOf(call(pref, "getKey"));
             boolean ours = key.startsWith("settings_plus_");
+            boolean mine = userMadeKey(key);
+            markUserRow(item, mine);
             boolean touched = ours || parentHasOurs(pref);
             CharSequence summary = null;
             Object rawSummary = call(pref, "getSummary");
@@ -373,7 +404,8 @@ public final class SectionHook {
                 summary = (CharSequence) rawSummary;
             }
             boolean hasSummary = summary != null && summary.toString().trim().length() > 0;
-            if (!touched && !hasSummary) {
+            boolean corner = cornerParent(pref);
+            if (!touched && !hasSummary && !corner) {
                 return;
             }
             float density = item.getResources().getDisplayMetrics().density;
@@ -442,17 +474,14 @@ public final class SectionHook {
     /** 1 голова, 2 середина, 3 хвост, 4 одиночка. Так COUI скругляет общую карточку. */
     private static void paintCard(android.view.View item, Object pref) {
         int pos = groupPos(pref);
-        if (paintCardOn(item, pos)) {
+        if (pos <= 0) {
             return;
         }
-        if (item instanceof android.view.ViewGroup) {
-            android.view.ViewGroup group = (android.view.ViewGroup) item;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                if (paintCardOn(group.getChildAt(i), pos)) {
-                    return;
-                }
-            }
+        try {
+            XposedHelpers.callMethod(pref, "setPositionInGroup", Integer.valueOf(pos));
+        } catch (Throwable ignored) {
         }
+        applyPos(item, pos, 0);
         try {
             Class<?> helper = XposedHelpers.findClass(
                     "com.coui.appcompat.cardlist.COUICardListHelper", pref.getClass().getClassLoader());
@@ -461,13 +490,79 @@ public final class SectionHook {
         }
     }
 
-    private static boolean paintCardOn(android.view.View view, int pos) {
+    /** Фон углов часто на внутреннем layout, не на корне строки. Первый удачный вызов его не закрывает. */
+    private static void applyPos(android.view.View view, int pos, int depth) {
+        if (view == null || depth > 3) {
+            return;
+        }
         try {
             XposedHelpers.callMethod(view, "setPositionInGroup", Integer.valueOf(pos));
-            return true;
         } catch (Throwable ignored) {
+        }
+        if (!(view instanceof android.view.ViewGroup)) {
+            return;
+        }
+        android.view.ViewGroup group = (android.view.ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            applyPos(group.getChildAt(i), pos, depth + 1);
+        }
+    }
+
+    private static boolean cornerParent(Object pref) {
+        Object parent = call(pref, "getParent");
+        return parent != null && CORNER_GROUPS.contains(parent);
+    }
+
+    /** Свой отступ, разделитель и своё приложение. Золото, чтобы не спутать с системной строкой. */
+    private static boolean userMadeKey(String key) {
+        if (key == null) {
             return false;
         }
+        return key.startsWith("settings_plus_card_")
+                || key.startsWith("settings_plus_sec_card_")
+                || key.startsWith("settings_plus_sec_sep_")
+                || key.startsWith("settings_plus_app_")
+                || key.startsWith("settings_plus_sec_app_");
+    }
+
+    private static void markUserRow(android.view.View item, boolean mine) {
+        android.view.View title = item.findViewById(16908310);
+        if (mine && title instanceof android.widget.TextView) {
+            ((android.widget.TextView) title).setTextColor(0xFFE7C36A);
+        }
+        Object old = item.getTag(USER_MARK);
+        if (!mine) {
+            if (old instanceof android.graphics.drawable.Drawable) {
+                item.getOverlay().remove((android.graphics.drawable.Drawable) old);
+                item.setTag(USER_MARK, null);
+            }
+            return;
+        }
+        final android.graphics.drawable.GradientDrawable bar;
+        if (old instanceof android.graphics.drawable.GradientDrawable) {
+            bar = (android.graphics.drawable.GradientDrawable) old;
+        } else {
+            bar = new android.graphics.drawable.GradientDrawable();
+            bar.setColor(0xFFE7C36A);
+            item.getOverlay().add(bar);
+            item.setTag(USER_MARK, bar);
+        }
+        item.post(new Runnable() {
+            @Override
+            public void run() {
+                int height = item.getHeight();
+                if (height <= 0) {
+                    return;
+                }
+                float density = item.getResources().getDisplayMetrics().density;
+                int width = Math.max(1, Math.round(4f * density));
+                int pad = Math.round(6f * density);
+                int inset = Math.min(pad, Math.max(0, (height - Math.round(16f * density)) / 2));
+                bar.setCornerRadius(width);
+                bar.setBounds(Math.round(2f * density), inset, Math.round(2f * density) + width, height - inset);
+                item.invalidate();
+            }
+        });
     }
 
     private static int groupPos(Object pref) {
@@ -492,6 +587,7 @@ public final class SectionHook {
             }
             shown.add(child);
         }
+        sortByOrder(shown);
         int index = shown.indexOf(pref);
         if (index < 0) {
             return 0;
@@ -711,16 +807,6 @@ public final class SectionHook {
             className = className + " " + fragmentNames(activity);
         }
         String title = activity == null || activity.getTitle() == null ? "" : activity.getTitle().toString();
-        if (activity != null && "com.android.phone".equals(activity.getPackageName())) {
-            String low = className.toLowerCase(java.util.Locale.ROOT);
-            String normTitle = HomeOrder.norm(title + " " + chromeTitle(activity));
-            if (low.contains("simsetting") || low.contains("mobilenetwork") || low.contains("mobilesetting")
-                    || low.contains("siminfo") || low.contains("simcard") || low.contains("multisim")
-                    || low.contains("dualsim") || low.contains("cellular")
-                    || normTitle.contains("мобильн") || normTitle.contains("сим-карт") || normTitle.contains("sim-карт")) {
-                return "mobile";
-            }
-        }
         String found = SectionMap.sectionOfScreen(title, className);
         if (found != null) {
             return found;
@@ -840,8 +926,7 @@ public final class SectionHook {
             return;
         }
         String pkg = activity.getPackageName();
-        if (!"com.android.phone".equals(pkg)
-                && !"com.oplus.wirelesssettings".equals(pkg)) {
+        if (!"com.oplus.wirelesssettings".equals(pkg)) {
             return;
         }
         String key = className + "|" + title;

@@ -112,7 +112,7 @@ public class SectionActivity extends Activity {
         Button restart = button("Перезапуск Настроек", 0xFF101114, 0xFFE7C36A);
         restart.setOnClickListener(v -> restartSettings());
         root.addView(restart, topGap());
-        TextView restartHint = body("От root. Гасит Настройки, беспроводные настройки и процесс телефона. Мобильная сеть на OxygenOS живёт в процессе телефона, отдельного пакета Qualcomm на этом аппарате нет. Связь на секунду может пропасть.");
+        TextView restartHint = body("От root. Гасит Настройки и беспроводные настройки. Процесс телефона не трогает, связь из-за этой кнопки не пропадает.");
         restartHint.setTextColor(0xFF8E96A3);
         restartHint.setPadding(0, dp(8), 0, dp(12));
         root.addView(restartHint);
@@ -219,6 +219,7 @@ public class SectionActivity extends Activity {
             hint.setTextColor(0xFF8E96A3);
             box.addView(hint);
         } else if (HomeOrder.isGap(token)) {
+            markAdded(box);
             box.addView(label("Отступ, новая карточка"));
             box.addView(gapField(token, index));
             box.addView(sizeLine(HomeOrder.gapSize(token), size -> {
@@ -229,9 +230,11 @@ public class SectionActivity extends Activity {
                 saveLayout();
             }));
         } else if (SectionMap.isSep(token)) {
+            markAdded(box);
             box.addView(label("Разделитель внутри карточки"));
             box.addView(sepField(token, index));
         } else if (HomeOrder.isUser(token)) {
+            markAdded(box);
             UserApps app = UserApps.find(UserApps.parse(TargetStore.get(this, SectionMap.appsKey(section), "")), token);
             box.addView(label("Своё приложение"));
             box.addView(title(app == null ? token : app.title, 18));
@@ -352,6 +355,15 @@ public class SectionActivity extends Activity {
             box.addView(actions, actionsLp);
         }
         return box;
+    }
+
+    /** Свой отступ, разделитель и своё приложение. Золото, не серый системный пункт. */
+    private void markAdded(LinearLayout box) {
+        GradientDrawable mark = new GradientDrawable();
+        mark.setColor(0xFF3A2E14);
+        mark.setCornerRadius(dp(16));
+        mark.setStroke(dp(2), 0xFFE7C36A);
+        box.setBackground(mark);
     }
 
     private int storedSize(String id) {
@@ -835,8 +847,7 @@ public class SectionActivity extends Activity {
         new Thread(() -> {
             String error = execRoot(
                     "am force-stop com.android.settings || true\n"
-                    + "am force-stop com.oplus.wirelesssettings || true\n"
-                    + "am force-stop com.android.phone || true\n");
+                    + "am force-stop com.oplus.wirelesssettings || true\n");
             runOnUiThread(() -> {
                 if (error != null) {
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();

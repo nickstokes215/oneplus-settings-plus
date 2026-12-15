@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 public final class SectionMap {
 
     public static final String[] SECTIONS = {
-            "wifi", "bluetooth", "mobile", "share", "location", "display", "sound", "system"
+            "wifi", "bluetooth", "share", "location", "display", "sound", "system"
     };
 
     public static final class Item {
@@ -183,7 +183,11 @@ public final class SectionMap {
     }
 
     public static boolean has(String section) {
-        return section != null && MAP.containsKey(section);
+        // «Мобильная сеть» на главной остаётся пунктом. Внутрь раздела модуль больше не заходит.
+        if (section == null || "mobile".equals(section)) {
+            return false;
+        }
+        return MAP.containsKey(section);
     }
 
     public static Item[] items(String section) {
@@ -471,7 +475,19 @@ public final class SectionMap {
                 || "disp_color".equals(id)
                 || "disp_eye".equals(id)
                 || "disp_font".equals(id)
-                || "disp_scale".equals(id);
+                || "disp_scale".equals(id)
+                || "snd_captions".equals(id)
+                || "loc_safe".equals(id)
+                || "loc_quake".equals(id)
+                || "loc_share".equals(id)
+                || "loc_precise".equals(id)
+                || "loc_timeline".equals(id)
+                || "loc_emergency".equals(id)
+                || "sys_recommend".equals(id)
+                || "sys_dev".equals(id)
+                || "sys_backup".equals(id)
+                || "sys_time".equals(id)
+                || "sys_keyboard".equals(id);
     }
 
     /** Строка-переключатель. Подзаголовок на ней не задаётся. */
@@ -653,18 +669,6 @@ public final class SectionMap {
                 && !name.contains("p2p")
                 && !name.contains("config")) {
             return "wifi";
-        }
-        if (name.contains("mobilenetwork")
-                || name.contains("simsetting")
-                || name.contains("mobilesetting")
-                || name.contains("siminfo")
-                || name.contains("simcard")
-                || name.contains("multisim")
-                || name.contains("dualsim")
-                || name.contains("simmanagement")
-                || name.contains("simpreference")
-                || name.contains("cellular")) {
-            return "mobile";
         }
         if (name.contains("locationsettings")) {
             return "location";
