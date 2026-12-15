@@ -80,7 +80,7 @@ public class SectionActivity extends Activity {
         root.addView(title(folder ? UserFolders.titleOf(this, section) : SectionMap.screenTitle(section), 26));
         String leadText;
         if (folder) {
-            leadText = "Свой раздел. Сюда добавляются только твои пункты: приложение, отступ, разделитель. На главной Настроек это отдельная папка.";
+            leadText = "На экране раздела будет только то, что добавлено здесь: имя, подзаголовок и текст отступа. Служебных подписей там нет.";
         } else if ("notify".equals(section)) {
             leadText = "Экран уведомлений. Подзаголовок здесь не задаётся. Тяни за ⋮⋮. Золотая строка — граница карточки. Серая — живой список приложений. «Оповещения приложений» прячет Swiggy и Zomato на экране живых оповещений, отдельной кнопки там нет. У «Другие настройки уведомлений» есть «Состав экрана».";
         } else if (SectionMap.plain(section)) {
@@ -96,7 +96,7 @@ public class SectionActivity extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
         root.addView(list);
 
-        if (!folder && !SectionMap.plain(section)) {
+        if (folder || !SectionMap.plain(section)) {
         Button gap = button("Отступ", 0xFF101114, 0xFFE7C36A);
         gap.setOnClickListener(v -> insert(HomeOrder.GAP));
         root.addView(gap, topGap());
@@ -252,7 +252,9 @@ public class SectionActivity extends Activity {
             markAdded(box);
             UserApps app = UserApps.find(UserApps.parse(TargetStore.get(this, SectionMap.appsKey(section), "")), token);
             box.addView(label("Своё приложение"));
-            box.addView(title(app == null ? token : app.title, 18));
+            String original = app == null ? token : app.title;
+            String custom = TargetStore.get(this, SectionMap.titleKey(section, token), "");
+            box.addView(nameField(token, custom.length() == 0 ? original : custom, original));
             if (app != null && app.pkg.length() > 0) {
                 TextView pkg = body(app.pkg);
                 pkg.setTextColor(0xFF8E96A3);

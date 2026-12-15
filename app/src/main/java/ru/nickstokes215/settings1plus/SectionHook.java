@@ -27,6 +27,27 @@ public final class SectionHook {
 
     private static final ArrayList<Object> CORNER_GROUPS = new ArrayList<>();
     private static final int USER_MARK = 0x51a70001;
+    private static final int USER_CHECK = 0x51a70002;
+    private static final int HIDE_MARK = 0x51a70003;
+    private static final ThreadLocal<Boolean> ROW_BIND = new ThreadLocal<Boolean>();
+    private static final java.util.HashSet<String> BOUND = new java.util.HashSet<String>();
+    private static final java.util.HashSet<String> WATCH = new java.util.HashSet<String>();
+    private static android.graphics.Bitmap CHECKER;
+
+    static {
+        String[] watched = {"notify", "ntf_more"};
+        for (int s = 0; s < watched.length; s++) {
+            SectionMap.Item[] items = SectionMap.items(watched[s]);
+            for (int i = 0; i < items.length; i++) {
+                WATCH.add(HomeOrder.norm(items[i].title));
+            }
+        }
+        WATCH.add("swiggy");
+        WATCH.add("zomato");
+        WATCH.add("экран блокировки");
+        WATCH.add("уведомление");
+        WATCH.add("значки приложений");
+    }
 
     private SectionHook() {
     }
@@ -440,6 +461,7 @@ public final class SectionHook {
                 return;
             }
             android.view.View item = (android.view.View) itemObject;
+            onRowBound(pref, item);
             String key = stringOf(call(pref, "getKey"));
             boolean ours = key.startsWith("settings_plus_");
             boolean mine = userMadeKey(key);
@@ -580,10 +602,8 @@ public final class SectionHook {
         }
         Object old = item.getTag(USER_MARK);
         if (!mine) {
-            if (old instanceof android.graphics.drawable.Drawable) {
-                item.getOverlay().remove((android.graphics.drawable.Drawable) old);
-                item.setTag(USER_MARK, null);
-            }
+            clearOverlay(item, USER_MARK);
+            clearOverlay(item, USER_CHECK);
             return;
         }
         final android.graphics.drawable.GradientDrawable bar;
@@ -595,11 +615,21 @@ public final class SectionHook {
             item.getOverlay().add(bar);
             item.setTag(USER_MARK, bar);
         }
+        final android.graphics.drawable.Drawable checker;
+        Object checkOld = item.getTag(USER_CHECK);
+        if (checkOld instanceof android.graphics.drawable.Drawable) {
+            checker = (android.graphics.drawable.Drawable) checkOld;
+        } else {
+            checker = checkerWash(item);
+            item.getOverlay().add(checker);
+            item.setTag(USER_CHECK, checker);
+        }
         item.post(new Runnable() {
             @Override
             public void run() {
                 int height = item.getHeight();
-                if (height <= 0) {
+                int widthPx = item.getWidth();
+                if (height <= 0 || widthPx <= 0) {
                     return;
                 }
                 float density = item.getResources().getDisplayMetrics().density;
@@ -608,9 +638,191 @@ public final class SectionHook {
                 int inset = Math.min(pad, Math.max(0, (height - Math.round(16f * density)) / 2));
                 bar.setCornerRadius(width);
                 bar.setBounds(Math.round(2f * density), inset, Math.round(2f * density) + width, height - inset);
+                checker.setBounds(0, 0, widthPx, height);
                 item.invalidate();
             }
         });
+    }
+
+    private static void clearOverlay(android.view.View item, int tag) {
+        Object old = item.getTag(tag);
+        if (old instanceof android.graphics.drawable.Drawable) {
+            item.getOverlay().remove((android.graphics.drawable.Drawable) old);
+            item.setTag(tag, null);
+        }
+    }
+
+    /** Слабая шахматка поверх строки. Золотая полоса остаётся, фон только показывает, что строку добавил человек. */
+    private static android.graphics.drawable.Drawable checkerWash(android.view.View item) {
+        float density = item.getResources().getDisplayMetrics().density;
+        if (CHECKER == null) {
+            int cell = Math.max(2, Math.round(4f * density));
+            int n = 2;
+            CHECKER = android.graphics.Bitmap.createBitmap(cell * n, cell * n, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(CHECKER);
+            android.graphics.Paint paint = new android.graphics.Paint();
+            for (int y = 0; y < n; y++) {
+                for (int x = 0; x < n; x++) {
+                    paint.setColor((x + y) % 2 == 0 ? 0xFFE7C36A : 0xFF1A1408);
+                    canvas.drawRect(x * cell, y * cell, (x + 1) * cell, (y + 1) * cell, paint);
+                }
+            }
+        }
+        android.graphics.drawable.BitmapDrawable drawable =
+                new android.graphics.drawable.BitmapDrawable(item.getResources(), CHECKER);
+        drawable.setTileModeXY(android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT);
+        drawable.setAlpha(48);
+        return drawable;
+    }
+
+    /**
+     * Скрытие и своё имя наносятся в момент привязки строки.
+     * Экран уведомлений часто дорисовывает заголовок позже разового прохода по дереву.
+     */
+    public static void installBind(ClassLoader loader) {
+        String[] names = {
+                "androidx.preference.Preference",
+                "android.support.v7.preference.Preference",
+                "com.coui.appcompat.preference.COUIPreference",
+                "com.coui.appcompat.preference.COUIJumpPreference",
+                "com.coui.appcompat.preference.COUISwitchPreference",
+                "com.coui.appcompat.preference.COUIMarkPreference",
+                "com.coui.appcompat.preference.COUIPreferenceCategory"
+        };
+        for (int i = 0; i < names.length; i++) {
+            if (!BOUND.add(names[i])) {
+                continue;
+            }
+            try {
+                Class<?> clazz = XposedHelpers.findClass(names[i], loader);
+                XposedBridge.hookAllMethods(clazz, "onBindViewHolder", new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        android.view.View item = null;
+                        if (param.args != null && param.args.length > 0 && param.args[0] != null) {
+                            try {
+                                Object raw = XposedHelpers.getObjectField(param.args[0], "itemView");
+                                if (raw instanceof android.view.View) {
+                                    item = (android.view.View) raw;
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        onRowBound(param.thisObject, item);
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void onRowBound(Object pref, android.view.View item) {
+        if (pref == null || Boolean.TRUE.equals(ROW_BIND.get())) {
+            return;
+        }
+        String key = stringOf(call(pref, "getKey"));
+        if (key.startsWith("settings_plus_")) {
+            return;
+        }
+        String raw = stringOf(call(pref, "getTitle")).trim();
+        String norm = HomeOrder.norm(raw);
+        if (!WATCH.contains(norm)) {
+            releaseRow(item);
+            return;
+        }
+        Context context = null;
+        Object rawContext = call(pref, "getContext");
+        if (rawContext instanceof Context) {
+            context = (Context) rawContext;
+        }
+        if (context == null) {
+            return;
+        }
+        try {
+            ROW_BIND.set(Boolean.TRUE);
+            if (("swiggy".equals(norm) || "zomato".equals(norm))
+                    && "1".equals(pref(context, SectionMap.hideKey("notify", "ntf_food")))) {
+                concealRow(pref, item);
+                return;
+            }
+            if (placeCard(norm)) {
+                if ("1".equals(pref(context, SectionMap.hideKey("notify", "ntf_place"))) && notesScreen(context)) {
+                    concealRow(pref, item);
+                } else {
+                    releaseRow(item);
+                }
+                return;
+            }
+            if (!paintWatched(context, pref, item, raw, norm)) {
+                releaseRow(item);
+            }
+        } finally {
+            ROW_BIND.set(Boolean.FALSE);
+        }
+    }
+
+    /** Короткое «Уведомление» нельзя прятать на любом экране. Только там, где это блок уведомлений. */
+    private static boolean placeCard(String norm) {
+        return "экран блокировки".equals(norm)
+                || "уведомление".equals(norm)
+                || "значки приложений".equals(norm);
+    }
+
+    private static boolean paintWatched(Context context, Object pref, android.view.View item, String raw, String norm) {
+        String[] sections = {"notify", "ntf_more"};
+        for (int s = 0; s < sections.length; s++) {
+            SectionMap.Item[] items = SectionMap.items(sections[s]);
+            for (int i = 0; i < items.length; i++) {
+                String original = HomeOrder.norm(items[i].title);
+                String custom = pref(context, SectionMap.titleKey(sections[s], items[i].id));
+                if (!norm.equals(original) && !norm.equals(HomeOrder.norm(custom))) {
+                    continue;
+                }
+                if ("ntf_place".equals(items[i].id) && !notesScreen(context)) {
+                    return false;
+                }
+                if ("1".equals(pref(context, SectionMap.hideKey(sections[s], items[i].id)))) {
+                    concealRow(pref, item);
+                    return true;
+                }
+                releaseRow(item);
+                if (custom.length() > 0 && !custom.equals(raw)) {
+                    call(pref, "setTitle", custom);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean notesScreen(Context context) {
+        Activity activity = activityOf(context);
+        if (activity == null) {
+            return false;
+        }
+        if ("com.oplus.notificationmanager".equals(activity.getPackageName())) {
+            return true;
+        }
+        return NotifyPatch.notesish(activity);
+    }
+
+    private static void concealRow(Object pref, android.view.View item) {
+        if (item != null) {
+            item.setTag(HIDE_MARK, Boolean.TRUE);
+            if (item.getVisibility() != android.view.View.GONE) {
+                item.setVisibility(android.view.View.GONE);
+            }
+        }
+        if (!Boolean.FALSE.equals(call(pref, "isVisible"))) {
+            call(pref, "setVisible", Boolean.FALSE);
+        }
+    }
+
+    private static void releaseRow(android.view.View item) {
+        if (item != null && Boolean.TRUE.equals(item.getTag(HIDE_MARK))) {
+            item.setTag(HIDE_MARK, null);
+            item.setVisibility(android.view.View.VISIBLE);
+        }
     }
 
     private static int groupPos(Object pref) {
@@ -716,7 +928,11 @@ public final class SectionHook {
             dress(pref);
             call(host, "addPreference", pref);
         }
-        call(pref, "setTitle", app.title);
+        String shown = pref(context, SectionMap.titleKey(section, app.id));
+        if (shown.length() == 0) {
+            shown = app.title;
+        }
+        call(pref, "setTitle", shown);
         String summary = pref(context, SectionMap.summaryKey(section, app.id));
         call(pref, "setSummary", summary);
         try {

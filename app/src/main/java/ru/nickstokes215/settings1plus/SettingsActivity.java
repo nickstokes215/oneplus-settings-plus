@@ -258,7 +258,27 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        reloadOrder();
         paintUsers();
+    }
+
+    /** Список выше читается заново: новый раздел иначе остаётся только в блоке удаления. */
+    private void reloadOrder() {
+        homeRows.clear();
+        homeRows.addAll(HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, "")));
+        homeRows.remove("account");
+        java.util.ArrayList<UserFolders> folders = UserFolders.parse(TargetStore.get(this, UserFolders.KEY, ""));
+        boolean repair = false;
+        for (int i = 0; i < folders.size(); i++) {
+            if (!homeRows.contains(folders.get(i).id)) {
+                homeRows.add(folders.get(i).id);
+                repair = true;
+            }
+        }
+        if (repair) {
+            saveLayout();
+        }
+        paintOrder();
     }
 
     @Override
@@ -515,6 +535,7 @@ public class SettingsActivity extends Activity {
                 if (orderList.getChildCount() > 0) {
                     View divider = new View(this);
                     divider.setBackgroundColor(0xFF343A44);
+                    divider.setTag("order-divider");
                     LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
                     dividerLp.topMargin = dp(10);
@@ -548,12 +569,14 @@ public class SettingsActivity extends Activity {
             mine.setCornerRadius(dp(12));
             mine.setStroke(dp(1), 0xFFE7C36A);
             row.setBackground(mine);
+            row.addView(checkerStrip(), 0);
         }
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(android.view.Gravity.CENTER_VERTICAL);
         head.addView(dragHandle(row));
+        head.addView(kindMark(HomeOrder.isUser(id) || HomeOrder.isFolder(id)));
         final String original = HomeOrder.isFolder(id)
                 ? UserFolders.titleOf(this, id)
                 : HomeOrder.isUser(id)
@@ -988,6 +1011,7 @@ public class SettingsActivity extends Activity {
         head.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView handle = dragHandle(row);
         head.addView(handle);
+        head.addView(kindMark(true));
         TextView name = body("отступ");
         name.setTextColor(0xFFE7C36A);
         head.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1008,7 +1032,7 @@ public class SettingsActivity extends Activity {
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                int index = orderList == null ? -1 : orderList.indexOfChild(row);
+                int index = rowIndex(row);
                 if (index < 0 || index >= homeRows.size() || !HomeOrder.isGap(homeRows.get(index))) {
                     return;
                 }
@@ -1024,7 +1048,7 @@ public class SettingsActivity extends Activity {
         });
         row.addView(title, titleLp);
         row.addView(sizeLine(HomeOrder.gapSize(token), size -> {
-            int index = orderList == null ? -1 : orderList.indexOfChild(row);
+            int index = rowIndex(row);
             if (index < 0 || index >= homeRows.size() || !HomeOrder.isGap(homeRows.get(index))) {
                 return;
             }
@@ -1205,7 +1229,7 @@ public class SettingsActivity extends Activity {
         if (target == dragSlot) {
             return;
         }
-        dragSlot = target;
+        dragSlot = snapOffDivider(target);
         dragMoved = true;
         int span = dragRow.getHeight();
         ViewGroup.LayoutParams raw = dragRow.getLayoutParams();
@@ -1259,16 +1283,109 @@ public class SettingsActivity extends Activity {
             return;
         }
         buzz(true);
-        if (from >= homeRows.size()) {
+        int dataFrom = rowIndexAt(from);
+        int dataTo = rowIndexAt(to);
+        if (dataFrom < 0 || dataTo < 0 || dataFrom == dataTo || dataFrom >= homeRows.size()) {
             return;
         }
-        String token = homeRows.remove(from);
-        if (to > homeRows.size()) {
-            to = homeRows.size();
+        String token = homeRows.remove(dataFrom);
+        if (dataTo > homeRows.size()) {
+            dataTo = homeRows.size();
         }
-        homeRows.add(to, token);
+        homeRows.add(dataTo, token);
         saveLayout();
         paintOrder();
+    }
+
+    /** Индекс в данных, не в списке с полосками между строками. Полоска индекс сдвигала, низ списка не ехал. */
+    private int rowIndex(View row) {
+        if (orderList == null || row == null) {
+            return -1;
+        }
+        int data = 0;
+        for (int i = 0; i < orderList.getChildCount(); i++) {
+            View child = orderList.getChildAt(i);
+            if ("order-divider".equals(child.getTag())) {
+                continue;
+            }
+            if (child == row) {
+                return data;
+            }
+            data++;
+        }
+        return -1;
+    }
+
+    private int rowIndexAt(int viewIndex) {
+        if (orderList == null || viewIndex < 0) {
+            return -1;
+        }
+        int data = -1;
+        int last = Math.min(viewIndex, orderList.getChildCount() - 1);
+        for (int i = 0; i <= last; i++) {
+            if (!"order-divider".equals(orderList.getChildAt(i).getTag())) {
+                data++;
+            }
+        }
+        return data;
+    }
+
+    /** Полоска между строками не цель перетаскивания. Иначе палец садится на разделитель и строка не едет. */
+    private int snapOffDivider(int index) {
+        if (orderList == null || index < 0 || index >= orderList.getChildCount()) {
+            return index;
+        }
+        if (!"order-divider".equals(orderList.getChildAt(index).getTag())) {
+            return index;
+        }
+        int dir = index >= dragFrom ? 1 : -1;
+        for (int step = 1; step < orderList.getChildCount(); step++) {
+            int next = index + dir * step;
+            if (next < 0 || next >= orderList.getChildCount()) {
+                break;
+            }
+            if (!"order-divider".equals(orderList.getChildAt(next).getTag())) {
+                return next;
+            }
+        }
+        return dragFrom;
+    }
+
+    private TextView kindMark(boolean mine) {
+        TextView mark = new TextView(this);
+        mark.setText(mine ? "своё" : "система");
+        mark.setTextColor(mine ? 0xFFE7C36A : 0xFF8E96A3);
+        mark.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        mark.setPadding(0, 0, dp(8), 0);
+        return mark;
+    }
+
+    private ImageView checkerStrip() {
+        ImageView view = new ImageView(this);
+        int height = dp(10);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, height);
+        lp.bottomMargin = dp(8);
+        view.setLayoutParams(lp);
+        view.setScaleType(ImageView.ScaleType.FIT_XY);
+        view.setImageBitmap(checkerBitmap(dp(120), height));
+        return view;
+    }
+
+    private android.graphics.Bitmap checkerBitmap(int width, int height) {
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(
+                Math.max(1, width), Math.max(1, height), android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+        android.graphics.Paint paint = new android.graphics.Paint();
+        int cell = Math.max(1, dp(5));
+        for (int y = 0; y < bitmap.getHeight(); y += cell) {
+            for (int x = 0; x < bitmap.getWidth(); x += cell) {
+                boolean dark = ((x / cell) + (y / cell)) % 2 == 0;
+                paint.setColor(dark ? 0xFFE7C36A : 0xFF1A1408);
+                canvas.drawRect(x, y, x + cell, y + cell, paint);
+            }
+        }
+        return bitmap;
     }
 
     private void buzz(boolean strong) {
@@ -1325,7 +1442,7 @@ public class SettingsActivity extends Activity {
         if (orderList == null) {
             return;
         }
-        int index = orderList.indexOfChild(row);
+        int index = rowIndex(row);
         if (index < 0 || index >= homeRows.size() || !HomeOrder.isGap(homeRows.get(index))) {
             return;
         }
@@ -1821,6 +1938,13 @@ public class SettingsActivity extends Activity {
         toggle.setPadding(0, dp(8), 0, 0);
         toggle.setOnCheckedChangeListener((button, checked) -> saveAirplaneConfirm(checked));
         card.addView(toggle, topGap());
+        View split = new View(this);
+        split.setBackgroundColor(0xFF343A44);
+        LinearLayout.LayoutParams splitLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        splitLp.topMargin = dp(16);
+        splitLp.bottomMargin = dp(4);
+        card.addView(split, splitLp);
         card.addView(title("Пароль Wi-Fi", 20, true));
         card.addView(body("Строка «Пароль» на экране сохранённой сети. По умолчанию включена. Выключенная строка не показывается и пароль не читает."));
         boolean passOn = !"0".equals(TargetStore.get(this, "wifi_pass_show", "1"));

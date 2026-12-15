@@ -27,19 +27,20 @@ public class AddEntryActivity extends Activity {
     private static final String DRAFT = "draft_user_pkg";
     private EditText nameField;
     private TextView pkgView;
-    private String icon = UserApps.ICONS[0];
+    private String icon;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         TargetStore.clear(this, DRAFT);
+        String kind = getIntent().getStringExtra("kind");
+        boolean folderMode = "folder".equals(kind);
+        icon = IconPack.asset(folderMode ? "ic_neon_sys_folder.png" : "ic_neon_sys_apps.png");
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF101114);
 
         TextView header = new TextView(this);
-        String kind = getIntent().getStringExtra("kind");
-        boolean folderMode = "folder".equals(kind);
         header.setText(folderMode ? "Новый раздел" : "Новый пункт");
         header.setTextColor(0xFFF4F6F8);
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
@@ -99,32 +100,39 @@ public class AddEntryActivity extends Activity {
         icons.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         root.addView(icons);
 
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(8), 0, dp(8));
-        final ImageView[] views = new ImageView[UserApps.ICONS.length];
-        for (int i = 0; i < UserApps.ICONS.length; i++) {
-            final String asset = UserApps.ICONS[i];
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding(0, dp(8), 0, dp(8));
+        final ImageView[] views = new ImageView[IconPack.FILES.length];
+        LinearLayout line = null;
+        int columns = 5;
+        for (int i = 0; i < IconPack.FILES.length; i++) {
+            if (i % columns == 0) {
+                line = new LinearLayout(this);
+                line.setOrientation(LinearLayout.HORIZONTAL);
+                grid.addView(line);
+            }
+            final String asset = IconPack.asset(IconPack.FILES[i]);
             ImageView view = new ImageView(this);
-            int size = dp(56);
+            int size = dp(52);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-            lp.rightMargin = dp(8);
+            lp.rightMargin = dp(6);
+            lp.bottomMargin = dp(6);
             view.setLayoutParams(lp);
-            view.setPadding(dp(8), dp(8), dp(8), dp(8));
+            view.setPadding(dp(6), dp(6), dp(6), dp(6));
             view.setImageBitmap(load(asset));
-            view.setBackgroundColor(i == 0 ? 0xFF3A3324 : 0xFF1C1E22);
+            view.setBackgroundColor(asset.equals(icon) ? 0xFF3A3324 : 0xFF1C1E22);
             views[i] = view;
             view.setOnClickListener(v -> {
                 icon = asset;
                 for (int n = 0; n < views.length; n++) {
-                    views[n].setBackgroundColor(UserApps.ICONS[n].equals(icon) ? 0xFF3A3324 : 0xFF1C1E22);
+                    views[n].setBackgroundColor(IconPack.asset(IconPack.FILES[n]).equals(icon)
+                            ? 0xFF3A3324 : 0xFF1C1E22);
                 }
             });
-            row.addView(view);
+            line.addView(view);
         }
-        scroll.addView(row);
-        root.addView(scroll);
+        root.addView(grid);
         }
 
         Button save = new Button(this);

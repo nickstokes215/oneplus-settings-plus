@@ -53,6 +53,46 @@ public final class NotifyPatch {
         hideViews(activity, "Оповещения приложений", "Swiggy", "Zomato");
     }
 
+    /**
+     * Повтор после onResume. Если заголовок активности пустой, слой по дереву не узнаёт экран,
+     * а строки Swiggy, Zomato и «Погода и время» уже нарисованы.
+     */
+    public static void sweep(Activity activity) {
+        if (activity == null) {
+            return;
+        }
+        String pkg = activity.getPackageName();
+        boolean manager = "com.oplus.notificationmanager".equals(pkg);
+        if (!"com.android.settings".equals(pkg) && !manager) {
+            return;
+        }
+        if (!manager && !notesish(activity)) {
+            return;
+        }
+        if ("1".equals(stored(activity, SectionMap.hideKey("notify", "ntf_food")))) {
+            hideViews(activity, "Оповещения приложений", "Swiggy", "Zomato");
+        }
+        if ("1".equals(stored(activity, SectionMap.hideKey("ntf_more", "ntfm_weather")))) {
+            hideViews(activity, "Погода и время");
+        }
+        if ("1".equals(stored(activity, SectionMap.hideKey("notify", "ntf_place")))) {
+            hideViews(activity, "По местоположению", "Экран блокировки", "Уведомление", "Значки приложений");
+        }
+    }
+
+    static boolean notesish(Activity activity) {
+        if (activity == null) {
+            return false;
+        }
+        String cls = activity.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        if (cls.contains("notification") || cls.contains("notify")) {
+            return true;
+        }
+        String title = activity.getTitle() == null ? "" : activity.getTitle().toString();
+        String key = HomeOrder.norm(title + " " + SectionHook.chromeTitle(activity));
+        return key.contains("уведом") || key.contains("оповещ");
+    }
+
     /** Прячет подпись и карточку вокруг неё, если карточка уже измерена и не на всю ширину экрана. */
     public static void hideViews(Activity activity, String... titles) {
         if (activity == null || activity.getWindow() == null) {

@@ -140,25 +140,37 @@ IXposedHookZygoteInit {
         boolean bl3 = "com.android.settings.intelligence".equals(string);
         // Экран Wi-Fi на OxygenOS — это отдельное приложение, не com.android.settings.
         boolean wireless = "com.oplus.wirelesssettings".equals(string);
+        // «Живые оповещения» и «Другие настройки уведомлений» на OxygenOS часто в этом пакете.
+        // Уже установленный модуль новую галочку сам не ставит.
+        boolean notes = "com.oplus.notificationmanager".equals(string);
         // Пакета com.android.launcher3 на OnePlus Open нет. Хук на него не вешается.
         // Процесс телефона и экран «Мобильная сеть» не хукаем.
         boolean bl4 = bl = "com.android.launcher".equals(string)
                 || "com.oplus.launcher".equals(string)
                 || "com.oplus.uxdesign".equals(string);
-        if (!(bl2 || bl3 || bl || wireless)) {
+        if (!(bl2 || bl3 || bl || wireless || notes)) {
             return;
         }
         XposedBridge.log((String)("SettingsPlus: \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d \u0432 " + string));
         if (bl2 || bl3) {
             this.hookSearch(loadPackageParam.classLoader);
         }
-        if (!bl2 && !bl && !wireless) {
+        if (!bl2 && !bl && !wireless && !notes) {
             return;
         }
-        if (bl2 || wireless) {
+        if (bl2 || wireless || notes) {
             this.hookRename(loadPackageParam.classLoader);
         } else if (bl) {
             this.hookRename(loadPackageParam.classLoader);
+        }
+        if (notes) {
+            this.hookAddPreference(loadPackageParam.classLoader, "androidx.preference.PreferenceGroup");
+            this.hookAddPreference(loadPackageParam.classLoader, "android.support.v7.preference.PreferenceGroup");
+            MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.Preference");
+            MainHook.hookSoftGap(loadPackageParam.classLoader, "android.support.v7.preference.Preference");
+            MainHook.hookSoftGap(loadPackageParam.classLoader, "com.coui.appcompat.preference.COUIPreferenceCategory");
+            SectionHook.installBind(loadPackageParam.classLoader);
+            return;
         }
         if (!bl2 && !wireless) {
             return;
@@ -182,6 +194,7 @@ IXposedHookZygoteInit {
         if (bl2 || wireless) {
             // Геолокация в Настройках. Wi-Fi и часто Bluetooth — в беспроводных настройках.
             AirplaneGuard.install(loadPackageParam.classLoader);
+            SectionHook.installBind(loadPackageParam.classLoader);
         }
     }
 
@@ -304,6 +317,7 @@ IXposedHookZygoteInit {
                         MainHook.applyScreenTitle(methodHookParam.thisObject, MainHook.titleContext(methodHookParam.thisObject));
                         if (methodHookParam.thisObject instanceof Activity && (activity = (Activity)methodHookParam.thisObject).getWindow() != null) {
                             MainHook.rewriteTree(activity.getWindow().getDecorView());
+                            NotifyPatch.sweep(activity);
                         }
                     }
                 });
@@ -901,6 +915,14 @@ IXposedHookZygoteInit {
 
     private static void inject(Object object) {
         Context early = (Context) MainHook.callObject(object, "getContext", new Object[0]);
+        if (early != null && "com.oplus.notificationmanager".equals(early.getPackageName())) {
+            if (SectionHook.owns(object, early)) {
+                SectionHook.apply(object, early);
+            } else if (NotifyPatch.owns(object, early)) {
+                NotifyPatch.apply(object, early);
+            }
+            return;
+        }
         if (WifiPass.owns(early)) {
             WifiPass.apply(object, early);
             return;
