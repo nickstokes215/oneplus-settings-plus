@@ -588,7 +588,7 @@ public final class SectionHook {
         return parent != null && CORNER_GROUPS.contains(parent);
     }
 
-    /** Свой отступ, разделитель и своё приложение. Золото, чтобы не спутать с системной строкой. */
+    /** Свой отступ, разделитель, своё приложение или свой раздел. На экране Настроек отдельной метки у них нет. */
     private static boolean userMadeKey(String key) {
         if (key == null) {
             return false;
