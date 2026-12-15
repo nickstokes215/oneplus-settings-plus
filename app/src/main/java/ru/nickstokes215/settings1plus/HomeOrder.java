@@ -528,8 +528,12 @@ public final class HomeOrder {
         return id != null && id.startsWith("app_");
     }
 
+    public static boolean isFolder(String id) {
+        return id != null && id.startsWith("folder_");
+    }
+
     private static boolean known(String id) {
-        if (isUser(id)) {
+        if (isUser(id) || isFolder(id)) {
             return true;
         }
         for (int i = 0; i < ITEMS.length; i++) {

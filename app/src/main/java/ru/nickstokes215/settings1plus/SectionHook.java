@@ -522,6 +522,7 @@ public final class SectionHook {
                 || key.startsWith("settings_plus_sec_card_")
                 || key.startsWith("settings_plus_sec_sep_")
                 || key.startsWith("settings_plus_app_")
+                || key.startsWith("settings_plus_folder_")
                 || key.startsWith("settings_plus_sec_app_");
     }
 

@@ -48,6 +48,13 @@
             android:resizeableActivity="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
 
+        <!-- Явный вызов из процесса Настроек. Без фильтра лаунчера. -->
+        <activity
+            android:name=".FolderActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
         <provider
             android:name=".PrefsProvider"
             android:authorities="ru.nickstokes215.settings1plus.prefs"

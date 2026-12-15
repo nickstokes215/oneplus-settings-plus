@@ -174,6 +174,7 @@ IXposedHookZygoteInit {
         MainHook.hookSoftGap(loadPackageParam.classLoader, "com.coui.appcompat.preference.COUIPreferenceCategory");
         if (bl2) {
             SectionHook.installThemeLabels(loadPackageParam.classLoader);
+            CutoutApps.install(loadPackageParam.classLoader);
         }
         if (bl2 || wireless) {
             WifiPass.install(loadPackageParam.classLoader);
@@ -351,6 +352,17 @@ IXposedHookZygoteInit {
             return;
         }
         String string2 = charSequence.toString().trim();
+        String stripped = MainHook.stripBeta(string2);
+        if (!stripped.equals(string2)) {
+            try {
+                IN_RENAME.set(Boolean.TRUE);
+                textView.setText((CharSequence) stripped);
+            } catch (Throwable ignored) {
+            } finally {
+                IN_RENAME.set(Boolean.FALSE);
+            }
+            string2 = stripped;
+        }
         if (string2.length() == 0) {
             return;
         }
@@ -429,6 +441,11 @@ IXposedHookZygoteInit {
             return;
         }
         String string3 = objectArray[n].toString().trim();
+        String stripped = MainHook.stripBeta(string3);
+        if (!stripped.equals(string3)) {
+            objectArray[n] = stripped;
+            string3 = stripped;
+        }
         if (object != null && MainHook.isGroup(object) && HomeOrder.idForTitle(string3) == null) {
             return;
         }
@@ -443,7 +460,8 @@ IXposedHookZygoteInit {
         if (string4 == null) {
             String string6 = string4 = bl ? HomeOrder.idForScreen(string3) : HomeOrder.idForTitle(string3);
         }
-        if (string4 == null && string2 != null && string2.startsWith("settings_plus_app_")) {
+        if (string4 == null && string2 != null && (string2.startsWith("settings_plus_app_")
+                || string2.startsWith("settings_plus_folder_"))) {
             string4 = string2.substring("settings_plus_".length());
         }
         if (string4 == null && object != null) {
@@ -530,6 +548,7 @@ IXposedHookZygoteInit {
     private static void armAll(Object object, Context context, Object object2) {
         MainHook.touchExisting(object, context);
         MainHook.ensureUserApps(object, context, object2);
+        MainHook.ensureFolders(object, context, object2);
         MainHook.ensureAccountTile(object, context, object2);
         MainHook.applyHomeOrder(object, context);
     }
@@ -639,6 +658,117 @@ IXposedHookZygoteInit {
                 XposedBridge.log((Throwable)throwable);
             }
         }
+    }
+
+    private static void ensureFolders(Object object, Context context, Object object2) {
+        if (object2 == null || context == null) {
+            return;
+        }
+        ArrayList<UserFolders> folders = UserFolders.parse(MainHook.cachedText(context, UserFolders.KEY, ""));
+        for (int i = 0; i < folders.size(); i++) {
+            UserFolders folder = folders.get(i);
+            String key = "settings_plus_" + folder.id;
+            Object pref = MainHook.callObject(object, "findPreference", key);
+            if (pref != null) {
+                MainHook.armFolder(pref, context, folder);
+                continue;
+            }
+            pref = MainHook.newPreferenceLike(object2, context);
+            if (pref == null) {
+                continue;
+            }
+            try {
+                XposedHelpers.callMethod(pref, "setKey", key);
+                XposedHelpers.callMethod(pref, "setPersistent", Boolean.FALSE);
+                XposedHelpers.callMethod(pref, "setSelectable", Boolean.TRUE);
+                XposedHelpers.callMethod(pref, "setVisible", Boolean.TRUE);
+                int layout = (Integer) XposedHelpers.callMethod(object2, "getLayoutResource");
+                if (layout != 0) {
+                    XposedHelpers.callMethod(pref, "setLayoutResource", Integer.valueOf(layout));
+                }
+            } catch (Throwable ignored) {
+            }
+            MainHook.armFolder(pref, context, folder);
+            Object parent = MainHook.callObject(object2, "getParent");
+            if (parent == null) {
+                parent = object;
+            }
+            try {
+                XposedHelpers.callMethod(parent, "addPreference", pref);
+            } catch (Throwable t) {
+                XposedBridge.log("SettingsPlus: не добавить раздел");
+                XposedBridge.log(t);
+            }
+        }
+    }
+
+    private static void armFolder(Object pref, Context context, UserFolders folder) {
+        String title = MainHook.cachedText(context, "title_" + folder.id, "");
+        if (title.length() == 0) {
+            title = folder.title;
+        }
+        try {
+            XposedHelpers.callMethod(pref, "setTitle", title);
+            XposedHelpers.callMethod(pref, "setSummary", "Свой раздел");
+            XposedHelpers.callMethod(pref, "setFragment", (Object) null);
+            XposedHelpers.callMethod(pref, "setOnPreferenceClickListener",
+                    MainHook.clickFolder(pref.getClass().getClassLoader(), folder.id));
+            Intent intent = new Intent();
+            intent.setClassName("ru.nickstokes215.settings1plus", "ru.nickstokes215.settings1plus.FolderActivity");
+            intent.putExtra("section", folder.id);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            XposedHelpers.callMethod(pref, "setIntent", intent);
+        } catch (Throwable ignored) {
+        }
+        try {
+            Drawable drawable = MainHook.iconForId(context, folder.id);
+            if (drawable == null) {
+                drawable = MainHook.entryIcon(context, folder.icon, folder.id);
+            }
+            if (drawable != null) {
+                XposedHelpers.callMethod(pref, "setIcon", drawable);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Object clickFolder(ClassLoader classLoader, String id) {
+        Class<?> clazz;
+        try {
+            clazz = XposedHelpers.findClass("androidx.preference.Preference$OnPreferenceClickListener", classLoader);
+        } catch (Throwable throwable) {
+            clazz = XposedHelpers.findClass("android.support.v7.preference.Preference$OnPreferenceClickListener", classLoader);
+        }
+        return Proxy.newProxyInstance(classLoader, new Class[]{clazz}, (proxy, method, args) -> {
+            if ("onPreferenceClick".equals(method.getName()) && args != null && args.length > 0) {
+                Context context = (Context) MainHook.callObject(args[0], "getContext");
+                if (context != null) {
+                    Intent intent = new Intent();
+                    intent.setClassName("ru.nickstokes215.settings1plus", "ru.nickstokes215.settings1plus.FolderActivity");
+                    intent.putExtra("section", id);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        context.startActivity(intent);
+                    } catch (Throwable t) {
+                        XposedBridge.log("SettingsPlus: раздел не открылся");
+                    }
+                }
+                return Boolean.TRUE;
+            }
+            return false;
+        });
+    }
+
+    /** Снимает пометку «бета» только у строки стороннего режима затемнения. */
+    private static String stripBeta(String text) {
+        if (text == null || text.length() == 0) {
+            return "";
+        }
+        String low = text.toLowerCase(Locale.ROOT);
+        if (!low.contains("затемнен") || !low.contains("сторонн")) {
+            return text;
+        }
+        return text.replaceAll("(?i)\\s*\\(\\s*(бета|beta)\\s*\\)", "").trim();
     }
 
     private static void armUser(Object object, Context context, UserApps userApps) {
@@ -2058,6 +2188,9 @@ IXposedHookZygoteInit {
             return "oplus_account";
         }
         if (string2 != null && string2.startsWith("settings_plus_app_")) {
+            return string2.substring("settings_plus_".length());
+        }
+        if (string2 != null && string2.startsWith("settings_plus_folder_")) {
             return string2.substring("settings_plus_".length());
         }
         if (string2 != null && string2.startsWith("settings_plus_header_")) {

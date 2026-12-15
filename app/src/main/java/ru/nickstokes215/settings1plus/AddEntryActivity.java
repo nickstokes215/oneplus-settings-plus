@@ -38,15 +38,19 @@ public class AddEntryActivity extends Activity {
         root.setBackgroundColor(0xFF101114);
 
         TextView header = new TextView(this);
-        header.setText("Новый пункт");
+        String kind = getIntent().getStringExtra("kind");
+        boolean folderMode = "folder".equals(kind);
+        header.setText(folderMode ? "Новый раздел" : "Новый пункт");
         header.setTextColor(0xFFF4F6F8);
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
         root.addView(header);
 
         String sectionNow = getIntent().getStringExtra("section");
-        boolean forSection = SectionMap.has(sectionNow);
+        boolean forSection = SectionMap.has(sectionNow) || HomeOrder.isFolder(sectionNow);
         TextView lead = new TextView(this);
-        lead.setText(forSection
+        lead.setText(folderMode
+                ? "Имя и значок папки на главной Настроек. Внутри пункты добавляются через «Персонализация». После сохранения перезапусти Настройки."
+                : forSection
                 ? "Имя и приложение в этом разделе. Значок здесь не выбирается: в подменю его нет. После сохранения перезапусти Настройки."
                 : "Имя на главной Настроек, приложение и значок. После сохранения перезапусти Настройки.");
         lead.setTextColor(0xFFB7BDC7);
@@ -63,6 +67,7 @@ public class AddEntryActivity extends Activity {
         nameField.setBackgroundColor(0xFF1C1E22);
         root.addView(nameField);
 
+        if (!folderMode) {
         Button pick = new Button(this);
         pick.setAllCaps(false);
         pick.setText("Выбрать приложение");
@@ -85,6 +90,7 @@ public class AddEntryActivity extends Activity {
         pkgView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         pkgView.setPadding(0, dp(8), 0, dp(12));
         root.addView(pkgView);
+        }
 
         if (!forSection) {
         TextView icons = new TextView(this);
@@ -148,18 +154,39 @@ public class AddEntryActivity extends Activity {
     protected void onResume() {
         super.onResume();
         String pkg = TargetStore.get(this, DRAFT, "");
-        pkgView.setText(pkg.length() == 0 ? "Пакет не выбран" : pkg);
+        if (pkgView != null) {
+            pkgView.setText(pkg.length() == 0 ? "Пакет не выбран" : pkg);
+        }
     }
 
     private void saveEntry() {
         String title = nameField.getText() == null ? "" : nameField.getText().toString().trim();
+        if ("folder".equals(getIntent().getStringExtra("kind"))) {
+            if (title.length() == 0) {
+                Toast.makeText(this, "Нужно название", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ArrayList<UserFolders> folders = UserFolders.parse(TargetStore.get(this, UserFolders.KEY, ""));
+            String id = "folder_" + Long.toString(System.currentTimeMillis(), 36);
+            folders.add(new UserFolders(id, title, icon));
+            TargetStore.put(this, UserFolders.KEY, UserFolders.join(folders));
+            ArrayList<String> home = HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, ""));
+            if (!home.contains(id)) {
+                home.add(id);
+            }
+            TargetStore.put(this, HomeOrder.LAYOUT, HomeOrder.join(home));
+            TargetStore.put(this, HomeOrder.CUSTOM, "1");
+            Toast.makeText(this, "Раздел добавлен", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
         String pkg = TargetStore.get(this, DRAFT, "").trim();
         if (title.length() == 0 || pkg.length() == 0) {
             Toast.makeText(this, "Нужны название и приложение", Toast.LENGTH_SHORT).show();
             return;
         }
         String section = getIntent().getStringExtra("section");
-        if (section != null && SectionMap.has(section)) {
+        if (section != null && (SectionMap.has(section) || HomeOrder.isFolder(section))) {
             ArrayList<UserApps> sectionApps = UserApps.parse(TargetStore.get(this, SectionMap.appsKey(section), ""));
             String sectionId = "app_" + Long.toString(System.currentTimeMillis(), 36);
             sectionApps.add(new UserApps(sectionId, title, pkg, ""));

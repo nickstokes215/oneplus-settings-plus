@@ -62,7 +62,8 @@ public class SectionActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         section = getIntent().getStringExtra("section");
-        if (!SectionMap.has(section)) {
+        boolean folder = HomeOrder.isFolder(section);
+        if (!SectionMap.has(section) && !folder) {
             finish();
             return;
         }
@@ -76,8 +77,10 @@ public class SectionActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        root.addView(title(SectionMap.screenTitle(section), 26));
-        TextView lead = body("Персонализация этого раздела. Тяни за ⋮⋮. Золотая строка без имени — граница карточки. Отступ с полем — название карточки и размер шрифта. Серая строка — живой блок, его состав не меняем. Пустой подзаголовок не затирает системный текст. Где статус живой, поля подзаголовка нет.");
+        root.addView(title(folder ? UserFolders.titleOf(this, section) : SectionMap.screenTitle(section), 26));
+        TextView lead = body(folder
+                ? "Свой раздел. Сюда добавляются только твои пункты: приложение, отступ, разделитель. На главной Настроек это отдельная папка."
+                : "Персонализация этого раздела. Тяни за ⋮⋮. Золотая строка без имени — граница карточки. Отступ с полем — название карточки и размер шрифта. Серая строка — живой блок, его состав не меняем. Пустой подзаголовок не затирает системный текст. Где статус живой, поля подзаголовка нет.");
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -99,6 +102,7 @@ public class SectionActivity extends Activity {
         });
         root.addView(app, topGap());
 
+        if (!folder) {
         Button mesh = button("Сетка как на экране", 0xFFE7C36A, 0xFF1C1E22);
         mesh.setOnClickListener(v -> {
             rows.clear();
@@ -108,6 +112,7 @@ public class SectionActivity extends Activity {
             Toast.makeText(this, "Границы карточек снова как на экране", Toast.LENGTH_SHORT).show();
         });
         root.addView(mesh, topGap());
+        }
 
         Button restart = button("Перезапуск Настроек", 0xFF101114, 0xFFE7C36A);
         restart.setOnClickListener(v -> restartSettings());
@@ -131,7 +136,7 @@ public class SectionActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!SectionMap.has(section)) {
+        if (!SectionMap.has(section) && !HomeOrder.isFolder(section)) {
             return;
         }
         rows.clear();

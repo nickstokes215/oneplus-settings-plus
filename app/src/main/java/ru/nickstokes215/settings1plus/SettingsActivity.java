@@ -191,6 +191,25 @@ public class SettingsActivity extends Activity {
         Button add = button("Добавить приложение", 0xFF101114, 0xFFE7C36A);
         add.setOnClickListener(v -> startActivity(new Intent(this, AddEntryActivity.class)));
         card.addView(add, topGap());
+        Button addFolder = button("Добавить раздел", 0xFF101114, 0xFF8ED45A);
+        addFolder.setOnClickListener(v -> {
+            Intent intent = new Intent(this, AddEntryActivity.class);
+            intent.putExtra("kind", "folder");
+            startActivity(intent);
+        });
+        card.addView(addFolder, topGap());
+        java.util.ArrayList<UserFolders> folders = UserFolders.parse(TargetStore.get(this, UserFolders.KEY, ""));
+        for (int i = 0; i < folders.size(); i++) {
+            UserFolders folder = folders.get(i);
+            TextView line = body("Раздел  ·  " + folder.title);
+            line.setTextColor(0xFFE7C36A);
+            line.setPadding(0, dp(8), 0, 0);
+            card.addView(line);
+            Button remove = button("Убрать раздел «" + folder.title + "»", 0xFFE6E6E6, 0xFF2A2D33);
+            UserFolders chosen = folder;
+            remove.setOnClickListener(v -> removeFolder(chosen.id));
+            card.addView(remove, topGap());
+        }
         userHost.addView(card, cardGap());
     }
 
@@ -202,6 +221,23 @@ public class SettingsActivity extends Activity {
             }
         }
         TargetStore.put(this, UserApps.KEY, UserApps.join(apps));
+        homeRows.clear();
+        homeRows.addAll(HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, "")));
+        homeRows.remove(id);
+        TargetStore.put(this, HomeOrder.LAYOUT, HomeOrder.join(HomeOrder.sanitize(homeRows)));
+        TargetStore.put(this, HomeOrder.CUSTOM, "1");
+        paintOrder();
+        paintUsers();
+    }
+
+    private void removeFolder(String id) {
+        java.util.ArrayList<UserFolders> folders = UserFolders.parse(TargetStore.get(this, UserFolders.KEY, ""));
+        for (int i = folders.size() - 1; i >= 0; i--) {
+            if (folders.get(i).id.equals(id)) {
+                folders.remove(i);
+            }
+        }
+        TargetStore.put(this, UserFolders.KEY, UserFolders.join(folders));
         homeRows.clear();
         homeRows.addAll(HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, "")));
         homeRows.remove(id);
@@ -506,7 +542,7 @@ public class SettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(0, dp(12), 0, dp(14));
-        if (HomeOrder.isUser(id)) {
+        if (HomeOrder.isUser(id) || HomeOrder.isFolder(id)) {
             GradientDrawable mine = new GradientDrawable();
             mine.setColor(0xFF3A2E14);
             mine.setCornerRadius(dp(12));
@@ -518,7 +554,9 @@ public class SettingsActivity extends Activity {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(android.view.Gravity.CENTER_VERTICAL);
         head.addView(dragHandle(row));
-        final String original = HomeOrder.isUser(id)
+        final String original = HomeOrder.isFolder(id)
+                ? UserFolders.titleOf(this, id)
+                : HomeOrder.isUser(id)
                 ? userTitle(id)
                 : HomeOrder.titleOf(id);
         String custom = TargetStore.get(this, "title_" + id, "");
@@ -614,7 +652,7 @@ public class SettingsActivity extends Activity {
             row.addView(where);
         }
         row.addView(iconPicker(id));
-        if (SectionMap.has(id)) {
+        if (SectionMap.has(id) || HomeOrder.isFolder(id)) {
             LinearLayout door = new LinearLayout(this);
             door.setOrientation(LinearLayout.VERTICAL);
             door.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -623,7 +661,9 @@ public class SettingsActivity extends Activity {
             doorBg.setCornerRadius(dp(16));
             doorBg.setStroke(dp(1), 0xFFE7C36A);
             door.setBackground(doorBg);
-            TextView doorCap = body("Отдельная карточка этого пункта, не продолжение строки.");
+            TextView doorCap = body(HomeOrder.isFolder(id)
+                    ? "Папка на главной. Внутри только пункты, которые добавишь здесь."
+                    : "Отдельная карточка этого пункта, не продолжение строки.");
             doorCap.setTextColor(0xFF8E96A3);
             doorCap.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             door.addView(doorCap);
@@ -794,6 +834,9 @@ public class SettingsActivity extends Activity {
     }
 
     private String itemPath(String id) {
+        if (HomeOrder.isFolder(id)) {
+            return "Свой раздел";
+        }
         if (HomeOrder.isUser(id)) {
             UserApps app = UserApps.find(UserApps.parse(TargetStore.get(this, UserApps.KEY, "")), id);
             if (app == null || app.pkg.length() == 0) {
