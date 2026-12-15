@@ -44,13 +44,14 @@ public final class NotifyPatch {
         if (activity != null && SEEN.add(activity.getClass().getName())) {
             XposedBridge.log("SettingsPlus: живые оповещения, класс " + activity.getClass().getName());
         }
-        if (!"1".equals(stored(context, SectionMap.hideKey("notify", "ntf_food")))) {
+        if (!foodWanted(context)) {
             return;
         }
         setExact(root, "Оповещения приложений", 0);
+        setExact(root, "Уведомления приложений", 0);
         setExact(root, "Swiggy", 0);
         setExact(root, "Zomato", 0);
-        hideViews(activity, "Оповещения приложений", "Swiggy", "Zomato");
+        hideViews(activity, "Оповещения приложений", "Уведомления приложений", "Swiggy", "Zomato");
     }
 
     /**
@@ -66,14 +67,14 @@ public final class NotifyPatch {
         if (!"com.android.settings".equals(pkg) && !manager) {
             return;
         }
+        if (foodWanted(activity)) {
+            hideViews(activity, "Оповещения приложений", "Уведомления приложений", "Swiggy", "Zomato");
+        }
+        if (weatherWanted(activity)) {
+            hideViews(activity, "Погода и время");
+        }
         if (!manager && !notesish(activity)) {
             return;
-        }
-        if ("1".equals(stored(activity, SectionMap.hideKey("notify", "ntf_food")))) {
-            hideViews(activity, "Оповещения приложений", "Swiggy", "Zomato");
-        }
-        if ("1".equals(stored(activity, SectionMap.hideKey("ntf_more", "ntfm_weather")))) {
-            hideViews(activity, "Погода и время");
         }
         if ("1".equals(stored(activity, SectionMap.hideKey("notify", "ntf_place")))) {
             hideViews(activity, "По местоположению", "Экран блокировки", "Уведомление", "Значки приложений");
@@ -243,5 +244,213 @@ public final class NotifyPatch {
         } catch (Throwable ignored) {
         }
         return "";
+    }
+
+    public static final int NONE = 0;
+    public static final int HIDE = 1;
+    public static final int CLEAR = 2;
+    public static final int RENAME = 3;
+
+    private static String renameTo = "";
+
+    /**
+     * Слой уведомлений дважды не попал в экран. Эти две строки прячутся по тексту,
+     * без заголовка активности. Пустой тумблер значит «скрыто».
+     */
+    public static boolean foodWanted(Context context) {
+        if ("0".equals(stored(context, "hide_food_apps"))) {
+            return "1".equals(stored(context, SectionMap.hideKey("notify", "ntf_food")));
+        }
+        return true;
+    }
+
+    public static boolean weatherWanted(Context context) {
+        if ("0".equals(stored(context, "hide_weather_time"))) {
+            return "1".equals(stored(context, SectionMap.hideKey("ntf_more", "ntfm_weather")));
+        }
+        return true;
+    }
+
+    public static boolean dimmingTitle(String raw) {
+        String norm = HomeOrder.norm(raw);
+        return norm.contains("затемнен") && norm.contains("сторонн");
+    }
+
+    public static String renameTo() {
+        return renameTo;
+    }
+
+    /** Что сделать с уже нарисованным текстом. Свой setText отсюда не зовётся. */
+    public static int onText(TextView view, String raw) {
+        renameTo = "";
+        if (view == null || raw == null || !host(view.getContext())) {
+            return NONE;
+        }
+        String norm = HomeOrder.norm(raw);
+        if (foodLine(norm) && foodWanted(view.getContext())) {
+            return HIDE;
+        }
+        if ("погода и время".equals(norm) && weatherWanted(view.getContext())) {
+            return HIDE;
+        }
+        if (appCount(raw) && dimmingAround(view)) {
+            return CLEAR;
+        }
+        return menuLine(view.getContext(), raw, norm);
+    }
+
+    public static void hideLater(final TextView view) {
+        if (view == null) {
+            return;
+        }
+        view.post(new Runnable() {
+            @Override
+            public void run() {
+                View card = lift(view);
+                card.setVisibility(View.GONE);
+                if (card.getWidth() <= 0) {
+                    card.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            lift(view).setVisibility(View.GONE);
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    /** У строки затемнения стирает «N приложений», стрелку не трогает. */
+    public static void blankCounts(TextView title) {
+        if (title == null) {
+            return;
+        }
+        View cur = title;
+        int screen = title.getResources().getDisplayMetrics().widthPixels;
+        for (int i = 0; i < 5 && cur.getParent() instanceof ViewGroup; i++) {
+            ViewGroup parent = (ViewGroup) cur.getParent();
+            blankIn(parent, title, 0);
+            cur = parent;
+            if (parent.getWidth() > screen * 0.92f) {
+                break;
+            }
+        }
+    }
+
+    private static int menuLine(Context context, String raw, String norm) {
+        String[] sections = {"notify", "ntf_more"};
+        for (int s = 0; s < sections.length; s++) {
+            SectionMap.Item[] items = SectionMap.items(sections[s]);
+            for (int i = 0; i < items.length; i++) {
+                if (!norm.equals(HomeOrder.norm(items[i].title))) {
+                    continue;
+                }
+                if ("ntf_place".equals(items[i].id) && !notesScreen(context)) {
+                    return NONE;
+                }
+                if ("1".equals(stored(context, SectionMap.hideKey(sections[s], items[i].id)))) {
+                    return HIDE;
+                }
+                String custom = stored(context, SectionMap.titleKey(sections[s], items[i].id));
+                if (custom.length() > 0 && !custom.equals(raw)) {
+                    renameTo = custom;
+                    return RENAME;
+                }
+                return NONE;
+            }
+        }
+        return NONE;
+    }
+
+    private static boolean notesScreen(Context context) {
+        Activity activity = activityOf(context);
+        if (activity == null) {
+            return false;
+        }
+        if ("com.oplus.notificationmanager".equals(activity.getPackageName())) {
+            return true;
+        }
+        return notesish(activity);
+    }
+
+    private static boolean foodLine(String norm) {
+        return "swiggy".equals(norm)
+                || "zomato".equals(norm)
+                || "оповещения приложений".equals(norm)
+                || "уведомления приложений".equals(norm);
+    }
+
+    private static boolean appCount(String raw) {
+        String norm = HomeOrder.norm(raw);
+        return norm.matches(".*\\d+\\s+приложени(е|я|й).*");
+    }
+
+    private static boolean host(Context context) {
+        if (context == null) {
+            return false;
+        }
+        String pkg;
+        try {
+            pkg = context.getPackageName();
+        } catch (Throwable t) {
+            return false;
+        }
+        return "com.android.settings".equals(pkg) || "com.oplus.notificationmanager".equals(pkg);
+    }
+
+    private static boolean dimmingAround(View view) {
+        View cur = view;
+        int screen = view.getResources().getDisplayMetrics().widthPixels;
+        for (int i = 0; i < 6 && cur.getParent() instanceof ViewGroup; i++) {
+            ViewGroup parent = (ViewGroup) cur.getParent();
+            if (hasDimming(parent, 0)) {
+                return true;
+            }
+            if (parent.getWidth() > screen * 0.92f) {
+                return false;
+            }
+            cur = parent;
+        }
+        return false;
+    }
+
+    private static boolean hasDimming(View view, int depth) {
+        if (view == null || depth > 5) {
+            return false;
+        }
+        if (view instanceof TextView) {
+            CharSequence text = ((TextView) view).getText();
+            if (text != null && dimmingTitle(text.toString())) {
+                return true;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (hasDimming(group.getChildAt(i), depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void blankIn(View view, TextView title, int depth) {
+        if (view == null || depth > 5) {
+            return;
+        }
+        if (view instanceof TextView && view != title) {
+            CharSequence text = ((TextView) view).getText();
+            if (text != null && appCount(text.toString())) {
+                ((TextView) view).setText("");
+                view.setVisibility(View.GONE);
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                blankIn(group.getChildAt(i), title, depth + 1);
+            }
+        }
     }
 }

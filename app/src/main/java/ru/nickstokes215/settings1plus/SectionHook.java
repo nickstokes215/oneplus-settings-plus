@@ -27,12 +27,10 @@ public final class SectionHook {
 
     private static final ArrayList<Object> CORNER_GROUPS = new ArrayList<>();
     private static final int USER_MARK = 0x51a70001;
-    private static final int USER_CHECK = 0x51a70002;
     private static final int HIDE_MARK = 0x51a70003;
     private static final ThreadLocal<Boolean> ROW_BIND = new ThreadLocal<Boolean>();
     private static final java.util.HashSet<String> BOUND = new java.util.HashSet<String>();
     private static final java.util.HashSet<String> WATCH = new java.util.HashSet<String>();
-    private static android.graphics.Bitmap CHECKER;
 
     static {
         String[] watched = {"notify", "ntf_more"};
@@ -603,7 +601,6 @@ public final class SectionHook {
         Object old = item.getTag(USER_MARK);
         if (!mine) {
             clearOverlay(item, USER_MARK);
-            clearOverlay(item, USER_CHECK);
             return;
         }
         final android.graphics.drawable.GradientDrawable bar;
@@ -615,21 +612,11 @@ public final class SectionHook {
             item.getOverlay().add(bar);
             item.setTag(USER_MARK, bar);
         }
-        final android.graphics.drawable.Drawable checker;
-        Object checkOld = item.getTag(USER_CHECK);
-        if (checkOld instanceof android.graphics.drawable.Drawable) {
-            checker = (android.graphics.drawable.Drawable) checkOld;
-        } else {
-            checker = checkerWash(item);
-            item.getOverlay().add(checker);
-            item.setTag(USER_CHECK, checker);
-        }
         item.post(new Runnable() {
             @Override
             public void run() {
                 int height = item.getHeight();
-                int widthPx = item.getWidth();
-                if (height <= 0 || widthPx <= 0) {
+                if (height <= 0) {
                     return;
                 }
                 float density = item.getResources().getDisplayMetrics().density;
@@ -638,7 +625,6 @@ public final class SectionHook {
                 int inset = Math.min(pad, Math.max(0, (height - Math.round(16f * density)) / 2));
                 bar.setCornerRadius(width);
                 bar.setBounds(Math.round(2f * density), inset, Math.round(2f * density) + width, height - inset);
-                checker.setBounds(0, 0, widthPx, height);
                 item.invalidate();
             }
         });
@@ -652,27 +638,23 @@ public final class SectionHook {
         }
     }
 
-    /** Слабая шахматка поверх строки. Золотая полоса остаётся, фон только показывает, что строку добавил человек. */
-    private static android.graphics.drawable.Drawable checkerWash(android.view.View item) {
-        float density = item.getResources().getDisplayMetrics().density;
-        if (CHECKER == null) {
-            int cell = Math.max(2, Math.round(4f * density));
-            int n = 2;
-            CHECKER = android.graphics.Bitmap.createBitmap(cell * n, cell * n, android.graphics.Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas canvas = new android.graphics.Canvas(CHECKER);
-            android.graphics.Paint paint = new android.graphics.Paint();
-            for (int y = 0; y < n; y++) {
-                for (int x = 0; x < n; x++) {
-                    paint.setColor((x + y) % 2 == 0 ? 0xFFE7C36A : 0xFF1A1408);
-                    canvas.drawRect(x * cell, y * cell, (x + 1) * cell, (y + 1) * cell, paint);
-                }
-            }
+    /** Счётчик «N приложений» у режима затемнения для сторонних. Стрелка перехода остаётся. */
+    private static boolean dimmingTitle(String norm) {
+        return norm.contains("затемнен") && norm.contains("сторонн");
+    }
+
+    private static void dropDimmingCount(Object pref, android.view.View item) {
+        Object summary = call(pref, "getSummary");
+        if (summary != null && summary.toString().trim().length() > 0) {
+            call(pref, "setSummary", "");
         }
-        android.graphics.drawable.BitmapDrawable drawable =
-                new android.graphics.drawable.BitmapDrawable(item.getResources(), CHECKER);
-        drawable.setTileModeXY(android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT);
-        drawable.setAlpha(48);
-        return drawable;
+        if (item == null) {
+            return;
+        }
+        android.view.View summaryView = item.findViewById(16908304);
+        if (summaryView != null) {
+            summaryView.setVisibility(android.view.View.GONE);
+        }
     }
 
     /**
@@ -726,6 +708,9 @@ public final class SectionHook {
         }
         String raw = stringOf(call(pref, "getTitle")).trim();
         String norm = HomeOrder.norm(raw);
+        if (dimmingTitle(norm)) {
+            dropDimmingCount(pref, item);
+        }
         if (!WATCH.contains(norm)) {
             releaseRow(item);
             return;

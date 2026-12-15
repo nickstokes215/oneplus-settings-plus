@@ -529,6 +529,8 @@ public final class SectionMap {
                 || "disp_font".equals(id)
                 || "disp_scale".equals(id)
                 || "snd_captions".equals(id)
+                || "snd_more_sounds".equals(id)
+                || "snd_more".equals(id)
                 || "loc_safe".equals(id)
                 || "loc_quake".equals(id)
                 || "loc_share".equals(id)

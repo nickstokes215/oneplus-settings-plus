@@ -343,6 +343,19 @@ IXposedHookZygoteInit {
         }
     }
 
+    private static boolean hookedHost(Context context) {
+        if (context == null) {
+            return false;
+        }
+        String pkg;
+        try {
+            pkg = context.getPackageName();
+        } catch (Throwable t) {
+            return false;
+        }
+        return "com.android.settings".equals(pkg) || "com.oplus.notificationmanager".equals(pkg);
+    }
+
     private static Context titleContext(Object object) {
         if (object instanceof Context) {
             return (Context)object;
@@ -379,6 +392,46 @@ IXposedHookZygoteInit {
         }
         if (string2.length() == 0) {
             return;
+        }
+        if (MainHook.hookedHost(textView.getContext())) {
+            if (NotifyPatch.dimmingTitle(string2)) {
+                try {
+                    IN_RENAME.set(Boolean.TRUE);
+                    NotifyPatch.blankCounts(textView);
+                } catch (Throwable ignored) {
+                } finally {
+                    IN_RENAME.set(Boolean.FALSE);
+                }
+            }
+            int act = NotifyPatch.onText(textView, string2);
+            if (act == NotifyPatch.HIDE) {
+                NotifyPatch.hideLater(textView);
+                return;
+            }
+            if (act == NotifyPatch.CLEAR) {
+                try {
+                    IN_RENAME.set(Boolean.TRUE);
+                    textView.setText("");
+                    textView.setVisibility(View.GONE);
+                } catch (Throwable ignored) {
+                } finally {
+                    IN_RENAME.set(Boolean.FALSE);
+                }
+                return;
+            }
+            if (act == NotifyPatch.RENAME) {
+                String next = NotifyPatch.renameTo();
+                if (next != null && next.length() > 0 && !next.equals(string2)) {
+                    try {
+                        IN_RENAME.set(Boolean.TRUE);
+                        textView.setText((CharSequence) next);
+                    } catch (Throwable ignored) {
+                    } finally {
+                        IN_RENAME.set(Boolean.FALSE);
+                    }
+                    return;
+                }
+            }
         }
         boolean bl = MainHook.isTitleBar(textView);
         String string3 = string = bl ? HomeOrder.idForScreen(string2) : HomeOrder.idForTitle(string2);

@@ -576,7 +576,6 @@ public class SettingsActivity extends Activity {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(android.view.Gravity.CENTER_VERTICAL);
         head.addView(dragHandle(row));
-        head.addView(kindMark(HomeOrder.isUser(id) || HomeOrder.isFolder(id)));
         final String original = HomeOrder.isFolder(id)
                 ? UserFolders.titleOf(this, id)
                 : HomeOrder.isUser(id)
@@ -609,6 +608,7 @@ public class SettingsActivity extends Activity {
             }
         });
         head.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(kindMark(HomeOrder.isUser(id) || HomeOrder.isFolder(id)));
         row.addView(head);
 
         LinearLayout actions = new LinearLayout(this);
@@ -1011,13 +1011,13 @@ public class SettingsActivity extends Activity {
         head.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView handle = dragHandle(row);
         head.addView(handle);
-        head.addView(kindMark(true));
         TextView name = body("отступ");
         name.setTextColor(0xFFE7C36A);
         head.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button remove = tiny("убрать");
         remove.setOnClickListener(v -> removeGap(row));
         head.addView(remove);
+        head.addView(kindMark(true));
         row.addView(head);
 
         EditText title = field(HomeOrder.gapTitle(token));
@@ -1353,10 +1353,10 @@ public class SettingsActivity extends Activity {
 
     private TextView kindMark(boolean mine) {
         TextView mark = new TextView(this);
-        mark.setText(mine ? "своё" : "система");
+        mark.setText(mine ? "новое" : "система");
         mark.setTextColor(mine ? 0xFFE7C36A : 0xFF8E96A3);
         mark.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        mark.setPadding(0, 0, dp(8), 0);
+        mark.setPadding(dp(8), 0, 0, 0);
         return mark;
     }
 
@@ -1959,6 +1959,41 @@ public class SettingsActivity extends Activity {
             pass.setText(checked ? "Строка включена" : "Строка отключена");
         });
         card.addView(pass, topGap());
+        View splitFood = new View(this);
+        splitFood.setBackgroundColor(0xFF343A44);
+        LinearLayout.LayoutParams foodLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        foodLp.topMargin = dp(16);
+        foodLp.bottomMargin = dp(4);
+        card.addView(splitFood, foodLp);
+        card.addView(title("Swiggy и Zomato", 20, true));
+        card.addView(body("Прячет эти строки и блок «Оповещения приложений» по тексту, даже если экран уведомлений не узнался. По умолчанию скрыто."));
+        boolean foodOn = !"0".equals(TargetStore.get(this, "hide_food_apps", "1"));
+        Switch food = new Switch(this);
+        food.setChecked(foodOn);
+        food.setText(foodOn ? "Скрыто" : "Показано");
+        food.setTextColor(0xFFF4F6F8);
+        food.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        food.setPadding(0, dp(8), 0, 0);
+        food.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "hide_food_apps", checked ? "1" : "0");
+            food.setText(checked ? "Скрыто" : "Показано");
+        });
+        card.addView(food, topGap());
+        card.addView(title("Погода и время", 20, true));
+        card.addView(body("Прячет мёртвую строку «Погода и время» в других настройках уведомлений. По умолчанию скрыто."));
+        boolean weatherOn = !"0".equals(TargetStore.get(this, "hide_weather_time", "1"));
+        Switch weather = new Switch(this);
+        weather.setChecked(weatherOn);
+        weather.setText(weatherOn ? "Скрыто" : "Показано");
+        weather.setTextColor(0xFFF4F6F8);
+        weather.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        weather.setPadding(0, dp(8), 0, 0);
+        weather.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "hide_weather_time", checked ? "1" : "0");
+            weather.setText(checked ? "Скрыто" : "Показано");
+        });
+        card.addView(weather, topGap());
         return card;
     }
 
