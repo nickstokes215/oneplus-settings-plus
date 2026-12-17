@@ -109,6 +109,7 @@ public class SettingsActivity extends Activity {
         userHost.setOrientation(LinearLayout.VERTICAL);
         primary.addView(userHost);
         secondary.addView(iconPackCard());
+        secondary.addView(powerCard(), cardGap());
         secondary.addView(backupCard());
 
         Button resetAll = button("Сбросить все настройки модуля", 0xFFFFD6D6, 0xFF8C2F2F);
@@ -1922,6 +1923,119 @@ public class SettingsActivity extends Activity {
             }
         }
         return "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details;
+    }
+
+    private LinearLayout powerCard() {
+        LinearLayout card = card();
+        card.addView(label("Шторка"));
+        card.addView(title("Кнопка питания", 20, true));
+        card.addView(body("В правом верхнем углу раскрытой шторки, рядом с профилем, шестерёнкой и меню. Без перезагрузки телефона. Первый раз нужно вручную отметить com.android.systemui в области модуля и перезапустить SystemUI."));
+
+        boolean on = "1".equals(TargetStore.get(this, "qs_power_on", "0"));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(on);
+        toggle.setText(on ? "Кнопка включена" : "Кнопка отключена");
+        toggle.setTextColor(0xFFF4F6F8);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setPadding(0, dp(8), 0, 0);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "qs_power_on", checked ? "1" : "0");
+            button.setText(checked ? "Кнопка включена" : "Кнопка отключена");
+            refreshQs();
+        });
+        card.addView(toggle, topGap());
+
+        card.addView(caption("Позиция"));
+        Button pos = button(posLabel(TargetStore.get(this, "qs_power_pos", "mid")), 0xFF101114, 0xFF8ED45A);
+        pos.setOnClickListener(v -> pick("qs_power_pos",
+                new String[]{"left", "mid", "right"},
+                new String[]{"Слева от профиля", "Между кнопками", "Справа от меню"},
+                pos, this::posLabel));
+        card.addView(pos, topGap());
+
+        card.addView(caption("Короткое нажатие"));
+        Button click = button(actionLabel(TargetStore.get(this, "qs_power_click", "menu")), 0xFF101114, 0xFFE7C36A);
+        click.setOnClickListener(v -> pick("qs_power_click",
+                new String[]{"menu", "reboot_menu", "lock", "screenshot", "recovery", "bootloader"},
+                new String[]{"Меню питания", "Меню перезагрузки", "Блокировка", "Снимок", "Recovery", "Bootloader"},
+                click, this::actionLabel));
+        card.addView(click, topGap());
+
+        card.addView(caption("Долгое нажатие"));
+        Button lng = button(actionLabel(TargetStore.get(this, "qs_power_long", "reboot_menu")), 0xFF101114, 0xFFE7C36A);
+        lng.setOnClickListener(v -> pick("qs_power_long",
+                new String[]{"menu", "reboot_menu", "lock", "screenshot", "recovery", "bootloader"},
+                new String[]{"Меню питания", "Меню перезагрузки", "Блокировка", "Снимок", "Recovery", "Bootloader"},
+                lng, this::actionLabel));
+        card.addView(lng, topGap());
+
+        View split = new View(this);
+        split.setBackgroundColor(0xFF343A44);
+        LinearLayout.LayoutParams splitLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        splitLp.topMargin = dp(16);
+        splitLp.bottomMargin = dp(4);
+        card.addView(split, splitLp);
+
+        boolean extra = "1".equals(TargetStore.get(this, "qs_extra_on", "0"));
+        Switch extraSw = new Switch(this);
+        extraSw.setChecked(extra);
+        extraSw.setText(extra ? "Вторая кнопка включена" : "Вторая кнопка отключена");
+        extraSw.setTextColor(0xFFF4F6F8);
+        extraSw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        extraSw.setPadding(0, dp(8), 0, 0);
+        extraSw.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "qs_extra_on", checked ? "1" : "0");
+            button.setText(checked ? "Вторая кнопка включена" : "Вторая кнопка отключена");
+            refreshQs();
+        });
+        card.addView(extraSw, topGap());
+
+        card.addView(caption("Действие второй кнопки"));
+        Button extraAct = button(actionLabel(TargetStore.get(this, "qs_extra_click", "lock")), 0xFF101114, 0xFF8ED45A);
+        extraAct.setOnClickListener(v -> pick("qs_extra_click",
+                new String[]{"lock", "screenshot", "menu", "reboot_menu"},
+                new String[]{"Блокировка", "Снимок", "Меню питания", "Меню перезагрузки"},
+                extraAct, this::actionLabel));
+        card.addView(extraAct, topGap());
+
+        return card;
+    }
+
+    private void pick(String key, String[] values, String[] labels, Button target, java.util.function.Function<String, String> labeler) {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Выбор")
+                .setItems(labels, (d, which) -> {
+                    TargetStore.put(this, key, values[which]);
+                    target.setText(labeler.apply(values[which]));
+                    refreshQs();
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    private String posLabel(String value) {
+        if ("left".equals(value)) return "Слева от профиля";
+        if ("right".equals(value)) return "Справа от меню";
+        return "Между кнопками";
+    }
+
+    private String actionLabel(String value) {
+        if ("reboot_menu".equals(value)) return "Меню перезагрузки";
+        if ("lock".equals(value)) return "Блокировка";
+        if ("screenshot".equals(value)) return "Снимок";
+        if ("recovery".equals(value)) return "Recovery";
+        if ("bootloader".equals(value)) return "Bootloader";
+        return "Меню питания";
+    }
+
+    private void refreshQs() {
+        try {
+            Intent intent = new Intent(QsPower.REFRESH);
+            intent.setPackage("com.android.systemui");
+            sendBroadcast(intent);
+        } catch (Throwable ignored) {
+        }
     }
 
     private LinearLayout airplaneCard() {

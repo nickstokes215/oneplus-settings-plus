@@ -143,15 +143,21 @@ IXposedHookZygoteInit {
         // «Живые оповещения» и «Другие настройки уведомлений» на OxygenOS часто в этом пакете.
         // Уже установленный модуль новую галочку сам не ставит.
         boolean notes = "com.oplus.notificationmanager".equals(string);
+        // Кнопка питания в углу раскрытой шторки. Галочку в уже стоящем модуле ставят руками.
+        boolean systemui = "com.android.systemui".equals(string);
         // Пакета com.android.launcher3 на OnePlus Open нет. Хук на него не вешается.
         // Процесс телефона и экран «Мобильная сеть» не хукаем.
         boolean bl4 = bl = "com.android.launcher".equals(string)
                 || "com.oplus.launcher".equals(string)
                 || "com.oplus.uxdesign".equals(string);
-        if (!(bl2 || bl3 || bl || wireless || notes)) {
+        if (!(bl2 || bl3 || bl || wireless || notes || systemui)) {
             return;
         }
         XposedBridge.log((String)("SettingsPlus: \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d \u0432 " + string));
+        if (systemui) {
+            QsPower.install(loadPackageParam.classLoader);
+            return;
+        }
         if (bl2 || bl3) {
             this.hookSearch(loadPackageParam.classLoader);
         }
