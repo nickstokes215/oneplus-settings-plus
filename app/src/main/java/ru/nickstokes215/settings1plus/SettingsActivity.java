@@ -111,6 +111,7 @@ public class SettingsActivity extends Activity {
         secondary.addView(iconPackCard());
         secondary.addView(backupCard());
         secondary.addView(qsNamesEntry(), cardGap());
+        secondary.addView(pctCard(), cardGap());
 
         Button resetAll = button("Сбросить все настройки модуля", 0xFFFFD6D6, 0xFF8C2F2F);
         resetAll.setOnClickListener(v -> confirmResetAll());
@@ -1934,6 +1935,38 @@ public class SettingsActivity extends Activity {
         open.setOnClickListener(v -> startActivity(new Intent(this, QsNamesActivity.class)));
         card.addView(open, topGap());
         return card;
+    }
+
+    private LinearLayout pctCard() {
+        LinearLayout card = card();
+        card.addView(label("Шторка"));
+        card.addView(title("Проценты шкал", 20, true));
+        card.addView(body("Цифра на ползунке яркости и громкости: 0%, 1%, 10%, 100%, без нуля впереди. Рисуется поверх шкалы, ширину не резервирует и знак процента не переносит. По умолчанию выключено. Дерево шторки не меняется."));
+        card.addView(pctSwitch("qs_pct_bright", "Проценты яркости"));
+        card.addView(pctSwitch("qs_pct_vol", "Проценты громкости"));
+        card.addView(pctSwitch("qs_pct_drag", "Только пока двигаешь"));
+        return card;
+    }
+
+    private Switch pctSwitch(String key, String title) {
+        boolean on = "1".equals(TargetStore.get(this, key, "0"));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(on);
+        toggle.setText(on ? title + ": включено" : title + ": выключено");
+        toggle.setTextColor(0xFFF4F6F8);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setPadding(0, dp(8), 0, 0);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, key, checked ? "1" : "0");
+            button.setText(checked ? title + ": включено" : title + ": выключено");
+            try {
+                Intent intent = new Intent(QsLabels.REFRESH);
+                intent.setPackage("com.android.systemui");
+                sendBroadcast(intent);
+            } catch (Throwable ignored) {
+            }
+        });
+        return toggle;
     }
 
     private LinearLayout airplaneCard() {
