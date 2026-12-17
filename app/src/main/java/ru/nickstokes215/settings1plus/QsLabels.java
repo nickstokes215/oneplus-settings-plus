@@ -32,25 +32,9 @@ public final class QsLabels {
             new Item("qs_name_gps_on", "qs_name_gps", "Местоположение", "GPS", true, "местоположение"),
             new Item("qs_name_rec_on", "qs_name_rec", "Запись экрана", "Запись\nэкрана", true, "запись экрана"),
             new Item("qs_name_xpl_on", "qs_name_xpl", "X-plore WiFi", "X-Plore\nWi-Fi", true, "x-plore wifi", "x-plore wi-fi", "x-plore wi fi"),
-            new Item("qs_name_nfc_on", "qs_name_nfc", "NFC", "NFC", false, "nfc"),
-            new Item("qs_name_torch_on", "qs_name_torch", "Фонарик", "Фонарик", false, "фонарик"),
-            new Item("qs_name_air_on", "qs_name_air", "Авиарежим", "Авиарежим", false, "авиарежим"),
-            new Item("qs_name_dnd_on", "qs_name_dnd", "Не беспокоить", "Не беспокоить", false, "не беспокоить"),
-            new Item("qs_name_save_on", "qs_name_save", "Энергосбережение", "Энергосбережение", false, "энергосбережение"),
-            new Item("qs_name_shot_on", "qs_name_shot", "Снимок экрана", "Снимок экрана", false, "снимок экрана"),
-            new Item("qs_name_cast_on", "qs_name_cast", "Трансляция экрана", "Трансляция экрана", false, "трансляция экрана"),
-            new Item("qs_name_sleep_on", "qs_name_sleep", "Запрет сна", "Запрет сна", false, "запрет сна"),
-            new Item("qs_name_lock_on", "qs_name_lock", "Блокировка экрана", "Блокировка экрана", false, "блокировка экрана"),
-            new Item("qs_name_win_on", "qs_name_win", "Связь с Windows", "Связь с Windows", false, "связь с windows"),
-            new Item("qs_name_adg_on", "qs_name_adg", "AdGuard VPN", "AdGuard VPN", false, "adguard vpn"),
-            new Item("qs_name_adw_on", "qs_name_adw", "AdAway", "AdAway", false, "adaway"),
-            new Item("qs_name_happ_on", "qs_name_happ", "Happ", "Happ", false, "happ"),
-            new Item("qs_name_cfl_on", "qs_name_cfl", "CF.lumen", "CF.lumen", false, "cf.lumen", "cf.lumen вкл.", "cf.lumen вкл"),
-            new Item("qs_name_screen_on", "qs_name_screen", "Экран", "Экран", false, "экран", "экран авто"),
-            new Item("qs_name_wifi_on", "qs_name_wifi", "Wi-Fi", "Wi-Fi", false, "wi-fi", "wifi"),
-            new Item("qs_name_bt_on", "qs_name_bt", "Bluetooth", "Bluetooth", false, "bluetooth"),
-            new Item("qs_name_bat_on", "qs_name_bat", "Батарея", "Батарея", false, "батарея")
+            new Item("qs_name_save_on", "qs_name_save", "Энергосбережение", "Энерго-\nсбережение", true, "энергосбережение")
     };
+
     private static final String[] LAST = new String[ITEMS.length];
 
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
@@ -373,7 +357,55 @@ public final class QsLabels {
         }
     }
 
+
+    private static Object xprefs;
+    private static boolean xprefsTried;
+    private static long xprefsAt;
+
+    private static String xposedFlag(String key) {
+        try {
+            long now = SystemClock.uptimeMillis();
+            if (!xprefsTried || xprefs == null || now - xprefsAt > 400L) {
+                xprefsTried = true;
+                xprefsAt = now;
+                Class<?> clazz = Class.forName("de.robv.android.xposed.XSharedPreferences");
+                Object prefs = clazz.getConstructor(String.class, String.class)
+                        .newInstance("ru.nickstokes215.settings1plus", "targets");
+                try {
+                    clazz.getMethod("makeWorldReadable").invoke(prefs);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    clazz.getMethod("reload").invoke(prefs);
+                } catch (Throwable ignored) {
+                }
+                xprefs = prefs;
+            } else if (now - xprefsAt > 200L) {
+                xprefsAt = now;
+                try {
+                    xprefs.getClass().getMethod("reload").invoke(xprefs);
+                } catch (Throwable ignored) {
+                }
+            }
+            if (xprefs == null) {
+                return null;
+            }
+            Object value = xprefs.getClass().getMethod("getString", String.class, String.class)
+                    .invoke(xprefs, key, null);
+            if (!(value instanceof String) || ((String) value).length() == 0) {
+                return null;
+            }
+            return unescape((String) value);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     private static String flag(String key, String fallback) {
+        String fromXposed = xposedFlag(key);
+        if (fromXposed != null) {
+            return fromXposed;
+        }
         String xml = prefs();
         if (xml == null || xml.length() == 0) {
             return fallback;

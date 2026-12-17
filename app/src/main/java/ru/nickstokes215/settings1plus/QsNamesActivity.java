@@ -26,24 +26,7 @@ public final class QsNamesActivity extends Activity {
             new Row("Местоположение", "qs_name_gps_on", "qs_name_gps", "GPS", "", true),
             new Row("Запись экрана", "qs_name_rec_on", "qs_name_rec", "Запись", "экрана", true),
             new Row("X-plore WiFi", "qs_name_xpl_on", "qs_name_xpl", "X-Plore", "Wi-Fi", true),
-            new Row("NFC", "qs_name_nfc_on", "qs_name_nfc", "NFC", "", false),
-            new Row("Фонарик", "qs_name_torch_on", "qs_name_torch", "Фонарик", "", false),
-            new Row("Авиарежим", "qs_name_air_on", "qs_name_air", "Авиарежим", "", false),
-            new Row("Не беспокоить", "qs_name_dnd_on", "qs_name_dnd", "Не беспокоить", "", false),
-            new Row("Энергосбережение", "qs_name_save_on", "qs_name_save", "Энергосбережение", "", false),
-            new Row("Снимок экрана", "qs_name_shot_on", "qs_name_shot", "Снимок экрана", "", false),
-            new Row("Трансляция экрана", "qs_name_cast_on", "qs_name_cast", "Трансляция экрана", "", false),
-            new Row("Запрет сна", "qs_name_sleep_on", "qs_name_sleep", "Запрет сна", "", false),
-            new Row("Блокировка экрана", "qs_name_lock_on", "qs_name_lock", "Блокировка экрана", "", false),
-            new Row("Связь с Windows", "qs_name_win_on", "qs_name_win", "Связь с Windows", "", false),
-            new Row("AdGuard VPN", "qs_name_adg_on", "qs_name_adg", "AdGuard VPN", "", false),
-            new Row("AdAway", "qs_name_adw_on", "qs_name_adw", "AdAway", "", false),
-            new Row("Happ", "qs_name_happ_on", "qs_name_happ", "Happ", "", false),
-            new Row("CF.lumen", "qs_name_cfl_on", "qs_name_cfl", "CF.lumen", "", false),
-            new Row("Экран", "qs_name_screen_on", "qs_name_screen", "Экран", "", false),
-            new Row("Wi-Fi", "qs_name_wifi_on", "qs_name_wifi", "Wi-Fi", "", false),
-            new Row("Bluetooth", "qs_name_bt_on", "qs_name_bt", "Bluetooth", "", false),
-            new Row("Батарея", "qs_name_bat_on", "qs_name_bat", "Батарея", "", false)
+            new Row("Энергосбережение", "qs_name_save_on", "qs_name_save", "Энерго-", "сбережение", true)
     };
 
     @Override

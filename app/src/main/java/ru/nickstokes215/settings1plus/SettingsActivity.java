@@ -1949,7 +1949,7 @@ public class SettingsActivity extends Activity {
     }
 
     private Switch pctSwitch(String key, String title) {
-        boolean on = "1".equals(TargetStore.get(this, key, "0"));
+        boolean on = !"0".equals(TargetStore.get(this, key, key.equals("qs_pct_drag") ? "0" : "1"));
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
         toggle.setText(on ? title + ": включено" : title + ": выключено");

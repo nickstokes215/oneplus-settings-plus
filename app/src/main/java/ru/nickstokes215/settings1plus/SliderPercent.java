@@ -11,12 +11,15 @@ import android.os.Build;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
-import android.widget.AbsSeekBar;
+import android.widget.ProgressBar;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Locale;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -24,6 +27,7 @@ import de.robv.android.xposed.XposedHelpers;
 
 /**
  * Проценты на шкалах яркости и громкости. Рисуются в onDraw, дерево SystemUI не меняется.
+ * OxygenOS рисует ползунок своим видом, не обязательно наследником AbsSeekBar.
  */
 public final class SliderPercent {
 
@@ -33,23 +37,47 @@ public final class SliderPercent {
     private static final int KIND_VOL = 2;
     private static final Paint PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final ArrayList<WeakReference<View>> SEEN = new ArrayList<WeakReference<View>>();
+    private static final HashMap<String, Integer> CLASS_KIND = new HashMap<String, Integer>();
     private static boolean receiverOn;
     private static boolean loggedBright;
     private static boolean loggedVol;
+    private static boolean loggedMiss;
     private static long prefsAt;
     private static String prefsXml = "";
+    private static Object xprefs;
+    private static boolean xprefsTried;
+    private static long xprefsAt;
 
     private SliderPercent() {
     }
 
     public static void install(ClassLoader loader) {
+        hookDraw(loader, "android.view.View", "dispatchDraw");
+        hookDraw(loader, "android.widget.ProgressBar", "onDraw");
+        String[] extra = {
+                "com.coui.appcompat.seekbar.COUISeekBar",
+                "com.oplus.appcompat.seekbar.OplusSeekBar",
+                "com.android.systemui.settings.brightness.ToggleSeekBar",
+                "com.android.systemui.settings.brightness.BrightnessSliderView",
+                "com.oplus.systemui.qs.brightness.OplusBrightnessSliderView",
+                "com.oplus.systemui.qs.widget.OplusToggleSliderView",
+                "com.oplus.systemui.volume.OplusVolumeSeekBar"
+        };
+        for (int i = 0; i < extra.length; i++) {
+            hookDraw(loader, extra[i], "onDraw");
+            hookDraw(loader, extra[i], "dispatchDraw");
+        }
+        XposedBridge.log("SettingsPlus: проценты шкал слушаются");
+    }
+
+    private static void hookDraw(ClassLoader loader, String className, String method) {
         try {
-            Class<?> bar = XposedHelpers.findClass("android.widget.AbsSeekBar", loader);
-            XposedBridge.hookAllMethods(bar, "onDraw", new XC_MethodHook() {
+            Class<?> clazz = XposedHelpers.findClass(className, loader);
+            XposedBridge.hookAllMethods(clazz, method, new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     try {
-                        if (!(param.thisObject instanceof AbsSeekBar)) {
+                        if (!(param.thisObject instanceof View)) {
                             return;
                         }
                         Canvas canvas = null;
@@ -61,48 +89,49 @@ public final class SliderPercent {
                                 }
                             }
                         }
-                        draw((AbsSeekBar) param.thisObject, canvas);
+                        draw((View) param.thisObject, canvas);
                     } catch (Throwable t) {
                         XposedBridge.log("SettingsPlus: процент шкалы не нарисован");
                         XposedBridge.log(t);
                     }
                 }
             });
-            XposedBridge.log("SettingsPlus: проценты шкал слушаются");
-        } catch (Throwable t) {
-            XposedBridge.log("SettingsPlus: проценты шкал не хукаются");
-            XposedBridge.log(t);
+        } catch (Throwable ignored) {
         }
     }
 
-    private static void draw(AbsSeekBar bar, Canvas canvas) {
-        if (bar == null || canvas == null) {
+    private static void draw(View view, Canvas canvas) {
+        if (view == null || canvas == null) {
             return;
         }
         if (Looper.myLooper() != Looper.getMainLooper()) {
             return;
         }
-        int kind = kindOf(bar);
+        int kind = kindOf(view);
         if (kind != KIND_BRIGHT && kind != KIND_VOL) {
             return;
         }
         if (!enabled(kind)) {
             return;
         }
-        if (dragOnly() && !bar.isPressed()) {
+        if (dragOnly() && !view.isPressed()) {
             return;
         }
-        int percent = percentOf(bar);
+        int percent = percentOf(view);
         if (percent < 0) {
+            if (!loggedMiss) {
+                loggedMiss = true;
+                XposedBridge.log("SettingsPlus: шкала без прогресса " + view.getClass().getName());
+            }
             return;
         }
         String label = Integer.toString(percent) + "%";
-        float width = bar.getWidth() - bar.getPaddingLeft() - bar.getPaddingRight();
-        float height = bar.getHeight() - bar.getPaddingTop() - bar.getPaddingBottom();
+        float width = view.getWidth() - view.getPaddingLeft() - view.getPaddingRight();
+        float height = view.getHeight() - view.getPaddingTop() - view.getPaddingBottom();
         if (width < 8f || height < 8f) {
             return;
         }
-        boolean dark = night(bar.getContext());
+        boolean dark = night(view.getContext());
         PAINT.setStyle(Paint.Style.FILL);
         PAINT.setFakeBoldText(true);
         PAINT.setTextAlign(Paint.Align.LEFT);
@@ -118,33 +147,48 @@ public final class SliderPercent {
             textWidth = PAINT.measureText(label);
             guard++;
         }
-        float x = bar.getPaddingLeft() + (width - textWidth) / 2f;
-        float y = bar.getPaddingTop() + height / 2f - (PAINT.ascent() + PAINT.descent()) / 2f;
-        PAINT.setShadowLayer(bar.getResources().getDisplayMetrics().density * 1.5f, 0f, 0f, dark ? 0xCC000000 : 0xE6FFFFFF);
+        float x = view.getPaddingLeft() + (width - textWidth) / 2f;
+        float y = view.getPaddingTop() + height / 2f - (PAINT.ascent() + PAINT.descent()) / 2f;
+        PAINT.setShadowLayer(view.getResources().getDisplayMetrics().density * 1.5f, 0f, 0f, dark ? 0xCC000000 : 0xE6FFFFFF);
         PAINT.setColor(dark ? 0xFFF4F6F8 : 0xFF101114);
         canvas.drawText(label, x, y, PAINT);
-        remember(bar);
+        remember(view);
         if (kind == KIND_BRIGHT && !loggedBright) {
             loggedBright = true;
-            XposedBridge.log("SettingsPlus: процент яркости " + label);
+            XposedBridge.log("SettingsPlus: процент яркости " + label + " " + view.getClass().getName());
         }
         if (kind == KIND_VOL && !loggedVol) {
             loggedVol = true;
-            XposedBridge.log("SettingsPlus: процент громкости " + label);
+            XposedBridge.log("SettingsPlus: процент громкости " + label + " " + view.getClass().getName());
         }
     }
 
-    private static int percentOf(AbsSeekBar bar) {
-        int max = bar.getMax();
+    private static int percentOf(View view) {
+        int progress = Integer.MIN_VALUE;
+        int max = Integer.MIN_VALUE;
         int min = 0;
-        if (Build.VERSION.SDK_INT >= 26) {
-            min = bar.getMin();
+        if (view instanceof ProgressBar) {
+            ProgressBar bar = (ProgressBar) view;
+            progress = bar.getProgress();
+            max = bar.getMax();
+            if (Build.VERSION.SDK_INT >= 26) {
+                min = bar.getMin();
+            }
+        } else {
+            progress = readInt(view, "getProgress", "mProgress", "mCurProgress", "progress");
+            max = readInt(view, "getMax", "mMax", "max");
+            min = readInt(view, "getMin", "mMin");
+            if (min == Integer.MIN_VALUE) {
+                min = 0;
+            }
+        }
+        if (progress == Integer.MIN_VALUE || max == Integer.MIN_VALUE) {
+            return -1;
         }
         int span = max - min;
         if (span <= 0) {
             return -1;
         }
-        int progress = bar.getProgress();
         if (progress < min) {
             progress = min;
         }
@@ -161,16 +205,60 @@ public final class SliderPercent {
         return percent;
     }
 
+    private static int readInt(Object target, String... names) {
+        for (int i = 0; i < names.length; i++) {
+            String name = names[i];
+            try {
+                Method method = target.getClass().getMethod(name);
+                Object value = method.invoke(target);
+                if (value instanceof Number) {
+                    return ((Number) value).intValue();
+                }
+            } catch (Throwable ignored) {
+            }
+            try {
+                java.lang.reflect.Field field = findField(target.getClass(), name);
+                if (field != null) {
+                    field.setAccessible(true);
+                    Object value = field.get(target);
+                    if (value instanceof Number) {
+                        return ((Number) value).intValue();
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return Integer.MIN_VALUE;
+    }
+
+    private static java.lang.reflect.Field findField(Class<?> type, String name) {
+        Class<?> cursor = type;
+        while (cursor != null && cursor != Object.class) {
+            try {
+                return cursor.getDeclaredField(name);
+            } catch (Throwable ignored) {
+            }
+            cursor = cursor.getSuperclass();
+        }
+        return null;
+    }
+
     private static int kindOf(View view) {
         try {
             Object cached = view.getTag(TAG_KIND);
             if (cached instanceof Integer) {
                 return ((Integer) cached).intValue();
             }
+            String own = view.getClass().getName().toLowerCase(Locale.ROOT);
+            Integer known = CLASS_KIND.get(own);
+            if (known != null && known.intValue() == KIND_NO) {
+                view.setTag(TAG_KIND, Integer.valueOf(KIND_NO));
+                return KIND_NO;
+            }
             int kind = KIND_NO;
             View cursor = view;
-            for (int i = 0; i < 8 && cursor != null; i++) {
-                String name = cursor.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            for (int i = 0; i < 10 && cursor != null; i++) {
+                String name = cursor.getClass().getName().toLowerCase(Locale.ROOT);
                 String id = entry(cursor);
                 if (name.contains("brightness") || id.contains("brightness")) {
                     kind = KIND_BRIGHT;
@@ -185,11 +273,18 @@ public final class SliderPercent {
                 }
                 cursor = (View) cursor.getParent();
             }
+            if (kind == KIND_NO && !looksLikeSlider(own)) {
+                CLASS_KIND.put(own, Integer.valueOf(KIND_NO));
+            }
             view.setTag(TAG_KIND, Integer.valueOf(kind));
             return kind;
         } catch (Throwable t) {
             return KIND_NO;
         }
+    }
+
+    private static boolean looksLikeSlider(String name) {
+        return name.contains("seekbar") || name.contains("slider") || name.contains("coui");
     }
 
     private static String entry(View view) {
@@ -198,7 +293,7 @@ public final class SliderPercent {
             if (id == 0 || id == View.NO_ID) {
                 return "";
             }
-            return view.getResources().getResourceEntryName(id).toLowerCase(java.util.Locale.ROOT);
+            return view.getResources().getResourceEntryName(id).toLowerCase(Locale.ROOT);
         } catch (Throwable t) {
             return "";
         }
@@ -214,10 +309,10 @@ public final class SliderPercent {
 
     private static boolean enabled(int kind) {
         if (kind == KIND_BRIGHT) {
-            return "1".equals(flag("qs_pct_bright", "0"));
+            return "1".equals(flag("qs_pct_bright", "1"));
         }
         if (kind == KIND_VOL) {
-            return "1".equals(flag("qs_pct_vol", "0"));
+            return "1".equals(flag("qs_pct_vol", "1"));
         }
         return false;
     }
@@ -255,6 +350,7 @@ public final class SliderPercent {
             public void onReceive(Context ctx, Intent intent) {
                 try {
                     prefsAt = 0L;
+                    xprefsAt = 0L;
                     for (int i = SEEN.size() - 1; i >= 0; i--) {
                         View view = SEEN.get(i).get();
                         if (view == null) {
@@ -281,6 +377,10 @@ public final class SliderPercent {
     }
 
     private static String flag(String key, String fallback) {
+        String fromXposed = xposedFlag(key);
+        if (fromXposed != null) {
+            return fromXposed;
+        }
         String xml = prefs();
         if (xml == null || xml.length() == 0) {
             return fallback;
@@ -300,6 +400,45 @@ public final class SliderPercent {
             return fallback;
         }
         return value;
+    }
+
+    private static String xposedFlag(String key) {
+        try {
+            long now = SystemClock.uptimeMillis();
+            if (!xprefsTried || xprefs == null || now - xprefsAt > 400L) {
+                xprefsTried = true;
+                xprefsAt = now;
+                Class<?> clazz = Class.forName("de.robv.android.xposed.XSharedPreferences");
+                Object prefs = clazz.getConstructor(String.class, String.class)
+                        .newInstance("ru.nickstokes215.settings1plus", "targets");
+                try {
+                    clazz.getMethod("makeWorldReadable").invoke(prefs);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    clazz.getMethod("reload").invoke(prefs);
+                } catch (Throwable ignored) {
+                }
+                xprefs = prefs;
+            } else if (now - xprefsAt > 200L) {
+                xprefsAt = now;
+                try {
+                    xprefs.getClass().getMethod("reload").invoke(xprefs);
+                } catch (Throwable ignored) {
+                }
+            }
+            if (xprefs == null) {
+                return null;
+            }
+            Object value = xprefs.getClass().getMethod("getString", String.class, String.class)
+                    .invoke(xprefs, key, null);
+            if (!(value instanceof String) || ((String) value).length() == 0) {
+                return null;
+            }
+            return (String) value;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private static String prefs() {
