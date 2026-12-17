@@ -23,13 +23,35 @@ import de.robv.android.xposed.XposedHelpers;
  */
 public final class QsLabels {
 
+    public static final String REFRESH = "ru.nickstokes215.settings1plus.QS_REFRESH";
+    private static final int TAG_ITEM = 0x51a71002;
+
     private static final Item[] ITEMS = {
-            new Item("qs_name_auto_on", "qs_name_auto", "Автоповорот", "Авто-\nповорот", "автоповорот"),
-            new Item("qs_name_hot_on", "qs_name_hot", "Персональная точка доступа", "Точка\nдоступа", "персональная точка доступа"),
-            new Item("qs_name_gps_on", "qs_name_gps", "Местоположение", "GPS", "местоположение"),
-            new Item("qs_name_rec_on", "qs_name_rec", "Запись экрана", "Запись\nэкрана", "запись экрана"),
-            new Item("qs_name_xpl_on", "qs_name_xpl", "X-plore WiFi", "X-Plore\nWi-Fi", "x-plore wifi", "x-plore wi-fi", "x-plore wi fi")
+            new Item("qs_name_auto_on", "qs_name_auto", "Автоповорот", "Авто-\nповорот", true, "автоповорот"),
+            new Item("qs_name_hot_on", "qs_name_hot", "Персональная точка доступа", "Точка\nдоступа", true, "персональная точка доступа"),
+            new Item("qs_name_gps_on", "qs_name_gps", "Местоположение", "GPS", true, "местоположение"),
+            new Item("qs_name_rec_on", "qs_name_rec", "Запись экрана", "Запись\nэкрана", true, "запись экрана"),
+            new Item("qs_name_xpl_on", "qs_name_xpl", "X-plore WiFi", "X-Plore\nWi-Fi", true, "x-plore wifi", "x-plore wi-fi", "x-plore wi fi"),
+            new Item("qs_name_nfc_on", "qs_name_nfc", "NFC", "NFC", false, "nfc"),
+            new Item("qs_name_torch_on", "qs_name_torch", "Фонарик", "Фонарик", false, "фонарик"),
+            new Item("qs_name_air_on", "qs_name_air", "Авиарежим", "Авиарежим", false, "авиарежим"),
+            new Item("qs_name_dnd_on", "qs_name_dnd", "Не беспокоить", "Не беспокоить", false, "не беспокоить"),
+            new Item("qs_name_save_on", "qs_name_save", "Энергосбережение", "Энергосбережение", false, "энергосбережение"),
+            new Item("qs_name_shot_on", "qs_name_shot", "Снимок экрана", "Снимок экрана", false, "снимок экрана"),
+            new Item("qs_name_cast_on", "qs_name_cast", "Трансляция экрана", "Трансляция экрана", false, "трансляция экрана"),
+            new Item("qs_name_sleep_on", "qs_name_sleep", "Запрет сна", "Запрет сна", false, "запрет сна"),
+            new Item("qs_name_lock_on", "qs_name_lock", "Блокировка экрана", "Блокировка экрана", false, "блокировка экрана"),
+            new Item("qs_name_win_on", "qs_name_win", "Связь с Windows", "Связь с Windows", false, "связь с windows"),
+            new Item("qs_name_adg_on", "qs_name_adg", "AdGuard VPN", "AdGuard VPN", false, "adguard vpn"),
+            new Item("qs_name_adw_on", "qs_name_adw", "AdAway", "AdAway", false, "adaway"),
+            new Item("qs_name_happ_on", "qs_name_happ", "Happ", "Happ", false, "happ"),
+            new Item("qs_name_cfl_on", "qs_name_cfl", "CF.lumen", "CF.lumen", false, "cf.lumen", "cf.lumen вкл.", "cf.lumen вкл"),
+            new Item("qs_name_screen_on", "qs_name_screen", "Экран", "Экран", false, "экран", "экран авто"),
+            new Item("qs_name_wifi_on", "qs_name_wifi", "Wi-Fi", "Wi-Fi", false, "wi-fi", "wifi"),
+            new Item("qs_name_bt_on", "qs_name_bt", "Bluetooth", "Bluetooth", false, "bluetooth"),
+            new Item("qs_name_bat_on", "qs_name_bat", "Батарея", "Батарея", false, "батарея")
     };
+    private static final String[] LAST = new String[ITEMS.length];
 
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static final ArrayList<WeakReference<TextView>> SEEN = new ArrayList<WeakReference<TextView>>();
@@ -69,13 +91,24 @@ public final class QsLabels {
             return;
         }
         CharSequence incoming = (CharSequence) param.args[0];
-        if (incoming.length() == 0 || incoming.length() > 48) {
+        if (incoming.length() == 0 || incoming.length() > 80) {
             return;
         }
         TextView view = (TextView) param.thisObject;
         String raw = incoming.toString();
-        String next = map(raw);
-        if (next == null || next.equals(raw)) {
+        int tagged = -1;
+        Object mark = view.getTag(TAG_ITEM);
+        if (mark instanceof Integer) {
+            tagged = ((Integer) mark).intValue();
+        }
+        int index = indexOf(raw, tagged);
+        if (index < 0) {
+            return;
+        }
+        String next = desired(ITEMS[index]);
+        view.setTag(TAG_ITEM, Integer.valueOf(index));
+        LAST[index] = next;
+        if (next.equals(raw)) {
             return;
         }
         param.args[0] = next;
@@ -84,31 +117,31 @@ public final class QsLabels {
         }
         remember(view);
         ensureReceiver(view.getContext());
-        QsPower.offer(view);
     }
 
-    private static String map(String raw) {
+    private static int indexOf(String raw, int tagged) {
+        if (tagged >= 0 && tagged < ITEMS.length) {
+            return tagged;
+        }
         String plain = norm(raw);
         if (plain.length() == 0) {
-            return null;
+            return -1;
         }
-        String tail = suffix(raw);
         for (int i = 0; i < ITEMS.length; i++) {
             Item item = ITEMS[i];
-            String custom = textOf(item);
-            boolean on = !"0".equals(flag(item.onKey, "1"));
-            String customNorm = norm(custom);
-            boolean hit = same(plain, item.keys) || plain.equals(customNorm) || plain.equals(norm(item.original));
-            if (!hit) {
-                continue;
+            if (same(plain, item.keys) || plain.equals(norm(item.original)) || plain.equals(norm(textOf(item)))) {
+                return i;
             }
-            String base = on ? custom : item.original;
-            if (tail.length() == 0 || base.endsWith(tail)) {
-                return base;
+            if (LAST[i] != null && plain.equals(norm(LAST[i]))) {
+                return i;
             }
-            return base + tail;
         }
-        return null;
+        return -1;
+    }
+
+    private static String desired(Item item) {
+        boolean on = !"0".equals(flag(item.onKey, item.defaultOn ? "1" : "0"));
+        return on ? textOf(item) : item.original;
     }
 
     private static boolean same(String plain, String[] keys) {
@@ -145,18 +178,23 @@ public final class QsLabels {
         if (view instanceof TextView) {
             TextView text = (TextView) view;
             CharSequence now = text.getText();
-            if (now != null && now.length() > 0 && now.length() <= 48) {
-                String next = map(now.toString());
-                if (next != null && !next.equals(now.toString())) {
-                    BUSY.set(Boolean.TRUE);
-                    try {
-                        text.setText(next);
-                        if (next.indexOf('\n') >= 0 && text.getMaxLines() > 0 && text.getMaxLines() < 2) {
-                            text.setMaxLines(2);
+            if (now != null && now.length() > 0 && now.length() <= 80) {
+                int index = indexOf(now.toString(), -1);
+                if (index >= 0) {
+                    String next = desired(ITEMS[index]);
+                    text.setTag(TAG_ITEM, Integer.valueOf(index));
+                    LAST[index] = next;
+                    if (!next.equals(now.toString())) {
+                        BUSY.set(Boolean.TRUE);
+                        try {
+                            text.setText(next);
+                            if (next.indexOf('\n') >= 0 && text.getMaxLines() > 0 && text.getMaxLines() < 2) {
+                                text.setMaxLines(2);
+                            }
+                            remember(text);
+                        } finally {
+                            BUSY.set(Boolean.FALSE);
                         }
-                        remember(text);
-                    } finally {
-                        BUSY.set(Boolean.FALSE);
                     }
                 }
             }
@@ -259,7 +297,7 @@ public final class QsLabels {
                 return;
             }
         }
-        if (SEEN.size() > 32) {
+        if (SEEN.size() > 64) {
             SEEN.remove(0);
         }
         SEEN.add(new WeakReference<TextView>(view));
@@ -280,8 +318,25 @@ public final class QsLabels {
                     if (now == null) {
                         continue;
                     }
-                    String next = map(now.toString());
-                    if (next != null && !next.equals(now.toString())) {
+                    Object mark = view.getTag(TAG_ITEM);
+                    String next;
+                    if (mark instanceof Integer) {
+                        int index = ((Integer) mark).intValue();
+                        if (index < 0 || index >= ITEMS.length) {
+                            continue;
+                        }
+                        next = desired(ITEMS[index]);
+                        LAST[index] = next;
+                    } else {
+                        int index = indexOf(now.toString(), -1);
+                        if (index < 0) {
+                            continue;
+                        }
+                        next = desired(ITEMS[index]);
+                        view.setTag(TAG_ITEM, Integer.valueOf(index));
+                        LAST[index] = next;
+                    }
+                    if (!next.equals(now.toString())) {
                         view.setText(next);
                     }
                 } catch (Throwable ignored) {
@@ -307,7 +362,7 @@ public final class QsLabels {
             }
         };
         try {
-            IntentFilter filter = new IntentFilter(QsPower.REFRESH);
+            IntentFilter filter = new IntentFilter(REFRESH);
             if (Build.VERSION.SDK_INT >= 33) {
                 app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
             } else {
@@ -407,13 +462,15 @@ public final class QsLabels {
         final String textKey;
         final String original;
         final String fallback;
+        final boolean defaultOn;
         final String[] keys;
 
-        Item(String onKey, String textKey, String original, String fallback, String... keys) {
+        Item(String onKey, String textKey, String original, String fallback, boolean defaultOn, String... keys) {
             this.onKey = onKey;
             this.textKey = textKey;
             this.original = original;
             this.fallback = fallback;
+            this.defaultOn = defaultOn;
             this.keys = keys;
         }
     }

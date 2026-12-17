@@ -109,8 +109,8 @@ public class SettingsActivity extends Activity {
         userHost.setOrientation(LinearLayout.VERTICAL);
         primary.addView(userHost);
         secondary.addView(iconPackCard());
-        secondary.addView(powerCard(), cardGap());
         secondary.addView(backupCard());
+        secondary.addView(qsNamesEntry(), cardGap());
 
         Button resetAll = button("Сбросить все настройки модуля", 0xFFFFD6D6, 0xFF8C2F2F);
         resetAll.setOnClickListener(v -> confirmResetAll());
@@ -151,15 +151,6 @@ public class SettingsActivity extends Activity {
             root.addView(primary);
             root.addView(secondary);
         }
-
-        View namesSplit = new View(this);
-        namesSplit.setBackgroundColor(0xFF343A44);
-        LinearLayout.LayoutParams namesSplitLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        namesSplitLp.topMargin = dp(8);
-        namesSplitLp.bottomMargin = dp(16);
-        root.addView(namesSplit, namesSplitLp);
-        root.addView(qsNamesCard(), cardGap());
 
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1934,206 +1925,15 @@ public class SettingsActivity extends Activity {
         return "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details;
     }
 
-    private LinearLayout qsNamesCard() {
+    private LinearLayout qsNamesEntry() {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Названия быстрых настроек", 20, true));
-        card.addView(body("Подписи плиток. Каждую можно выключить или написать самому: первая строка и вторая. Пустая вторая строка — подпись в одну строку. Стрелка у записи экрана не меняется. Обязательно отметить com.android.systemui в области модуля и перезапустить только SystemUI. Без этой галочки ни подписи, ни кнопка не живут."));
-        labelRow(card, "Автоповорот", "qs_name_auto_on", "qs_name_auto", "Авто-", "поворот");
-        labelRow(card, "Персональная точка доступа", "qs_name_hot_on", "qs_name_hot", "Точка", "доступа");
-        labelRow(card, "Местоположение", "qs_name_gps_on", "qs_name_gps", "GPS", "");
-        labelRow(card, "Запись экрана", "qs_name_rec_on", "qs_name_rec", "Запись", "экрана");
-        labelRow(card, "X-plore WiFi", "qs_name_xpl_on", "qs_name_xpl", "X-Plore", "Wi-Fi");
+        card.addView(body("Свои подписи плиток. Каждую можно включить и написать двумя строками. Кнопки питания в шторке больше нет."));
+        Button open = button("Открыть список", 0xFF101114, 0xFF8ED45A);
+        open.setOnClickListener(v -> startActivity(new Intent(this, QsNamesActivity.class)));
+        card.addView(open, topGap());
         return card;
-    }
-
-    private void labelRow(LinearLayout card, String title, String onKey, String textKey, String def1, String def2) {
-        View split = new View(this);
-        split.setBackgroundColor(0xFF343A44);
-        LinearLayout.LayoutParams splitLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        splitLp.topMargin = dp(14);
-        splitLp.bottomMargin = dp(8);
-        card.addView(split, splitLp);
-        card.addView(caption(title));
-        String stored = TargetStore.get(this, textKey, "");
-        String line1 = def1;
-        String line2 = def2;
-        if (stored.length() > 0) {
-            int br = stored.indexOf('\n');
-            if (br < 0) {
-                line1 = stored;
-                line2 = "";
-            } else {
-                line1 = stored.substring(0, br);
-                line2 = stored.substring(br + 1);
-            }
-        }
-        boolean on = !"0".equals(TargetStore.get(this, onKey, "1"));
-        Switch toggle = new Switch(this);
-        toggle.setChecked(on);
-        toggle.setText(on ? "Замена включена" : "Замена выключена");
-        toggle.setTextColor(0xFFF4F6F8);
-        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        toggle.setPadding(0, dp(4), 0, 0);
-        EditText first = field(line1);
-        first.setHint("Первая строка");
-        EditText second = field(line2);
-        second.setHint("Вторая строка");
-        toggle.setOnCheckedChangeListener((button, checked) -> {
-            TargetStore.put(this, onKey, checked ? "1" : "0");
-            button.setText(checked ? "Замена включена" : "Замена выключена");
-            saveLabel(first, second, textKey, def1, def2);
-        });
-        card.addView(toggle, topGap());
-        card.addView(first, topGap());
-        card.addView(second, topGap());
-        android.text.TextWatcher watcher = new android.text.TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(android.text.Editable s) {
-                saveLabel(first, second, textKey, def1, def2);
-            }
-        };
-        first.addTextChangedListener(watcher);
-        second.addTextChangedListener(watcher);
-    }
-
-    private void saveLabel(EditText first, EditText second, String textKey, String def1, String def2) {
-        String a = first.getText() == null ? "" : first.getText().toString().trim();
-        String b = second.getText() == null ? "" : second.getText().toString().trim();
-        if (a.length() == 0 && b.length() == 0) {
-            a = def1;
-            b = def2;
-        }
-        String value = b.length() == 0 ? a : a + "\n" + b;
-        String prev = TargetStore.get(this, textKey, "");
-        if (value.equals(prev)) {
-            refreshQs();
-            return;
-        }
-        TargetStore.put(this, textKey, value);
-        refreshQs();
-    }
-
-    private LinearLayout powerCard() {
-        LinearLayout card = card();
-        card.addView(label("Шторка"));
-        card.addView(title("Кнопка питания", 20, true));
-        card.addView(body("Кнопка в углу раскрытой шторки. По умолчанию включена. Если ряда шестерёнки нет, ложится поверх в правый верхний угол. До загрузки телефона в шторку не лезет. Нужна галочка com.android.systemui и перезапуск только SystemUI."));
-
-        boolean on = !"0".equals(TargetStore.get(this, "qs_power_on", "1"));
-        Switch toggle = new Switch(this);
-        toggle.setChecked(on);
-        toggle.setText(on ? "Кнопка включена" : "Кнопка отключена");
-        toggle.setTextColor(0xFFF4F6F8);
-        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        toggle.setPadding(0, dp(8), 0, 0);
-        toggle.setOnCheckedChangeListener((button, checked) -> {
-            TargetStore.put(this, "qs_power_on", checked ? "1" : "0");
-            button.setText(checked ? "Кнопка включена" : "Кнопка отключена");
-            refreshQs();
-        });
-        card.addView(toggle, topGap());
-
-        card.addView(caption("Позиция"));
-        Button pos = button(posLabel(TargetStore.get(this, "qs_power_pos", "mid")), 0xFF101114, 0xFF8ED45A);
-        pos.setOnClickListener(v -> pick("qs_power_pos",
-                new String[]{"left", "mid", "right"},
-                new String[]{"Слева от профиля", "Между кнопками", "Справа от меню"},
-                pos, this::posLabel));
-        card.addView(pos, topGap());
-
-        card.addView(caption("Короткое нажатие"));
-        Button click = button(actionLabel(TargetStore.get(this, "qs_power_click", "menu")), 0xFF101114, 0xFFE7C36A);
-        click.setOnClickListener(v -> pick("qs_power_click",
-                new String[]{"menu", "reboot_menu", "lock", "screenshot", "recovery", "bootloader"},
-                new String[]{"Меню питания", "Меню перезагрузки", "Блокировка", "Снимок", "Recovery", "Bootloader"},
-                click, this::actionLabel));
-        card.addView(click, topGap());
-
-        card.addView(caption("Долгое нажатие"));
-        Button lng = button(actionLabel(TargetStore.get(this, "qs_power_long", "reboot_menu")), 0xFF101114, 0xFFE7C36A);
-        lng.setOnClickListener(v -> pick("qs_power_long",
-                new String[]{"menu", "reboot_menu", "lock", "screenshot", "recovery", "bootloader"},
-                new String[]{"Меню питания", "Меню перезагрузки", "Блокировка", "Снимок", "Recovery", "Bootloader"},
-                lng, this::actionLabel));
-        card.addView(lng, topGap());
-
-        View split = new View(this);
-        split.setBackgroundColor(0xFF343A44);
-        LinearLayout.LayoutParams splitLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        splitLp.topMargin = dp(16);
-        splitLp.bottomMargin = dp(4);
-        card.addView(split, splitLp);
-
-        boolean extra = "1".equals(TargetStore.get(this, "qs_extra_on", "0"));
-        Switch extraSw = new Switch(this);
-        extraSw.setChecked(extra);
-        extraSw.setText(extra ? "Вторая кнопка включена" : "Вторая кнопка отключена");
-        extraSw.setTextColor(0xFFF4F6F8);
-        extraSw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        extraSw.setPadding(0, dp(8), 0, 0);
-        extraSw.setOnCheckedChangeListener((button, checked) -> {
-            TargetStore.put(this, "qs_extra_on", checked ? "1" : "0");
-            button.setText(checked ? "Вторая кнопка включена" : "Вторая кнопка отключена");
-            refreshQs();
-        });
-        card.addView(extraSw, topGap());
-
-        card.addView(caption("Действие второй кнопки"));
-        Button extraAct = button(actionLabel(TargetStore.get(this, "qs_extra_click", "lock")), 0xFF101114, 0xFF8ED45A);
-        extraAct.setOnClickListener(v -> pick("qs_extra_click",
-                new String[]{"lock", "screenshot", "menu", "reboot_menu"},
-                new String[]{"Блокировка", "Снимок", "Меню питания", "Меню перезагрузки"},
-                extraAct, this::actionLabel));
-        card.addView(extraAct, topGap());
-
-        return card;
-    }
-
-    private void pick(String key, String[] values, String[] labels, Button target, java.util.function.Function<String, String> labeler) {
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("Выбор")
-                .setItems(labels, (d, which) -> {
-                    TargetStore.put(this, key, values[which]);
-                    target.setText(labeler.apply(values[which]));
-                    refreshQs();
-                })
-                .setNegativeButton("Отмена", null)
-                .show();
-    }
-
-    private String posLabel(String value) {
-        if ("left".equals(value)) return "Слева от профиля";
-        if ("right".equals(value)) return "Справа от меню";
-        return "Между кнопками";
-    }
-
-    private String actionLabel(String value) {
-        if ("reboot_menu".equals(value)) return "Меню перезагрузки";
-        if ("lock".equals(value)) return "Блокировка";
-        if ("screenshot".equals(value)) return "Снимок";
-        if ("recovery".equals(value)) return "Recovery";
-        if ("bootloader".equals(value)) return "Bootloader";
-        return "Меню питания";
-    }
-
-    private void refreshQs() {
-        try {
-            Intent intent = new Intent(QsPower.REFRESH);
-            intent.setPackage("com.android.systemui");
-            sendBroadcast(intent);
-        } catch (Throwable ignored) {
-        }
     }
 
     private LinearLayout airplaneCard() {

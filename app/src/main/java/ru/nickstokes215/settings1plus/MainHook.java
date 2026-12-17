@@ -155,7 +155,6 @@ IXposedHookZygoteInit {
         }
         XposedBridge.log((String)("SettingsPlus: \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d \u0432 " + string));
         if (systemui) {
-            QsPower.install(loadPackageParam.classLoader);
             QsLabels.install(loadPackageParam.classLoader);
             return;
         }
