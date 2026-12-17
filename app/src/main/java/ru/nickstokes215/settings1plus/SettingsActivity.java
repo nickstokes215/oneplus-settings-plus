@@ -152,6 +152,15 @@ public class SettingsActivity extends Activity {
             root.addView(secondary);
         }
 
+        View namesSplit = new View(this);
+        namesSplit.setBackgroundColor(0xFF343A44);
+        LinearLayout.LayoutParams namesSplitLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        namesSplitLp.topMargin = dp(8);
+        namesSplitLp.bottomMargin = dp(16);
+        root.addView(namesSplit, namesSplitLp);
+        root.addView(qsNamesCard(), cardGap());
+
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -1923,6 +1932,95 @@ public class SettingsActivity extends Activity {
             }
         }
         return "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details;
+    }
+
+    private LinearLayout qsNamesCard() {
+        LinearLayout card = card();
+        card.addView(label("Шторка"));
+        card.addView(title("Названия быстрых настроек", 20, true));
+        card.addView(body("Подписи плиток. Каждую можно выключить или написать самому: первая строка и вторая. Пустая вторая строка — подпись в одну строку. Стрелка у записи экрана не меняется. Нужна та же ручная галочка com.android.systemui, что и у кнопки питания."));
+        labelRow(card, "Автоповорот", "qs_name_auto_on", "qs_name_auto", "Авто-", "поворот");
+        labelRow(card, "Персональная точка доступа", "qs_name_hot_on", "qs_name_hot", "Точка", "доступа");
+        labelRow(card, "Местоположение", "qs_name_gps_on", "qs_name_gps", "GPS", "");
+        labelRow(card, "Запись экрана", "qs_name_rec_on", "qs_name_rec", "Запись", "экрана");
+        labelRow(card, "X-plore WiFi", "qs_name_xpl_on", "qs_name_xpl", "X-Plore", "Wi-Fi");
+        return card;
+    }
+
+    private void labelRow(LinearLayout card, String title, String onKey, String textKey, String def1, String def2) {
+        View split = new View(this);
+        split.setBackgroundColor(0xFF343A44);
+        LinearLayout.LayoutParams splitLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        splitLp.topMargin = dp(14);
+        splitLp.bottomMargin = dp(8);
+        card.addView(split, splitLp);
+        card.addView(caption(title));
+        String stored = TargetStore.get(this, textKey, "");
+        String line1 = def1;
+        String line2 = def2;
+        if (stored.length() > 0) {
+            int br = stored.indexOf('\n');
+            if (br < 0) {
+                line1 = stored;
+                line2 = "";
+            } else {
+                line1 = stored.substring(0, br);
+                line2 = stored.substring(br + 1);
+            }
+        }
+        boolean on = !"0".equals(TargetStore.get(this, onKey, "1"));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(on);
+        toggle.setText(on ? "Замена включена" : "Замена выключена");
+        toggle.setTextColor(0xFFF4F6F8);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setPadding(0, dp(4), 0, 0);
+        EditText first = field(line1);
+        first.setHint("Первая строка");
+        EditText second = field(line2);
+        second.setHint("Вторая строка");
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, onKey, checked ? "1" : "0");
+            button.setText(checked ? "Замена включена" : "Замена выключена");
+            saveLabel(first, second, textKey, def1, def2);
+        });
+        card.addView(toggle, topGap());
+        card.addView(first, topGap());
+        card.addView(second, topGap());
+        android.text.TextWatcher watcher = new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                saveLabel(first, second, textKey, def1, def2);
+            }
+        };
+        first.addTextChangedListener(watcher);
+        second.addTextChangedListener(watcher);
+    }
+
+    private void saveLabel(EditText first, EditText second, String textKey, String def1, String def2) {
+        String a = first.getText() == null ? "" : first.getText().toString().trim();
+        String b = second.getText() == null ? "" : second.getText().toString().trim();
+        if (a.length() == 0 && b.length() == 0) {
+            a = def1;
+            b = def2;
+        }
+        String value = b.length() == 0 ? a : a + "\n" + b;
+        String prev = TargetStore.get(this, textKey, "");
+        if (value.equals(prev)) {
+            refreshQs();
+            return;
+        }
+        TargetStore.put(this, textKey, value);
+        refreshQs();
     }
 
     private LinearLayout powerCard() {
