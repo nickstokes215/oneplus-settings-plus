@@ -78,9 +78,6 @@ public final class QsLabels {
         if (next == null || next.equals(raw)) {
             return;
         }
-        if (!tile(view)) {
-            return;
-        }
         param.args[0] = next;
         if (next.indexOf('\n') >= 0 && view.getMaxLines() > 0 && view.getMaxLines() < 2) {
             view.setMaxLines(2);
@@ -128,6 +125,51 @@ public final class QsLabels {
             return item.fallback;
         }
         return value;
+    }
+
+    public static void scan(android.view.View root) {
+        if (root == null) {
+            return;
+        }
+        try {
+            walk(root, 0);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void walk(android.view.View view, int depth) {
+        if (view == null || depth > 16) {
+            return;
+        }
+        if (view instanceof TextView) {
+            TextView text = (TextView) view;
+            CharSequence now = text.getText();
+            if (now != null && now.length() > 0 && now.length() <= 48) {
+                String next = map(now.toString());
+                if (next != null && !next.equals(now.toString())) {
+                    BUSY.set(Boolean.TRUE);
+                    try {
+                        text.setText(next);
+                        if (next.indexOf('\n') >= 0 && text.getMaxLines() > 0 && text.getMaxLines() < 2) {
+                            text.setMaxLines(2);
+                        }
+                        remember(text);
+                    } finally {
+                        BUSY.set(Boolean.FALSE);
+                    }
+                }
+            }
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            int n = group.getChildCount();
+            if (n > 80) {
+                return;
+            }
+            for (int i = 0; i < n; i++) {
+                walk(group.getChildAt(i), depth + 1);
+            }
+        }
     }
 
     private static boolean tile(TextView view) {

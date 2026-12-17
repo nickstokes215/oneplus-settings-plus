@@ -42,7 +42,12 @@ public final class QsPower {
             "com.android.systemui.statusbar.phone.QuickStatusBarHeader",
             "com.oplus.systemui.qs.OplusQuickStatusBarHeader",
             "com.oplus.systemui.qs.OplusQSFooterImpl",
-            "com.android.systemui.qs.QSFooterView"
+            "com.android.systemui.qs.QSFooterView",
+            "com.android.systemui.shade.NotificationShadeWindowView",
+            "com.android.systemui.statusbar.phone.NotificationShadeWindowView",
+            "com.oplus.systemui.shade.OplusNotificationShadeWindowView",
+            "com.android.systemui.qs.QSContainerImpl",
+            "com.oplus.systemui.qs.OplusQSContainerImpl"
     };
     private static final String[] GEAR = {
             "settings_button",
@@ -191,6 +196,10 @@ public final class QsPower {
             return;
         }
         Context context = headerView.getContext();
+        try {
+            QsLabels.scan(headerView);
+        } catch (Throwable ignored) {
+        }
         boolean on = "1".equals(stored(context, "qs_power_on", "0"));
         View gear = findExact(headerView, 0);
         ViewGroup row = gear != null && gear.getParent() instanceof ViewGroup
@@ -229,11 +238,11 @@ public final class QsPower {
 
     private static boolean rowOk(ViewGroup row) {
         int n = row.getChildCount();
-        if (n < 1 || n > 8) {
+        if (n < 1 || n > 12) {
             return false;
         }
         String cls = row.getClass().getName();
-        if (cls.contains("Window") || cls.contains("Panel") || cls.contains("Shade") || cls.contains("StatusBar")) {
+        if (cls.contains("Window") || cls.contains("Shade")) {
             return false;
         }
         int h = row.getHeight();
@@ -593,17 +602,18 @@ public final class QsPower {
     }
 
     private static View findExact(View view, int depth) {
-        if (view == null || depth > 6) {
+        if (view == null || depth > 14) {
             return null;
         }
         String name = nameOf(view);
-        if (exact(name) && (view instanceof ImageView || view.isClickable())) {
+        String desc = descOf(view);
+        if ((exact(name) || gearDesc(desc)) && (view instanceof ImageView || view.isClickable())) {
             return view;
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             int n = group.getChildCount();
-            if (n > 40) {
+            if (n > 60) {
                 return null;
             }
             for (int i = 0; i < n; i++) {
@@ -614,6 +624,29 @@ public final class QsPower {
             }
         }
         return null;
+    }
+
+    private static boolean gearDesc(String desc) {
+        if (desc == null || desc.length() == 0) {
+            return false;
+        }
+        return desc.equals("настройки")
+                || desc.equals("settings")
+                || desc.equals("параметры")
+                || desc.contains("настройки")
+                || desc.contains("settings");
+    }
+
+    private static String descOf(View view) {
+        try {
+            CharSequence raw = view.getContentDescription();
+            if (raw == null) {
+                return "";
+            }
+            return raw.toString().trim().toLowerCase(java.util.Locale.ROOT);
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     private static boolean exact(String name) {
