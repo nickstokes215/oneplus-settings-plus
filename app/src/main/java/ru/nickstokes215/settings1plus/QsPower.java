@@ -11,17 +11,15 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.drawable.BitmapDrawable;
-import android.net.Uri;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.PowerManager;
 import android.os.SystemClock;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 
+import java.io.File;
+import java.io.FileInputStream;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 
@@ -30,8 +28,8 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
 /**
- * Кнопка питания в правом верхнем углу раскрытой шторки.
- * Ищет ряд иконок по нескольким именам и не роняет SystemUI, если ряд не нашёлся.
+ * Кнопка питания в заголовке быстрых настроек.
+ * До конца загрузки телефона и без точного ряда иконок дерево SystemUI не трогает.
  */
 public final class QsPower {
 
@@ -39,47 +37,66 @@ public final class QsPower {
     private static final int TAG_KIND = 0x51a71001;
     private static final String KIND_POWER = "power";
     private static final String KIND_EXTRA = "extra";
+    private static final String[] HEADS = {
+            "com.android.systemui.qs.QuickStatusBarHeader",
+            "com.android.systemui.statusbar.phone.QuickStatusBarHeader",
+            "com.oplus.systemui.qs.OplusQuickStatusBarHeader",
+            "com.oplus.systemui.qs.OplusQSFooterImpl",
+            "com.android.systemui.qs.QSFooterView"
+    };
+    private static final String[] GEAR = {
+            "settings_button",
+            "qs_settings_button",
+            "settings_button_container",
+            "qs_footer_settings_button",
+            "oplus_qs_settings_button"
+    };
     private static boolean logged;
     private static boolean receiverOn;
-    private static WeakReference<View> last = new WeakReference<View>(null);
+    private static boolean waiting;
+    private static int waits;
+    private static long prefsAt;
+    private static String prefsXml = "";
+    private static WeakReference<View> header = new WeakReference<View>(null);
 
     private QsPower() {
     }
 
     public static void install(ClassLoader loader) {
-        String[] names = {
-                "com.android.systemui.qs.QuickStatusBarHeader",
-                "com.android.systemui.statusbar.phone.QuickStatusBarHeader",
-                "com.oplus.systemui.qs.OplusQuickStatusBarHeader",
-                "com.oplus.systemui.qs.OplusQSContainerImpl",
-                "com.android.systemui.qs.QSContainerImpl",
-                "com.android.systemui.qs.QSPanel",
-                "com.android.systemui.shade.NotificationShadeWindowView",
-                "com.android.systemui.shade.NotificationPanelView",
-                "com.android.systemui.statusbar.phone.NotificationPanelView"
-        };
-        for (int i = 0; i < names.length; i++) {
-            hookView(loader, names[i]);
+        try {
+            for (int i = 0; i < HEADS.length; i++) {
+                hookHead(loader, HEADS[i]);
+            }
+            XposedBridge.log("SettingsPlus: хук заголовка шторки поставлен, окно шторки не хукается");
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: хук шторки не ставится");
+            XposedBridge.log(t);
         }
-        XposedBridge.log("SettingsPlus: хук шторки поставлен");
     }
 
-    private static void hookView(ClassLoader loader, String name) {
+    private static void hookHead(ClassLoader loader, String name) {
         final Class<?> clazz;
         try {
             clazz = XposedHelpers.findClass(name, loader);
         } catch (Throwable t) {
             return;
         }
-        XposedBridge.log("SettingsPlus: шторка, класс " + name);
-        String[] methods = {"onFinishInflate", "onAttachedToWindow", "onConfigurationChanged", "setExpanded"};
+        if (!View.class.isAssignableFrom(clazz)) {
+            return;
+        }
+        XposedBridge.log("SettingsPlus: заголовок шторки " + name);
+        String[] methods = {"onFinishInflate", "onAttachedToWindow", "onConfigurationChanged"};
         for (int i = 0; i < methods.length; i++) {
             try {
                 XposedBridge.hookAllMethods(clazz, methods[i], new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
-                        if (param.thisObject instanceof View) {
-                            schedule((View) param.thisObject);
+                        try {
+                            if (param.thisObject instanceof View) {
+                                arm((View) param.thisObject);
+                            }
+                        } catch (Throwable t) {
+                            XposedBridge.log("SettingsPlus: хук заголовка проглочен");
                         }
                     }
                 });
@@ -88,11 +105,33 @@ public final class QsPower {
         }
     }
 
-    private static void schedule(final View view) {
+    private static void arm(final View view) {
         if (view == null) {
             return;
         }
-        ensureReceiver(view.getContext());
+        header = new WeakReference<View>(view);
+        if (!booted()) {
+            if (waiting || waits > 10) {
+                return;
+            }
+            waiting = true;
+            waits++;
+            view.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    waiting = false;
+                    View again = header.get();
+                    if (again != null) {
+                        arm(again);
+                    }
+                }
+            }, 4000L);
+            return;
+        }
+        try {
+            ensureReceiver(view.getContext());
+        } catch (Throwable ignored) {
+        }
         view.post(new Runnable() {
             @Override
             public void run() {
@@ -106,17 +145,31 @@ public final class QsPower {
         });
     }
 
+    private static boolean booted() {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            Object value = sp.getMethod("get", String.class, String.class)
+                    .invoke(null, "sys.boot_completed", "0");
+            return "1".equals(value);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private static void ensureReceiver(Context context) {
-        if (receiverOn || context == null) {
+        if (receiverOn || context == null || !booted()) {
             return;
         }
         final Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
         BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context ctx, Intent intent) {
-                View root = last.get();
-                if (root != null) {
-                    schedule(root);
+                try {
+                    View root = header.get();
+                    if (root != null) {
+                        arm(root);
+                    }
+                } catch (Throwable ignored) {
                 }
             }
         };
@@ -133,150 +186,202 @@ public final class QsPower {
         }
     }
 
-    private static void apply(View any) {
-        last = new WeakReference<View>(any);
-        View root = climb(any);
-        if (root == null) {
+    private static void apply(View headerView) {
+        if (!booted() || headerView == null) {
             return;
         }
-        Context context = any.getContext();
-        if (!wanted(context)) {
-            drop(root);
-            return;
-        }
-        View settings = findNamed(root, 0, "settings_button", "qs_settings", "settings");
-        View user = findNamed(root, 0, "user", "avatar", "multi_user");
-        View edit = findNamed(root, 0, "edit", "customize", "more", "overflow");
-        View anchor = settings != null ? settings : (edit != null ? edit : user);
-        if (!(anchor instanceof View) || !(anchor.getParent() instanceof ViewGroup)) {
-            if (!logged) {
-                logged = true;
-                XposedBridge.log("SettingsPlus: ряд иконок шторки не найден, класс "
-                        + any.getClass().getName());
+        Context context = headerView.getContext();
+        boolean on = "1".equals(stored(context, "qs_power_on", "0"));
+        View gear = findExact(headerView, 0);
+        ViewGroup row = gear != null && gear.getParent() instanceof ViewGroup
+                ? (ViewGroup) gear.getParent() : null;
+        if (!on) {
+            if (row != null) {
+                drop(row);
             }
             return;
         }
-        ViewGroup row = (ViewGroup) anchor.getParent();
+        if (row == null || !rowOk(row)) {
+            if (!logged) {
+                logged = true;
+                XposedBridge.log("SettingsPlus: точный ряд шестерёнки не найден, шторку не трогаю, класс "
+                        + headerView.getClass().getName());
+            }
+            return;
+        }
         if (!logged) {
             logged = true;
-            XposedBridge.log("SettingsPlus: ряд шторки "
-                    + row.getClass().getName() + " / " + nameOf(anchor));
+            XposedBridge.log("SettingsPlus: ряд шторки " + row.getClass().getName() + " / " + nameOf(gear));
         }
         drop(row);
-        ImageView power = button(context, row, settings != null ? settings : anchor, KIND_POWER, true);
-        place(row, power, settings, user, edit, stored(context, "qs_power_pos", "mid"));
+        ImageView power = button(context, row, gear, KIND_POWER, true);
+        if (power == null) {
+            return;
+        }
+        place(row, power, gear, stored(context, "qs_power_pos", "mid"));
         if ("1".equals(stored(context, "qs_extra_on", "0"))) {
-            ImageView extra = button(context, row, settings != null ? settings : anchor, KIND_EXTRA, false);
-            place(row, extra, settings, user, edit, "right");
+            ImageView extra = button(context, row, gear, KIND_EXTRA, false);
+            if (extra != null) {
+                place(row, extra, gear, "right");
+            }
         }
     }
 
-    private static boolean wanted(Context context) {
-        return "1".equals(stored(context, "qs_power_on", "0"));
+    private static boolean rowOk(ViewGroup row) {
+        int n = row.getChildCount();
+        if (n < 1 || n > 8) {
+            return false;
+        }
+        String cls = row.getClass().getName();
+        if (cls.contains("Window") || cls.contains("Panel") || cls.contains("Shade") || cls.contains("StatusBar")) {
+            return false;
+        }
+        int h = row.getHeight();
+        if (h > 0 && h > dp(row.getContext(), 160)) {
+            return false;
+        }
+        return true;
+    }
+
+    private static int dp(Context context, int value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
     private static ImageView button(Context context, ViewGroup row, View sample, String kind, boolean power) {
-        ImageView view = new ImageView(context);
-        view.setTag(TAG_KIND, kind);
-        int size = sizePx(context, sample);
-        view.setImageDrawable(icon(context, colorOf(context, sample), size, power));
-        view.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        int pad = padPx(context);
-        view.setPadding(pad, pad, pad, pad);
-        view.setContentDescription(power ? "Питание" : "Быстрая кнопка");
-        ViewGroup.LayoutParams lp = copyParams(row, sample, size);
-        view.setLayoutParams(lp);
-        view.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                act(v.getContext(), stored(v.getContext(), power ? "qs_power_click" : "qs_extra_click", power ? "menu" : "lock"));
+        try {
+            ImageView view = new ImageView(context);
+            view.setTag(TAG_KIND, kind);
+            int size = sizePx(context, sample);
+            view.setImageDrawable(icon(context, colorOf(context, sample), size, power));
+            view.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            int pad = padPx(context);
+            view.setPadding(pad, pad, pad, pad);
+            view.setContentDescription(power ? "Питание" : "Быстрая кнопка");
+            ViewGroup.LayoutParams lp = copyParams(row, sample, size);
+            if (lp == null) {
+                return null;
             }
-        });
-        view.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override
-            public boolean onLongClick(View v) {
-                String key = power ? "qs_power_long" : "qs_extra_click";
-                act(v.getContext(), stored(v.getContext(), key, power ? "reboot_menu" : "screenshot"));
-                return true;
-            }
-        });
-        return view;
+            view.setLayoutParams(lp);
+            final boolean own = power;
+            view.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    try {
+                        act(v.getContext(), stored(v.getContext(), own ? "qs_power_click" : "qs_extra_click", own ? "menu" : "lock"));
+                    } catch (Throwable t) {
+                        XposedBridge.log("SettingsPlus: нажатие кнопки шторки не прошло");
+                    }
+                }
+            });
+            view.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    try {
+                        String key = own ? "qs_power_long" : "qs_extra_click";
+                        act(v.getContext(), stored(v.getContext(), key, own ? "reboot_menu" : "screenshot"));
+                    } catch (Throwable t) {
+                        XposedBridge.log("SettingsPlus: долгое нажатие кнопки шторки не прошло");
+                    }
+                    return true;
+                }
+            });
+            return view;
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: кнопку шторки не собрал");
+            return null;
+        }
     }
 
-    private static void place(ViewGroup row, View button, View settings, View user, View edit, String pos) {
-        int index = row.getChildCount();
-        if ("left".equals(pos)) {
-            index = 0;
-            if (user != null) {
-                index = Math.max(0, row.indexOfChild(user));
+    private static void place(ViewGroup row, View button, View gear, String pos) {
+        try {
+            int index = row.getChildCount();
+            int gearAt = gear != null ? row.indexOfChild(gear) : -1;
+            if ("left".equals(pos)) {
+                index = 0;
+            } else if ("right".equals(pos)) {
+                index = gearAt >= 0 ? gearAt + 1 : row.getChildCount();
+            } else if (gearAt >= 0) {
+                index = gearAt;
             }
-        } else if ("right".equals(pos)) {
-            index = row.getChildCount();
-            if (edit != null && row.indexOfChild(edit) >= 0) {
-                index = row.indexOfChild(edit) + 1;
-            } else if (settings != null && row.indexOfChild(settings) >= 0) {
-                index = row.indexOfChild(settings) + 1;
+            if (index < 0) {
+                index = 0;
             }
-        } else {
-            if (settings != null && row.indexOfChild(settings) >= 0) {
-                index = row.indexOfChild(settings);
-            } else if (user != null && row.indexOfChild(user) >= 0) {
-                index = row.indexOfChild(user) + 1;
+            if (index > row.getChildCount()) {
+                index = row.getChildCount();
             }
+            row.addView(button, index);
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: кнопку в ряд не вставил");
         }
-        if (index < 0) {
-            index = 0;
-        }
-        if (index > row.getChildCount()) {
-            index = row.getChildCount();
-        }
-        row.addView(button, index);
     }
 
     private static ViewGroup.LayoutParams copyParams(ViewGroup row, View sample, int size) {
-        if (row instanceof LinearLayout) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-            lp.gravity = Gravity.CENTER_VERTICAL;
-            lp.leftMargin = padPx(row.getContext());
-            lp.rightMargin = padPx(row.getContext());
+        try {
+            ViewGroup.LayoutParams src = sample != null ? sample.getLayoutParams() : null;
+            if (src == null) {
+                return null;
+            }
+            ViewGroup.LayoutParams lp = null;
+            if (row instanceof android.widget.LinearLayout) {
+                lp = new android.widget.LinearLayout.LayoutParams(src);
+            } else if (row instanceof android.widget.FrameLayout) {
+                lp = new android.widget.FrameLayout.LayoutParams(src);
+            } else if (row instanceof android.widget.RelativeLayout) {
+                lp = new android.widget.RelativeLayout.LayoutParams(src);
+            } else {
+                java.lang.reflect.Method method = ViewGroup.class.getDeclaredMethod(
+                        "generateLayoutParams", ViewGroup.LayoutParams.class);
+                method.setAccessible(true);
+                Object made = method.invoke(row, src);
+                if (made instanceof ViewGroup.LayoutParams) {
+                    lp = (ViewGroup.LayoutParams) made;
+                }
+            }
+            // Чужой класс параметров роняет onMeasure. Тогда кнопки просто нет.
+            if (lp == null || lp.getClass() != src.getClass()) {
+                return null;
+            }
+            lp.width = size;
+            lp.height = size;
             return lp;
+        } catch (Throwable t) {
+            return null;
         }
-        return new ViewGroup.LayoutParams(size, size);
     }
 
     private static int sizePx(Context context, View sample) {
         String raw = stored(context, "qs_power_size", "");
         if (raw.length() > 0) {
             try {
-                int dp = Integer.parseInt(raw);
-                if (dp >= 16 && dp <= 48) {
-                    return Math.round(dp * context.getResources().getDisplayMetrics().density);
+                int value = Integer.parseInt(raw);
+                if (value >= 16 && value <= 48) {
+                    return dp(context, value);
                 }
             } catch (Throwable ignored) {
             }
         }
-        if (sample != null && sample.getWidth() > 0) {
+        if (sample != null && sample.getWidth() > 0 && sample.getWidth() < dp(context, 96)) {
             return sample.getWidth();
         }
-        return Math.round(24f * context.getResources().getDisplayMetrics().density);
+        return dp(context, 24);
     }
 
     private static int padPx(Context context) {
         String raw = stored(context, "qs_power_pad", "");
-        int dp = 4;
+        int value = 4;
         if (raw.length() > 0) {
             try {
-                dp = Integer.parseInt(raw);
+                value = Integer.parseInt(raw);
             } catch (Throwable ignored) {
             }
         }
-        if (dp < 0) {
-            dp = 0;
+        if (value < 0) {
+            value = 0;
         }
-        if (dp > 24) {
-            dp = 24;
+        if (value > 24) {
+            value = 24;
         }
-        return Math.round(dp * context.getResources().getDisplayMetrics().density);
+        return dp(context, value);
     }
 
     private static int colorOf(Context context, View sample) {
@@ -289,7 +394,8 @@ public final class QsPower {
             } catch (Throwable ignored) {
             }
         }
-        int night = context.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        int night = context.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
         return night == android.content.res.Configuration.UI_MODE_NIGHT_YES ? Color.WHITE : 0xFF1A1A1A;
     }
 
@@ -376,32 +482,40 @@ public final class QsPower {
     }
 
     private static void menu(final Context context) {
-        AlertDialog dialog = new AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Питание")
-                .setItems(new String[]{"Перезагрузка", "Recovery", "Bootloader"}, (d, which) -> {
-                    if (which == 0) {
-                        reboot(context, null);
-                    } else if (which == 1) {
-                        reboot(context, "recovery");
-                    } else {
-                        reboot(context, "bootloader");
-                    }
-                })
-                .setNegativeButton("Отмена", null)
-                .create();
-        lift(dialog);
-        dialog.show();
+        try {
+            AlertDialog dialog = new AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Питание")
+                    .setItems(new String[]{"Перезагрузка", "Recovery", "Bootloader"}, (d, which) -> {
+                        if (which == 0) {
+                            reboot(context, null);
+                        } else if (which == 1) {
+                            reboot(context, "recovery");
+                        } else {
+                            reboot(context, "bootloader");
+                        }
+                    })
+                    .setNegativeButton("Отмена", null)
+                    .create();
+            lift(dialog);
+            dialog.show();
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: меню перезагрузки не открылось");
+        }
     }
 
     private static void confirm(Context context, String title, String text, final String reason) {
-        AlertDialog dialog = new AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(title)
-                .setMessage(text)
-                .setNegativeButton("Отмена", null)
-                .setPositiveButton("Перезагрузить", (d, w) -> reboot(context, reason))
-                .create();
-        lift(dialog);
-        dialog.show();
+        try {
+            AlertDialog dialog = new AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(title)
+                    .setMessage(text)
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Перезагрузить", (d, w) -> reboot(context, reason))
+                    .create();
+            lift(dialog);
+            dialog.show();
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: подтверждение перезагрузки не открылось");
+        }
     }
 
     private static void lift(AlertDialog dialog) {
@@ -435,12 +549,8 @@ public final class QsPower {
         try {
             PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
-                try {
-                    java.lang.reflect.Method m = PowerManager.class.getMethod("goToSleep", long.class);
-                    m.invoke(pm, SystemClock.uptimeMillis());
-                } catch (Throwable t) {
-                    XposedHelpers.callMethod(pm, "goToSleep", SystemClock.uptimeMillis());
-                }
+                java.lang.reflect.Method m = PowerManager.class.getMethod("goToSleep", long.class);
+                m.invoke(pm, SystemClock.uptimeMillis());
             }
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: экран не погас");
@@ -465,61 +575,39 @@ public final class QsPower {
         }
     }
 
-    private static void drop(View root) {
-        if (!(root instanceof ViewGroup)) {
-            return;
-        }
-        ViewGroup group = (ViewGroup) root;
-        ArrayList<View> gone = new ArrayList<View>();
-        collectOurs(group, gone, 0);
-        for (int i = 0; i < gone.size(); i++) {
-            View view = gone.get(i);
-            if (view.getParent() instanceof ViewGroup) {
-                ((ViewGroup) view.getParent()).removeView(view);
-            }
-        }
-    }
-
-    private static void collectOurs(View view, ArrayList<View> out, int depth) {
-        if (view == null || depth > 12) {
-            return;
-        }
-        Object tag = view.getTag(TAG_KIND);
-        if (KIND_POWER.equals(tag) || KIND_EXTRA.equals(tag)) {
-            out.add(view);
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                collectOurs(group.getChildAt(i), out, depth + 1);
-            }
-        }
-    }
-
-    private static View findNamed(View view, int depth, String... bits) {
-        if (view == null || depth > 14) {
-            return null;
-        }
-        String name = nameOf(view);
-        String desc = "";
+    private static void drop(ViewGroup row) {
         try {
-            CharSequence raw = view.getContentDescription();
-            if (raw != null) {
-                desc = raw.toString().toLowerCase(java.util.Locale.ROOT);
+            ArrayList<View> gone = new ArrayList<View>();
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                Object tag = child.getTag(TAG_KIND);
+                if (KIND_POWER.equals(tag) || KIND_EXTRA.equals(tag)) {
+                    gone.add(child);
+                }
+            }
+            for (int i = 0; i < gone.size(); i++) {
+                row.removeView(gone.get(i));
             }
         } catch (Throwable ignored) {
         }
-        for (int i = 0; i < bits.length; i++) {
-            if (name.contains(bits[i]) || desc.contains(bits[i]) || desc.contains(ru(bits[i]))) {
-                if (view instanceof ImageView || view.isClickable()) {
-                    return view;
-                }
-            }
+    }
+
+    private static View findExact(View view, int depth) {
+        if (view == null || depth > 6) {
+            return null;
+        }
+        String name = nameOf(view);
+        if (exact(name) && (view instanceof ImageView || view.isClickable())) {
+            return view;
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                View hit = findNamed(group.getChildAt(i), depth + 1, bits);
+            int n = group.getChildCount();
+            if (n > 40) {
+                return null;
+            }
+            for (int i = 0; i < n; i++) {
+                View hit = findExact(group.getChildAt(i), depth + 1);
                 if (hit != null) {
                     return hit;
                 }
@@ -528,17 +616,16 @@ public final class QsPower {
         return null;
     }
 
-    private static String ru(String bit) {
-        if ("settings".equals(bit)) {
-            return "настрой";
+    private static boolean exact(String name) {
+        if (name == null || name.length() == 0) {
+            return false;
         }
-        if ("edit".equals(bit) || "customize".equals(bit)) {
-            return "редакт";
+        for (int i = 0; i < GEAR.length; i++) {
+            if (GEAR[i].equals(name)) {
+                return true;
+            }
         }
-        if ("user".equals(bit)) {
-            return "пользов";
-        }
-        return bit;
+        return false;
     }
 
     private static String nameOf(View view) {
@@ -553,27 +640,87 @@ public final class QsPower {
         }
     }
 
-    private static View climb(View view) {
-        View cur = view;
-        for (int i = 0; i < 8 && cur.getParent() instanceof View; i++) {
-            cur = (View) cur.getParent();
-        }
-        return cur;
-    }
-
     private static String stored(Context context, String key, String fallback) {
-        if (context == null) {
-            return fallback;
-        }
-        try {
-            Bundle bundle = context.getContentResolver().call(
-                    Uri.parse("content://ru.nickstokes215.settings1plus.prefs"), "get", key, null);
-            if (bundle != null && bundle.getString(key) != null && bundle.getString(key).trim().length() > 0) {
-                return bundle.getString(key).trim();
-            }
-        } catch (Throwable ignored) {
+        String fromFile = fileValue(key);
+        if (fromFile != null) {
+            return fromFile;
         }
         return fallback;
     }
 
+    private static String fileValue(String key) {
+        String xml = prefs();
+        if (xml == null || xml.length() == 0) {
+            return null;
+        }
+        String needle = "name=\"" + key + "\">";
+        int at = xml.indexOf(needle);
+        if (at < 0) {
+            return null;
+        }
+        int start = at + needle.length();
+        int end = xml.indexOf('<', start);
+        if (end < start) {
+            return null;
+        }
+        String value = xml.substring(start, end).trim();
+        if (value.length() == 0) {
+            return null;
+        }
+        return value.replace("\u0026quot;", "\"")
+                .replace("\u0026amp;", "\u0026")
+                .replace("\u0026lt;", "<")
+                .replace("\u0026gt;", ">");
+    }
+
+    private static String prefs() {
+        long now = SystemClock.uptimeMillis();
+        if (now - prefsAt < 1500L && prefsXml != null) {
+            return prefsXml;
+        }
+        prefsAt = now;
+        String[] paths = {
+                "/data/user/0/ru.nickstokes215.settings1plus/shared_prefs/targets.xml",
+                "/data/data/ru.nickstokes215.settings1plus/shared_prefs/targets.xml"
+        };
+        for (int i = 0; i < paths.length; i++) {
+            String text = read(paths[i]);
+            if (text != null) {
+                prefsXml = text;
+                return text;
+            }
+        }
+        prefsXml = "";
+        return "";
+    }
+
+    private static String read(String path) {
+        FileInputStream in = null;
+        try {
+            File file = new File(path);
+            if (!file.isFile() || file.length() > 200000L) {
+                return null;
+            }
+            in = new FileInputStream(file);
+            byte[] buf = new byte[(int) file.length()];
+            int got = 0;
+            while (got < buf.length) {
+                int n = in.read(buf, got, buf.length - got);
+                if (n < 0) {
+                    break;
+                }
+                got += n;
+            }
+            return new String(buf, 0, got, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (in != null) {
+                try {
+                    in.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
 }

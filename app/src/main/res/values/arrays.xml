@@ -9,6 +9,5 @@
         <item>com.oplus.uxdesign</item>
         <item>com.oplus.wirelesssettings</item>
         <item>com.oplus.notificationmanager</item>
-        <item>com.android.systemui</item>
     </string-array>
 </resources>
