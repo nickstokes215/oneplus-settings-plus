@@ -84,6 +84,7 @@ public final class QsLabels {
         }
         remember(view);
         ensureReceiver(view.getContext());
+        QsPower.offer(view);
     }
 
     private static String map(String raw) {

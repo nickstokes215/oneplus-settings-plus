@@ -200,7 +200,7 @@ public final class QsPower {
             QsLabels.scan(headerView);
         } catch (Throwable ignored) {
         }
-        boolean on = "1".equals(stored(context, "qs_power_on", "0"));
+        boolean on = "1".equals(stored(context, "qs_power_on", "1"));
         View gear = findExact(headerView, 0);
         ViewGroup row = gear != null && gear.getParent() instanceof ViewGroup
                 ? (ViewGroup) gear.getParent() : null;
@@ -211,11 +211,7 @@ public final class QsPower {
             return;
         }
         if (row == null || !rowOk(row)) {
-            if (!logged) {
-                logged = true;
-                XposedBridge.log("SettingsPlus: точный ряд шестерёнки не найден, шторку не трогаю, класс "
-                        + headerView.getClass().getName());
-            }
+            overlay(headerView, context);
             return;
         }
         if (!logged) {
@@ -238,18 +234,136 @@ public final class QsPower {
 
     private static boolean rowOk(ViewGroup row) {
         int n = row.getChildCount();
-        if (n < 1 || n > 12) {
+        if (n < 1 || n > 24) {
             return false;
         }
         String cls = row.getClass().getName();
-        if (cls.contains("Window") || cls.contains("Shade")) {
+        if (cls.contains("Window")) {
             return false;
         }
         int h = row.getHeight();
-        if (h > 0 && h > dp(row.getContext(), 160)) {
+        int screen = row.getContext().getResources().getDisplayMetrics().heightPixels;
+        if (h > 0 && h > screen / 2) {
             return false;
         }
         return true;
+    }
+
+    public static void offer(View any) {
+        if (any == null || !booted()) {
+            return;
+        }
+        try {
+            View top = any;
+            View cursor = any;
+            while (cursor != null) {
+                String name = cursor.getClass().getName();
+                if (name.contains("Shade") || name.contains("QSContainer") || name.contains("QuickStatus")) {
+                    top = cursor;
+                }
+                if (!(cursor.getParent() instanceof View)) {
+                    break;
+                }
+                cursor = (View) cursor.getParent();
+            }
+            apply(top);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void overlay(View from, Context context) {
+        try {
+            ViewGroup host = overlayHost(from);
+            if (host == null) {
+                return;
+            }
+            drop(host);
+            ImageView power = overlayButton(context, host, KIND_POWER, true);
+            if (power == null) {
+                return;
+            }
+            int size = sizePx(context, null);
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                    size, size, android.view.Gravity.TOP | android.view.Gravity.END);
+            lp.topMargin = dp(context, 8);
+            lp.setMarginEnd(dp(context, 56));
+            host.addView(power, lp);
+            power.bringToFront();
+            if ("1".equals(stored(context, "qs_extra_on", "0"))) {
+                ImageView extra = overlayButton(context, host, KIND_EXTRA, false);
+                if (extra != null) {
+                    android.widget.FrameLayout.LayoutParams extraLp = new android.widget.FrameLayout.LayoutParams(
+                            size, size, android.view.Gravity.TOP | android.view.Gravity.END);
+                    extraLp.topMargin = dp(context, 8);
+                    extraLp.setMarginEnd(dp(context, 56 + 44));
+                    host.addView(extra, extraLp);
+                    extra.bringToFront();
+                }
+            }
+            if (!logged) {
+                logged = true;
+                XposedBridge.log("SettingsPlus: кнопка легла поверх, класс " + host.getClass().getName());
+            }
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: наложение кнопки не вышло");
+        }
+    }
+
+    private static ViewGroup overlayHost(View from) {
+        View cursor = from;
+        ViewGroup frame = null;
+        while (cursor != null) {
+            if (cursor instanceof android.widget.FrameLayout) {
+                frame = (android.widget.FrameLayout) cursor;
+                String name = cursor.getClass().getName();
+                if (name.contains("Shade") || name.contains("QS") || name.contains("Header")) {
+                    return frame;
+                }
+            }
+            if (!(cursor.getParent() instanceof View)) {
+                break;
+            }
+            cursor = (View) cursor.getParent();
+        }
+        return frame;
+    }
+
+    private static ImageView overlayButton(Context context, ViewGroup host, String kind, boolean power) {
+        try {
+            ImageView view = new ImageView(context);
+            view.setTag(TAG_KIND, kind);
+            int size = sizePx(context, null);
+            view.setImageDrawable(icon(context, 0xFFF4F6F8, size, power));
+            view.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            int pad = padPx(context);
+            view.setPadding(pad, pad, pad, pad);
+            view.setContentDescription(power ? "Питание" : "Быстрая кнопка");
+            view.setClickable(true);
+            view.setElevation(dp(context, 8));
+            final boolean own = power;
+            view.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    try {
+                        act(v.getContext(), stored(v.getContext(), own ? "qs_power_click" : "qs_extra_click", own ? "menu" : "lock"));
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            view.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    try {
+                        act(v.getContext(), stored(v.getContext(), own ? "qs_power_long" : "qs_extra_click", own ? "reboot_menu" : "screenshot"));
+                    } catch (Throwable ignored) {
+                    }
+                    return true;
+                }
+            });
+            return view;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private static int dp(Context context, int value) {

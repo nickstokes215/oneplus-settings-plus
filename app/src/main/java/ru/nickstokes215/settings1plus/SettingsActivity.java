@@ -2027,9 +2027,9 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Кнопка питания", 20, true));
-        card.addView(body("Кнопка в углу раскрытой шторки. По умолчанию выключена и до загрузки телефона в шторку не лезет. Сборки 2.01 так не умела и могла уронить SystemUI в циклическую перезагрузку — её не ставить. Первый раз вручную отметить com.android.systemui в области модуля и перезапустить только SystemUI, не телефон."));
+        card.addView(body("Кнопка в углу раскрытой шторки. По умолчанию включена. Если ряда шестерёнки нет, ложится поверх в правый верхний угол. До загрузки телефона в шторку не лезет. Нужна галочка com.android.systemui и перезапуск только SystemUI."));
 
-        boolean on = "1".equals(TargetStore.get(this, "qs_power_on", "0"));
+        boolean on = !"0".equals(TargetStore.get(this, "qs_power_on", "1"));
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
         toggle.setText(on ? "Кнопка включена" : "Кнопка отключена");
