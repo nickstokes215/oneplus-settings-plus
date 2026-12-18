@@ -11,7 +11,13 @@ import android.os.Build;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.WindowManager;
 import android.widget.ProgressBar;
+import android.widget.TextView;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -157,17 +163,22 @@ public final class SliderPercent {
             return;
         }
         float density = view.getResources().getDisplayMetrics().density;
-        if (Math.min(width, height) < density * 22f) {
-            return;
-        }
         int percent = percentOf(view);
         if (percent < 0) {
-            if (!loggedMiss) {
+            if (!loggedMiss && !narrow(width, height, density)) {
                 loggedMiss = true;
                 XposedBridge.log("SettingsPlus: шкала без прогресса " + view.getClass().getName());
             }
             return;
         }
+        if (narrow(width, height, density)) {
+            if (kind == KIND_VOL) {
+                sideBubble(view, Integer.toString(percent) + "%");
+                remember(view);
+            }
+            return;
+        }
+        hideBubble(view);
         PrefsBus.pull(view.getContext());
         boolean dark = night(view.getContext());
         String label = Integer.toString(percent) + "%";
@@ -328,6 +339,167 @@ public final class SliderPercent {
         float numberWidth = PAINT.measureText(label);
         float numberBase = view.getPaddingTop() + height * numberY - (PAINT.ascent() + PAINT.descent()) / 2f;
         canvas.drawText(label, view.getPaddingLeft() + (width - numberWidth) / 2f, numberBase, PAINT);
+    }
+
+    private static TextView bubble;
+    private static WindowManager bubbleWm;
+    private static boolean bubbleOn;
+    private static WeakReference<View> bubbleHost;
+    private static String bubbleText = "";
+    private static int bubbleX = -1;
+    private static int bubbleY = -1;
+    private static long bubbleAt;
+    private static boolean bubbleFailed;
+    private static final Runnable BUBBLE_HIDE = new Runnable() {
+        @Override
+        public void run() {
+            if (SystemClock.uptimeMillis() - bubbleAt < 350L) {
+                return;
+            }
+            hideBubble(null);
+        }
+    };
+
+    private static boolean narrow(float width, float height, float density) {
+        return width < density * 96f && width < height;
+    }
+
+    private static void sideBubble(View bar, String text) {
+        if (bubbleFailed || bar == null || !bar.isAttachedToWindow() || !bar.isShown()) {
+            return;
+        }
+        try {
+            float density = bar.getResources().getDisplayMetrics().density;
+            int pad = Math.round(density * 10f);
+            if (bubble == null) {
+                TextView label = new TextView(bar.getContext());
+                label.setTextColor(night(bar.getContext()) ? 0xFFF4F6F8 : 0xFF101114);
+                label.setTypeface(Typeface.DEFAULT_BOLD);
+                label.setGravity(Gravity.CENTER);
+                label.setPadding(pad, Math.round(density * 6f), pad, Math.round(density * 6f));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(night(bar.getContext()) ? 0xF0101114 : 0xF2F4F6F8);
+                bg.setCornerRadius(density * 12f);
+                label.setBackground(bg);
+                bubble = label;
+                bubbleWm = bar.getContext().getSystemService(WindowManager.class);
+            }
+            float scale = scaleOf("qs_pct_scale");
+            bubble.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f * scale);
+            if (!text.equals(bubbleText)) {
+                bubbleText = text;
+                bubble.setText(text);
+            }
+            int[] loc = new int[2];
+            bar.getLocationOnScreen(loc);
+            int box = Math.round(density * 52f);
+            int x = loc[0] - box - pad;
+            if (x < pad) {
+                x = loc[0] + bar.getWidth() + pad;
+            }
+            int y = loc[1] + bar.getHeight() / 2 - box / 2;
+            if (y < 0) {
+                y = 0;
+            }
+            bubbleAt = SystemClock.uptimeMillis();
+            bubbleHost = new WeakReference<View>(bar);
+            final int placeX = x;
+            final int placeY = y;
+            if (bubbleQueued) {
+                return;
+            }
+            bubbleQueued = true;
+            bar.post(new Runnable() {
+                @Override
+                public void run() {
+                    bubbleQueued = false;
+                    showBubble(placeX, placeY);
+                }
+            });
+        } catch (Throwable t) {
+            bubbleFailed = true;
+            hideBubble(null);
+            XposedBridge.log("SettingsPlus: окошко узкой громкости не встало");
+            XposedBridge.log(t);
+        }
+    }
+
+    private static boolean bubbleQueued;
+
+    private static void showBubble(int x, int y) {
+        if (bubble == null || bubbleFailed) {
+            return;
+        }
+        try {
+            WindowManager.LayoutParams lp = bubbleParams(x, y);
+            if (!bubbleOn) {
+                bubbleWm.addView(bubble, lp);
+                bubbleOn = true;
+                XposedBridge.log("SettingsPlus: окошко узкой громкости");
+            } else if (Math.abs(x - bubbleX) > 2 || Math.abs(y - bubbleY) > 2 || !bubbleText.equals(bubble.getText())) {
+                bubbleWm.updateViewLayout(bubble, lp);
+            }
+            bubbleX = x;
+            bubbleY = y;
+            bubble.removeCallbacks(BUBBLE_HIDE);
+            bubble.postDelayed(BUBBLE_HIDE, 420L);
+        } catch (Throwable first) {
+            try {
+                WindowManager.LayoutParams lp = bubbleParams(x, y);
+                lp.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+                if (!bubbleOn) {
+                    bubbleWm.addView(bubble, lp);
+                    bubbleOn = true;
+                } else {
+                    bubbleWm.updateViewLayout(bubble, lp);
+                }
+                bubbleX = x;
+                bubbleY = y;
+            } catch (Throwable second) {
+                bubbleFailed = true;
+                hideBubble(null);
+                XposedBridge.log("SettingsPlus: окошко узкой громкости не встало");
+                XposedBridge.log(second);
+            }
+        }
+    }
+
+    private static WindowManager.LayoutParams bubbleParams(int x, int y) {
+        // 2020 — TYPE_VOLUME_OVERLAY, скрытый тип окна громкости. В публичном SDK его нет.
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                2020,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = x;
+        lp.y = y;
+        lp.setTitle("settings1plus-volume");
+        return lp;
+    }
+
+    private static void hideBubble(View host) {
+        if (host != null && bubbleHost != null && bubbleHost.get() != null && bubbleHost.get() != host) {
+            return;
+        }
+        bubbleText = "";
+        bubbleX = -1;
+        bubbleY = -1;
+        bubbleHost = null;
+        if (!bubbleOn || bubble == null || bubbleWm == null) {
+            bubbleOn = false;
+            return;
+        }
+        try {
+            bubble.removeCallbacks(BUBBLE_HIDE);
+            bubbleWm.removeViewImmediate(bubble);
+        } catch (Throwable ignored) {
+        }
+        bubbleOn = false;
     }
 
     private static int percentOf(View view) {
