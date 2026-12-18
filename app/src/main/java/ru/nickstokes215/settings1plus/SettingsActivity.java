@@ -38,6 +38,14 @@ public class SettingsActivity extends Activity {
     private TextView xposedPackage;
     private ScrollView scrollView;
     private LinearLayout userHost;
+
+    private int bgColor = 0xFF101114;
+    private int cardColor = 0xFF1C1E22;
+    private int titleColor = 0xFFF4F6F8;
+    private int bodyColor = 0xFFC5CBD4;
+    private int fieldColor = 0xFF121418;
+    private int fieldStroke = 0xFF3A3E46;
+    private int dividerColor = 0xFF343A44;
     private Switch airplaneSwitch;
     private final java.util.Map<String, LinearLayout> iconRows = new java.util.HashMap<>();
     private final java.util.Map<String, Button> galleryButtons = new java.util.HashMap<>();
@@ -81,11 +89,12 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        applyTheme();
 
         ScrollView scroll = new ScrollView(this);
         scrollView = scroll;
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xFF101114);
+        scroll.setBackgroundColor(bgColor);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -112,6 +121,7 @@ public class SettingsActivity extends Activity {
         secondary.addView(backupCard());
         secondary.addView(qsNamesEntry(), cardGap());
         secondary.addView(pctCard(), cardGap());
+        secondary.addView(themeCard(), cardGap());
 
         Button resetAll = button("Сбросить все настройки модуля", 0xFFFFD6D6, 0xFF8C2F2F);
         resetAll.setOnClickListener(v -> confirmResetAll());
@@ -126,21 +136,20 @@ public class SettingsActivity extends Activity {
         kill.setOnClickListener(v -> restartSettings());
         Button launcher = button("Лаунчер", 0xFF101114, 0xFF8ED45A);
         launcher.setOnClickListener(v -> restartLauncher());
-        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        half.topMargin = dp(6);
-        restarts.addView(kill, half);
-        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        half2.topMargin = dp(6);
-        half2.leftMargin = dp(8);
-        restarts.addView(launcher, half2);
-        secondary.addView(restarts);
-
-        Button systemui = button("Перезапустить SystemUI", 0xFF101114, 0xFF8ED45A);
+        Button systemui = button("SystemUI", 0xFF101114, 0xFF6AB4E7);
         systemui.setOnClickListener(v -> restartSystemUi());
-        LinearLayout.LayoutParams systemLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        systemLp.topMargin = dp(8);
-        secondary.addView(systemui, systemLp);
+        LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        third.topMargin = dp(6);
+        restarts.addView(kill, third);
+        LinearLayout.LayoutParams third2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        third2.topMargin = dp(6);
+        third2.leftMargin = dp(8);
+        restarts.addView(launcher, third2);
+        LinearLayout.LayoutParams third3 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        third3.topMargin = dp(6);
+        third3.leftMargin = dp(8);
+        restarts.addView(systemui, third3);
+        secondary.addView(restarts);
 
         TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.oplus.notificationmanager. «Лаунчер» гасит лаунчер и открывает домашний экран. «SystemUI» перезапускает шторку: это нужно один раз после обновления модуля. Тумблеры процентов после этого применяются без нового перезапуска.");
         hint.setPadding(0, dp(10), 0, dp(8));
@@ -160,11 +169,16 @@ public class SettingsActivity extends Activity {
             root.addView(secondary);
         }
 
+        TextView version = body(versionLine());
+        version.setGravity(Gravity.CENTER);
+        version.setPadding(0, dp(18), 0, dp(8));
+        root.addView(version);
+
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(0xFF101114);
+        frame.setBackgroundColor(bgColor);
         frame.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1976,7 +1990,7 @@ public class SettingsActivity extends Activity {
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
         toggle.setText(on ? title + ": включено" : title + ": выключено");
-        toggle.setTextColor(0xFFF4F6F8);
+        toggle.setTextColor(titleColor);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         toggle.setPadding(0, dp(8), 0, 0);
         toggle.setOnCheckedChangeListener((button, checked) -> {
@@ -2002,6 +2016,10 @@ public class SettingsActivity extends Activity {
             item.setOnClickListener(v -> {
                 TargetStore.put(this, key, value);
                 PrefsBus.send(this);
+                if ("theme_mode".equals(key)) {
+                    recreate();
+                    return;
+                }
                 for (int c = 0; c < row.getChildCount(); c++) {
                     View child = row.getChildAt(c);
                     if (child instanceof Button) {
@@ -2034,7 +2052,7 @@ public class SettingsActivity extends Activity {
         airplaneSwitch = toggle;
         toggle.setChecked(on);
         toggle.setText(on ? "Диалог включён" : "Диалог отключён");
-        toggle.setTextColor(0xFFF4F6F8);
+        toggle.setTextColor(titleColor);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         toggle.setPadding(0, dp(8), 0, 0);
         toggle.setOnCheckedChangeListener((button, checked) -> saveAirplaneConfirm(checked));
@@ -2052,7 +2070,7 @@ public class SettingsActivity extends Activity {
         Switch pass = new Switch(this);
         pass.setChecked(passOn);
         pass.setText(passOn ? "Строка включена" : "Строка отключена");
-        pass.setTextColor(0xFFF4F6F8);
+        pass.setTextColor(titleColor);
         pass.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         pass.setPadding(0, dp(8), 0, 0);
         pass.setOnCheckedChangeListener((button, checked) -> {
@@ -2076,7 +2094,7 @@ public class SettingsActivity extends Activity {
         int inner = dp(16);
         card.setPadding(inner, inner, inner, inner);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF1C1E22);
+        bg.setColor(cardColor);
         bg.setCornerRadius(dp(18));
         card.setBackground(bg);
         return card;
@@ -2100,7 +2118,7 @@ public class SettingsActivity extends Activity {
     private TextView title(String text, int sp, boolean bold) {
         TextView view = new TextView(this);
         view.setText(text);
-        view.setTextColor(0xFFF4F6F8);
+        view.setTextColor(titleColor);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         if (bold) {
             view.setTypeface(Typeface.DEFAULT_BOLD);
@@ -2111,7 +2129,7 @@ public class SettingsActivity extends Activity {
     private TextView body(String text) {
         TextView view = new TextView(this);
         view.setText(text);
-        view.setTextColor(0xFFC5CBD4);
+        view.setTextColor(bodyColor);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         return view;
     }
@@ -2120,13 +2138,13 @@ public class SettingsActivity extends Activity {
         EditText edit = new EditText(this);
         edit.setText(value);
         edit.setSingleLine(true);
-        edit.setTextColor(0xFFF4F6F8);
+        edit.setTextColor(titleColor);
         edit.setHintTextColor(0xFF7E8694);
         edit.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF121418);
+        bg.setColor(fieldColor);
         bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1), 0xFF3A3E46);
+        bg.setStroke(dp(1), fieldStroke);
         edit.setBackground(bg);
         return edit;
     }
@@ -2143,6 +2161,51 @@ public class SettingsActivity extends Activity {
         bg.setCornerRadius(dp(12));
         button.setBackground(bg);
         return button;
+    }
+
+    private void applyTheme() {
+        String mode = TargetStore.get(this, "theme_mode", "dark");
+        boolean light;
+        if ("light".equals(mode)) {
+            light = true;
+        } else if ("system".equals(mode)) {
+            int night = getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+            light = night == android.content.res.Configuration.UI_MODE_NIGHT_NO;
+        } else {
+            light = false;
+        }
+        if (light) {
+            bgColor = 0xFFF6F7F9;
+            cardColor = 0xFFFFFFFF;
+            titleColor = 0xFF101114;
+            bodyColor = 0xFF3A4150;
+            fieldColor = 0xFFF0F2F5;
+            fieldStroke = 0xFFD0D5DE;
+            dividerColor = 0xFFE4E7ED;
+        }
+    }
+
+    private LinearLayout themeCard() {
+        LinearLayout card = card();
+        card.addView(label("Оформление"));
+        card.addView(title("Тема", 20, true));
+        card.addView(body("Тёмная, светлая или как в системе. Смена применяется сразу."));
+        String current = TargetStore.get(this, "theme_mode", "dark");
+        choiceRow(card, "Тема", "theme_mode", "dark",
+                new String[]{"dark", "light", "system"},
+                new String[]{"Тёмная", "Светлая", "Система"});
+        return card;
+    }
+
+    private String versionLine() {
+        try {
+            String name = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            if (name != null && name.length() > 0) {
+                return "Настройки 1+ · " + name;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "Настройки 1+";
     }
 
     private LinearLayout.LayoutParams topGap() {

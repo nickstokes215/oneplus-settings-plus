@@ -36,23 +36,28 @@ public final class QsNamesActivity extends Activity {
         scroll.setFillViewport(true);
         int pad = dp(20);
         scroll.setPadding(pad, pad, pad, pad);
-        scroll.setBackgroundColor(0xFF101114);
+        boolean light = lightTheme();
+        int bg = light ? 0xFFF6F7F9 : 0xFF101114;
+        int title = light ? 0xFF101114 : 0xFFF4F6F8;
+        int body = light ? 0xFF3A4150 : 0xFFC5CBD4;
+        int cardBg = light ? 0xFFFFFFFF : 0xFF1A1D22;
+        scroll.setBackgroundColor(bg);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text("Названия быстрых настроек", 24, true, 0xFFF4F6F8);
-        root.addView(title);
-        TextView lead = text("Первая строка и вторая. Пустая вторая — подпись в одну строку. Пока замена выключена, плитка остаётся системной. Стрелки у пунктов не трогаются.", 14, false, 0xFFC5CBD4);
+        TextView titleView = text("Названия быстрых настроек", 24, true, title);
+        root.addView(titleView);
+        TextView lead = text("Первая строка и вторая. Пустая вторая — подпись в одну строку. Пока замена выключена, плитка остаётся системной. Стрелки у пунктов не трогаются.", 14, false, body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF1A1D22);
-        bg.setCornerRadius(dp(16));
-        card.setBackground(bg);
+        GradientDrawable bgDrawable = new GradientDrawable();
+        bgDrawable.setColor(cardBg);
+        bgDrawable.setCornerRadius(dp(16));
+        card.setBackground(bgDrawable);
         for (int i = 0; i < ROWS.length; i++) {
             addRow(card, ROWS[i]);
         }
@@ -91,7 +96,7 @@ public final class QsNamesActivity extends Activity {
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
         toggle.setText(on ? "Замена включена" : "Замена выключена");
-        toggle.setTextColor(0xFFF4F6F8);
+        toggle.setTextColor(lightTheme() ? 0xFF101114 : 0xFFF4F6F8);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         EditText first = field(line1, "Первая строка");
         EditText second = field(line2, "Вторая строка");
@@ -149,19 +154,32 @@ public final class QsNamesActivity extends Activity {
     }
 
     private EditText field(String value, String hint) {
+        boolean light = lightTheme();
         EditText edit = new EditText(this);
         edit.setText(value);
         edit.setHint(hint);
         edit.setSingleLine(true);
-        edit.setTextColor(0xFFF4F6F8);
+        edit.setTextColor(light ? 0xFF101114 : 0xFFF4F6F8);
         edit.setHintTextColor(0xFF7E8694);
         edit.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF121418);
+        bg.setColor(light ? 0xFFF0F2F5 : 0xFF121418);
         bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1), 0xFF3A3E46);
+        bg.setStroke(dp(1), light ? 0xFFD0D5DE : 0xFF3A3E46);
         edit.setBackground(bg);
         return edit;
+    }
+
+    private boolean lightTheme() {
+        String mode = TargetStore.get(this, "theme_mode", "dark");
+        if ("light".equals(mode)) {
+            return true;
+        }
+        if ("system".equals(mode)) {
+            int night = getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+            return night == android.content.res.Configuration.UI_MODE_NIGHT_NO;
+        }
+        return false;
     }
 
     private LinearLayout.LayoutParams gap() {

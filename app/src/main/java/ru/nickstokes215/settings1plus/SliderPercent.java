@@ -172,7 +172,7 @@ public final class SliderPercent {
             return;
         }
         if (narrow(width, height, density)) {
-            if (kind == KIND_VOL) {
+            if (kind == KIND_VOL && !inShade(view)) {
                 sideBubble(view, Integer.toString(percent) + "%");
                 remember(view);
             }
@@ -353,7 +353,7 @@ public final class SliderPercent {
     private static final Runnable BUBBLE_HIDE = new Runnable() {
         @Override
         public void run() {
-            if (SystemClock.uptimeMillis() - bubbleAt < 350L) {
+            if (SystemClock.uptimeMillis() - bubbleAt < 3900L) {
                 return;
             }
             hideBubble(null);
@@ -362,6 +362,24 @@ public final class SliderPercent {
 
     private static boolean narrow(float width, float height, float density) {
         return width < density * 96f && width < height;
+    }
+
+    private static boolean inShade(View view) {
+        View cursor = view;
+        for (int i = 0; i < 12 && cursor != null; i++) {
+            String name = cursor.getClass().getName().toLowerCase(Locale.ROOT);
+            String id = entry(cursor);
+            if (name.contains("shade") || name.contains("qspanel") || name.contains("quicksettings")
+                    || name.contains("notificationpanel") || name.contains("qscontainer")
+                    || id.contains("shade") || id.contains("qs_panel") || id.contains("quick_settings")) {
+                return true;
+            }
+            if (!(cursor.getParent() instanceof View)) {
+                break;
+            }
+            cursor = (View) cursor.getParent();
+        }
+        return false;
     }
 
     private static void sideBubble(View bar, String text) {
@@ -442,7 +460,7 @@ public final class SliderPercent {
             bubbleX = x;
             bubbleY = y;
             bubble.removeCallbacks(BUBBLE_HIDE);
-            bubble.postDelayed(BUBBLE_HIDE, 420L);
+            bubble.postDelayed(BUBBLE_HIDE, 4000L);
         } catch (Throwable first) {
             try {
                 WindowManager.LayoutParams lp = bubbleParams(x, y);
