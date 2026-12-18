@@ -165,18 +165,18 @@ public final class SliderPercent {
         float density = view.getResources().getDisplayMetrics().density;
         int percent = percentOf(view);
         if (percent < 0) {
-            if (!loggedMiss && !miniStrip(width, height, density)) {
+            if (!loggedMiss && !tooThinForText(view, width, height, density)) {
                 loggedMiss = true;
                 XposedBridge.log("SettingsPlus: шкала без прогресса " + view.getClass().getName());
             }
             return;
         }
-        if (kind == KIND_VOL && miniStrip(width, height, density) && !inShade(view)) {
+        if (kind == KIND_VOL && tooThinForText(view, width, height, density) && !inShade(view)) {
             sideBubble(view, Integer.toString(percent) + "%");
             remember(view);
             return;
         }
-        if (kind == KIND_VOL && miniStrip(width, height, density)) {
+        if (kind == KIND_VOL && tooThinForText(view, width, height, density)) {
             return;
         }
         hideBubble(view);
@@ -361,9 +361,18 @@ public final class SliderPercent {
         }
     };
 
-    /** Только схлопнутая вертикальная палочка громкости. Обычная шкала, даже вертикальная, сюда не входит. */
-    private static boolean miniStrip(float width, float height, float density) {
-        return width < density * 40f && height > width * 2.4f;
+    /** Тонкая вертикальная полоска: слово «Громкость» в неё не влезает читаемо. */
+    private static boolean tooThinForText(View view, float width, float height, float density) {
+        if (width >= density * 72f) {
+            return false;
+        }
+        if (height < width * 1.6f) {
+            return false;
+        }
+        float minReadable = density * 11f;
+        PAINT.setTextSize(minReadable);
+        float wordWidth = PAINT.measureText("Громкость");
+        return wordWidth > width * 0.9f;
     }
 
     private static boolean inShade(View view) {
