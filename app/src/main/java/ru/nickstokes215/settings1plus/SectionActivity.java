@@ -72,10 +72,11 @@ public class SectionActivity extends Activity {
         rows.clear();
         rows.addAll(SectionMap.parseLayout(section, TargetStore.get(this, SectionMap.layoutKey(section), "")));
 
+        Look.apply(this);
         ScrollView scroll = new ScrollView(this);
         scrollView = scroll;
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xFF101114);
+        scroll.setBackgroundColor(Look.bg);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
 
@@ -102,13 +103,13 @@ public class SectionActivity extends Activity {
         root.addView(list);
 
         if (folder || !SectionMap.plain(section)) {
-        Button gap = button("Отступ", 0xFF101114, 0xFFE7C36A);
+        Button gap = button("Отступ", Look.onAccent, Look.accent);
         gap.setOnClickListener(v -> insert(HomeOrder.GAP));
         root.addView(gap, topGap());
-        Button sep = button("Разделитель", 0xFFE6E6E6, 0xFF2A2D33);
+        Button sep = button("Разделитель", Look.text, Look.chip);
         sep.setOnClickListener(v -> insert(SectionMap.sepToken("")));
         root.addView(sep, topGap());
-        Button app = button("Своё приложение", 0xFF101114, 0xFF8ED45A);
+        Button app = button("Своё приложение", Look.onAccent, Look.accent);
         app.setOnClickListener(v -> {
             Intent intent = new Intent(this, AddEntryActivity.class);
             intent.putExtra("section", section);
@@ -118,7 +119,7 @@ public class SectionActivity extends Activity {
         }
 
         if (!folder) {
-        Button mesh = button("Сетка как на экране", 0xFFE7C36A, 0xFF1C1E22);
+        Button mesh = button("Сетка как на экране", Look.accent, Look.card);
         mesh.setOnClickListener(v -> {
             rows.clear();
             rows.addAll(SectionMap.defaultLayout(section));
@@ -129,18 +130,18 @@ public class SectionActivity extends Activity {
         root.addView(mesh, topGap());
         }
 
-        Button restart = button("Перезапуск Настроек", 0xFF101114, 0xFFE7C36A);
+        Button restart = button("Перезапуск Настроек", Look.onAccent, Look.accent);
         restart.setOnClickListener(v -> restartSettings());
         root.addView(restart, topGap());
         TextView restartHint = body("От root. Гасит Настройки, беспроводные настройки и менеджер уведомлений. Процесс телефона не трогает, связь из-за этой кнопки не пропадает. Менеджер нужен, чтобы скрытие и имена на экране уведомлений перечитались.");
-        restartHint.setTextColor(0xFF8E96A3);
+        restartHint.setTextColor(Look.muted);
         restartHint.setPadding(0, dp(8), 0, dp(12));
         root.addView(restartHint);
 
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(0xFF101114);
+        frame.setBackgroundColor(Look.bg);
         frame.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         Screen.apply(this, scroll);
@@ -178,7 +179,7 @@ public class SectionActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(12), dp(12), dp(12), dp(12));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF1A1D22);
+        bg.setColor(Look.card);
         bg.setCornerRadius(dp(16));
         box.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -197,20 +198,20 @@ public class SectionActivity extends Activity {
 
         if (SectionMap.isDyn(token)) {
             GradientDrawable mark = new GradientDrawable();
-            mark.setColor(0xFF1A1D22);
+            mark.setColor(Look.card);
             mark.setCornerRadius(dp(16));
-            mark.setStroke(dp(1), 0xFF3A3E46);
+            mark.setStroke(dp(1), Look.stroke);
             box.setBackground(mark);
             col.addView(label("Динамический элемент"));
             TextView hint = body(SectionMap.dynText(token));
-            hint.setTextColor(0xFF8E96A3);
+            hint.setTextColor(Look.muted);
             col.addView(hint);
             return box;
         } else if (SectionMap.isCap(token)) {
             GradientDrawable mark = new GradientDrawable();
-            mark.setColor(0xFF2C261C);
+            mark.setColor(Look.mark);
             mark.setCornerRadius(dp(16));
-            mark.setStroke(dp(1), 0xFFE7C36A);
+            mark.setStroke(dp(1), Look.accent);
             box.setBackground(mark);
             String id = SectionMap.capId(token);
             box.addView(label("ntf_place".equals(id) ? "Блок из трёх карточек" : "Отступ"));
@@ -222,7 +223,7 @@ public class SectionActivity extends Activity {
                 markCustom();
             }));
             TextView hint = body(SectionMap.capNote(id));
-            hint.setTextColor(0xFF8E96A3);
+            hint.setTextColor(Look.muted);
             hint.setPadding(0, dp(6), 0, 0);
             box.addView(hint);
             if ("1".equals(TargetStore.get(this, SectionMap.hideKey(section, id), ""))) {
@@ -230,13 +231,13 @@ public class SectionActivity extends Activity {
             }
         } else if (SectionMap.isBrk(token)) {
             GradientDrawable mark = new GradientDrawable();
-            mark.setColor(0xFF2C261C);
+            mark.setColor(Look.mark);
             mark.setCornerRadius(dp(16));
-            mark.setStroke(dp(1), 0xFFE7C36A);
+            mark.setStroke(dp(1), Look.accent);
             box.setBackground(mark);
             box.addView(label("Отступ. Здесь на телефоне кончается карточка"));
             TextView hint = body("Пункты выше и ниже живут в разных серых карточках. Убрать границу — склеить их, когда слой уже включён.");
-            hint.setTextColor(0xFF8E96A3);
+            hint.setTextColor(Look.muted);
             box.addView(hint);
         } else if (HomeOrder.isGap(token)) {
             markAdded(box);
@@ -262,7 +263,7 @@ public class SectionActivity extends Activity {
             box.addView(nameField(token, custom.length() == 0 ? original : custom, original));
             if (app != null && app.pkg.length() > 0) {
                 TextView pkg = body(app.pkg);
-                pkg.setTextColor(0xFF8E96A3);
+                pkg.setTextColor(Look.muted);
                 box.addView(pkg);
             }
             String summary = TargetStore.get(this, SectionMap.summaryKey(section, token), "");
@@ -275,7 +276,7 @@ public class SectionActivity extends Activity {
             String extra = SectionMap.note(token);
             if (extra.length() > 0) {
                 TextView note = body(extra);
-                note.setTextColor(0xFF8E96A3);
+                note.setTextColor(Look.muted);
                 note.setPadding(0, 0, 0, dp(6));
                 box.addView(note);
             }
@@ -286,14 +287,14 @@ public class SectionActivity extends Activity {
                 }
                 String shown = "ntfm_bubble".equals(token) ? NotifyPatch.BUBBLE_TITLE : original;
                 TextView fixed = body(shown);
-                fixed.setTextColor(0xFFF4F6F8);
+                fixed.setTextColor(Look.text);
                 fixed.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
                 box.addView(fixed);
                 String lockNote = "ntfm_bubble".equals(token)
                         ? "На телефоне было «Bubble-уведомления». Имя заменяется само, поле закрыто."
                         : "Имя системное. Здесь его не меняем.";
                 TextView lockedNote = body(lockNote);
-                lockedNote.setTextColor(0xFF8E96A3);
+                lockedNote.setTextColor(Look.muted);
                 lockedNote.setPadding(0, dp(6), 0, 0);
                 box.addView(lockedNote);
             } else {
@@ -320,7 +321,7 @@ public class SectionActivity extends Activity {
                     lockedText = "Здесь живой статус. Его не заменяем, чтобы было видно реальное состояние.";
                 }
                 TextView locked = body(lockedText);
-                locked.setTextColor(0xFF8E96A3);
+                locked.setTextColor(Look.muted);
                 locked.setPadding(0, dp(6), 0, 0);
                 box.addView(locked);
             } else {
@@ -411,7 +412,7 @@ public class SectionActivity extends Activity {
             box.addView(actions, actionsLp);
         }
         if ("ntf_other".equals(token)) {
-            Button door = button("Состав экрана", 0xFF101114, 0xFFE7C36A);
+            Button door = button("Состав экрана", Look.onAccent, Look.accent);
             door.setOnClickListener(v -> {
                 Intent intent = new Intent(this, SectionActivity.class);
                 intent.putExtra("section", "ntf_more");
@@ -425,9 +426,9 @@ public class SectionActivity extends Activity {
     /** Свой отступ, разделитель и своё приложение. Золото, не серый системный пункт. */
     private void markAdded(LinearLayout box) {
         GradientDrawable mark = new GradientDrawable();
-        mark.setColor(0xFF3A2E14);
+        mark.setColor(Look.mark);
         mark.setCornerRadius(dp(16));
-        mark.setStroke(dp(2), 0xFFE7C36A);
+        mark.setStroke(dp(2), Look.accent);
         box.setBackground(mark);
     }
 
@@ -445,11 +446,11 @@ public class SectionActivity extends Activity {
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setPadding(0, dp(8), 0, 0);
         TextView caption = body("Шрифт названия");
-        caption.setTextColor(0xFFB7BDC7);
+        caption.setTextColor(Look.muted);
         line.addView(caption, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final int[] size = new int[] {HomeOrder.clampSize(initial)};
         final TextView value = body(String.valueOf(size[0]));
-        value.setTextColor(0xFFF4F6F8);
+        value.setTextColor(Look.text);
         value.setGravity(Gravity.CENTER);
         value.setMinWidth(dp(36));
         Button minus = tiny("−");
@@ -661,7 +662,7 @@ public class SectionActivity extends Activity {
 
     private TextView label(String text) {
         TextView view = body(text);
-        view.setTextColor(0xFF8E96A3);
+        view.setTextColor(Look.muted);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         view.setPadding(0, 0, 0, dp(6));
         return view;
@@ -670,7 +671,7 @@ public class SectionActivity extends Activity {
     private TextView title(String text, int sp) {
         TextView view = new TextView(this);
         view.setText(text);
-        view.setTextColor(0xFFF4F6F8);
+        view.setTextColor(Look.text);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         view.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         return view;
@@ -679,7 +680,7 @@ public class SectionActivity extends Activity {
     private TextView body(String text) {
         TextView view = new TextView(this);
         view.setText(text);
-        view.setTextColor(0xFFC5CBD4);
+        view.setTextColor(Look.body);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         return view;
     }
@@ -689,13 +690,13 @@ public class SectionActivity extends Activity {
         edit.setText(value);
         edit.setHint(hint);
         edit.setSingleLine(true);
-        edit.setTextColor(0xFFF4F6F8);
-        edit.setHintTextColor(0xFF7E8694);
+        edit.setTextColor(Look.text);
+        edit.setHintTextColor(Look.muted);
         edit.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF121418);
+        bg.setColor(Look.field);
         bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1), 0xFF3A3E46);
+        bg.setStroke(dp(1), Look.stroke);
         edit.setBackground(bg);
         return edit;
     }
@@ -710,6 +711,7 @@ public class SectionActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(fill);
         bg.setCornerRadius(dp(12));
+        bg.setStroke(dp(1), Look.stroke);
         button.setBackground(bg);
         return button;
     }
@@ -718,12 +720,12 @@ public class SectionActivity extends Activity {
         Button button = new Button(this);
         button.setText(text);
         button.setAllCaps(false);
-        button.setTextColor(0xFFE6E6E6);
+        button.setTextColor(Look.text);
         button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         button.setMinWidth(dp(72));
         button.setMinimumHeight(dp(36));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF2A2D33);
+        bg.setColor(Look.chip);
         bg.setCornerRadius(dp(10));
         button.setBackground(bg);
         return button;
@@ -739,7 +741,7 @@ public class SectionActivity extends Activity {
     private TextView dragHandle(View row) {
         TextView handle = new TextView(this);
         handle.setText("⋮⋮");
-        handle.setTextColor(0xFF9AA0A8);
+        handle.setTextColor(Look.muted);
         handle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         handle.setGravity(android.view.Gravity.CENTER);
         handle.setMinWidth(dp(48));
@@ -912,7 +914,7 @@ public class SectionActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12), dp(12), dp(12), dp(12));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF1A1D22);
+        bg.setColor(Look.card);
         bg.setCornerRadius(dp(16));
         card.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -921,13 +923,13 @@ public class SectionActivity extends Activity {
         card.setLayoutParams(lp);
         card.addView(label("Режим работы"));
         TextView note = body("Оба метода ничего не прячут сами. Прячет кнопка «Скрыть» у пункта. Метод 1 узнаёт экран уведомлений: так скрытие сработало после перезапуска менеджера уведомлений. Метод 2 прячет те же строки по самому тексту, если экран не узнался. По умолчанию метод 1.");
-        note.setTextColor(0xFF8E96A3);
+        note.setTextColor(Look.muted);
         card.addView(note);
         LinearLayout line = new LinearLayout(this);
         line.setOrientation(LinearLayout.HORIZONTAL);
         line.setPadding(0, dp(10), 0, 0);
-        method1 = button("Метод 1", 0xFFE6E6E6, 0xFF2A2D33);
-        method2 = button("Метод 2", 0xFFE6E6E6, 0xFF2A2D33);
+        method1 = button("Метод 1", Look.text, Look.chip);
+        method2 = button("Метод 2", Look.text, Look.chip);
         method1.setOnClickListener(v -> saveMode(false));
         method2.setOnClickListener(v -> saveMode(true));
         line.addView(method1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -958,9 +960,9 @@ public class SectionActivity extends Activity {
         if (button == null) {
             return;
         }
-        button.setTextColor(on ? 0xFF101114 : 0xFFE6E6E6);
+        button.setTextColor(on ? Look.bg : Look.text);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(on ? 0xFFE7C36A : 0xFF2A2D33);
+        bg.setColor(on ? Look.accent : Look.chip);
         bg.setCornerRadius(dp(12));
         button.setBackground(bg);
     }

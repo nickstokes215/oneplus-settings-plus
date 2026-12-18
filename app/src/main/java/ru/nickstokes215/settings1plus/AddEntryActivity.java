@@ -32,17 +32,18 @@ public class AddEntryActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Look.apply(this);
         TargetStore.clear(this, DRAFT);
         String kind = getIntent().getStringExtra("kind");
         boolean folderMode = "folder".equals(kind);
         icon = IconPack.asset(folderMode ? "ic_neon_sys_folder.png" : "ic_neon_sys_apps.png");
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF101114);
+        root.setBackgroundColor(Look.bg);
 
         TextView header = new TextView(this);
         header.setText(folderMode ? "Новый раздел" : "Новый пункт");
-        header.setTextColor(0xFFF4F6F8);
+        header.setTextColor(Look.text);
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
         root.addView(header);
 
@@ -54,26 +55,26 @@ public class AddEntryActivity extends Activity {
                 : forSection
                 ? "Имя и приложение в этом разделе. Значок здесь не выбирается: в подменю его нет. После сохранения перезапусти Настройки."
                 : "Имя на главной Настроек, приложение и значок. После сохранения перезапусти Настройки.");
-        lead.setTextColor(0xFFB7BDC7);
+        lead.setTextColor(Look.body);
         lead.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         lead.setPadding(0, dp(8), 0, dp(16));
         root.addView(lead);
 
         nameField = new EditText(this);
         nameField.setHint("Название");
-        nameField.setHintTextColor(0xFF7E8694);
-        nameField.setTextColor(0xFFF4F6F8);
+        nameField.setHintTextColor(Look.muted);
+        nameField.setTextColor(Look.text);
         nameField.setSingleLine(true);
         nameField.setPadding(dp(12), dp(10), dp(12), dp(10));
-        nameField.setBackgroundColor(0xFF1C1E22);
+        nameField.setBackgroundColor(Look.card);
         root.addView(nameField);
 
         if (!folderMode) {
         Button pick = new Button(this);
         pick.setAllCaps(false);
         pick.setText("Выбрать приложение");
-        pick.setTextColor(0xFF101114);
-        pick.setBackgroundColor(0xFFE7C36A);
+        pick.setTextColor(Look.onAccent);
+        pick.setBackgroundColor(Look.accent);
         LinearLayout.LayoutParams pickLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         pickLp.topMargin = dp(12);
@@ -87,7 +88,7 @@ public class AddEntryActivity extends Activity {
 
         pkgView = new TextView(this);
         pkgView.setText("Пакет не выбран");
-        pkgView.setTextColor(0xFF9AA0A6);
+        pkgView.setTextColor(Look.muted);
         pkgView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         pkgView.setPadding(0, dp(8), 0, dp(12));
         root.addView(pkgView);
@@ -96,7 +97,7 @@ public class AddEntryActivity extends Activity {
         if (!forSection) {
         TextView icons = new TextView(this);
         icons.setText("Значок");
-        icons.setTextColor(0xFFB7BDC7);
+        icons.setTextColor(Look.body);
         icons.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         root.addView(icons);
 
@@ -121,13 +122,13 @@ public class AddEntryActivity extends Activity {
             view.setLayoutParams(lp);
             view.setPadding(dp(6), dp(6), dp(6), dp(6));
             view.setImageBitmap(load(asset));
-            view.setBackgroundColor(asset.equals(icon) ? 0xFF3A3324 : 0xFF1C1E22);
+            view.setBackgroundColor(asset.equals(icon) ? Look.mark : Look.card);
             views[i] = view;
             view.setOnClickListener(v -> {
                 icon = asset;
                 for (int n = 0; n < views.length; n++) {
                     views[n].setBackgroundColor(IconPack.asset(IconPack.FILES[n]).equals(icon)
-                            ? 0xFF3A3324 : 0xFF1C1E22);
+                            ? Look.mark : Look.card);
                 }
             });
             line.addView(view);
@@ -138,8 +139,8 @@ public class AddEntryActivity extends Activity {
         Button save = new Button(this);
         save.setAllCaps(false);
         save.setText("Добавить");
-        save.setTextColor(0xFF101114);
-        save.setBackgroundColor(0xFF8ED45A);
+        save.setTextColor(Look.onAccent);
+        save.setBackgroundColor(Look.accent);
         save.setOnClickListener(v -> saveEntry());
         LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -151,7 +152,7 @@ public class AddEntryActivity extends Activity {
         page.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(0xFF101114);
+        frame.setBackgroundColor(Look.bg);
         frame.addView(page, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         Screen.apply(this, page);

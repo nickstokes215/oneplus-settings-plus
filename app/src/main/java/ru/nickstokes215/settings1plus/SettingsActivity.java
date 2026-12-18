@@ -39,13 +39,13 @@ public class SettingsActivity extends Activity {
     private ScrollView scrollView;
     private LinearLayout userHost;
 
-    private int bgColor = 0xFF101114;
-    private int cardColor = 0xFF1C1E22;
-    private int titleColor = 0xFFF4F6F8;
-    private int bodyColor = 0xFFC5CBD4;
-    private int fieldColor = 0xFF121418;
-    private int fieldStroke = 0xFF3A3E46;
-    private int dividerColor = 0xFF343A44;
+    private int bgColor = 0xFF000000;
+    private int cardColor = 0xFF141414;
+    private int titleColor = 0xFFFFFFFF;
+    private int bodyColor = 0xFFB5B5B5;
+    private int fieldColor = 0xFF0C0C0C;
+    private int fieldStroke = 0xFF2A2A2A;
+    private int dividerColor = 0xFF2A2A2A;
     private Switch airplaneSwitch;
     private final java.util.Map<String, LinearLayout> iconRows = new java.util.HashMap<>();
     private final java.util.Map<String, Button> galleryButtons = new java.util.HashMap<>();
@@ -132,11 +132,11 @@ public class SettingsActivity extends Activity {
 
         LinearLayout restarts = new LinearLayout(this);
         restarts.setOrientation(LinearLayout.HORIZONTAL);
-        Button kill = button("Настройки", 0xFF101114, 0xFFE7C36A);
+        Button kill = button("Настройки", Look.onAccent, Look.accent);
         kill.setOnClickListener(v -> restartSettings());
-        Button launcher = button("Лаунчер", 0xFF101114, 0xFF8ED45A);
+        Button launcher = button("Лаунчер", Look.ink, Look.paper);
         launcher.setOnClickListener(v -> restartLauncher());
-        Button systemui = button("SystemUI", 0xFF101114, 0xFF6AB4E7);
+        Button systemui = button("SystemUI", Look.text, Look.chip);
         systemui.setOnClickListener(v -> restartSystemUi());
         LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         third.topMargin = dp(6);
@@ -203,18 +203,18 @@ public class SettingsActivity extends Activity {
         for (int i = 0; i < apps.size(); i++) {
             UserApps app = apps.get(i);
             TextView line = body(app.title + "  ·  " + app.pkg);
-            line.setTextColor(0xFFF4F6F8);
+            line.setTextColor(titleColor);
             line.setPadding(0, dp(8), 0, 0);
             card.addView(line);
-            Button remove = button("Убрать «" + app.title + "»", 0xFFE6E6E6, 0xFF2A2D33);
+            Button remove = button("Убрать «" + app.title + "»", Look.text, Look.chip);
             UserApps chosen = app;
             remove.setOnClickListener(v -> removeUser(chosen.id));
             card.addView(remove, topGap());
         }
-        Button add = button("Добавить приложение", 0xFF101114, 0xFFE7C36A);
+        Button add = button("Добавить приложение", Look.onAccent, Look.accent);
         add.setOnClickListener(v -> startActivity(new Intent(this, AddEntryActivity.class)));
         card.addView(add, topGap());
-        Button addFolder = button("Добавить раздел", 0xFF101114, 0xFF8ED45A);
+        Button addFolder = button("Добавить раздел", Look.onAccent, Look.accent);
         addFolder.setOnClickListener(v -> {
             Intent intent = new Intent(this, AddEntryActivity.class);
             intent.putExtra("kind", "folder");
@@ -225,10 +225,10 @@ public class SettingsActivity extends Activity {
         for (int i = 0; i < folders.size(); i++) {
             UserFolders folder = folders.get(i);
             TextView line = body("Раздел  ·  " + folder.title);
-            line.setTextColor(0xFFE7C36A);
+            line.setTextColor(Look.accent);
             line.setPadding(0, dp(8), 0, 0);
             card.addView(line);
-            Button remove = button("Убрать раздел «" + folder.title + "»", 0xFFE6E6E6, 0xFF2A2D33);
+            Button remove = button("Убрать раздел «" + folder.title + "»", Look.text, Look.chip);
             UserFolders chosen = folder;
             remove.setOnClickListener(v -> removeFolder(chosen.id));
             card.addView(remove, topGap());
@@ -335,7 +335,7 @@ public class SettingsActivity extends Activity {
         card.addView(caption("Новое имя"));
         EditText name = field(TargetStore.get(this, "title_" + id, original));
         card.addView(name);
-        Button saveName = button("Сохранить имя", 0xFF101114, 0xFF8ED45A);
+        Button saveName = button("Сохранить имя", Look.onAccent, Look.accent);
         saveName.setOnClickListener(v -> {
             String text = name.getText() == null ? "" : name.getText().toString().trim();
             if (text.length() == 0 || text.equals(original)) {
@@ -352,7 +352,7 @@ public class SettingsActivity extends Activity {
         TextView value = body("…");
         card.addView(value);
 
-        Button pick = button("Выбрать приложение", 0xFF101114, 0xFF8ED45A);
+        Button pick = button("Выбрать приложение", Look.onAccent, Look.accent);
         pick.setOnClickListener(v -> {
             Intent intent = new Intent(this, AppPickerActivity.class);
             intent.putExtra(AppPickerActivity.EXTRA_KEY, "pkg_" + id);
@@ -361,7 +361,7 @@ public class SettingsActivity extends Activity {
         });
         card.addView(pick, topGap());
 
-        Button reset = button("Сбросить пакет", 0xFFE6E6E6, 0xFF2A2D33);
+        Button reset = button("Сбросить пакет", Look.text, Look.chip);
         reset.setOnClickListener(v -> {
             TargetStore.clear(this, "pkg_" + id);
             bindPackage(value, "pkg_" + id, fallbackPkg);
@@ -382,7 +382,7 @@ public class SettingsActivity extends Activity {
         card.addView(icons);
 
         Button gallery = button("custom".equals(mode) ? "Своя картинка · выбрана" : "Своя картинка",
-                0xFFE6E6E6, 0xFF2A2D33);
+                Look.text, Look.chip);
         gallery.setOnClickListener(v -> {
             pendingIconId = id;
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -407,7 +407,7 @@ public class SettingsActivity extends Activity {
         String current = TargetStore.get(this, "title_oxygen", "Кастомизация");
         EditText name = field(current);
         card.addView(name);
-        Button save = button("Сохранить имя", 0xFF101114, 0xFF8ED45A);
+        Button save = button("Сохранить имя", Look.onAccent, Look.accent);
         save.setOnClickListener(v -> {
             String text = name.getText() == null ? "" : name.getText().toString().trim();
             if (text.length() == 0) {
@@ -436,10 +436,10 @@ public class SettingsActivity extends Activity {
         orderList.setPadding(0, dp(8), 0, 0);
         card.addView(orderList);
         paintOrder();
-        Button addGap = button("Добавить отступ", 0xFFE6E6E6, 0xFF2A2D33);
+        Button addGap = button("Добавить отступ", Look.text, Look.chip);
         addGap.setOnClickListener(v -> addGap());
         card.addView(addGap, topGap());
-        Button reset = button("Сбросить порядок", 0xFFE6E6E6, 0xFF2A2D33);
+        Button reset = button("Сбросить порядок", Look.text, Look.chip);
         reset.setOnClickListener(v -> {
             TargetStore.clear(this, HomeOrder.CUSTOM);
             TargetStore.clear(this, HomeOrder.LAYOUT);
@@ -557,7 +557,7 @@ public class SettingsActivity extends Activity {
             for (int i = 0; i < homeRows.size(); i++) {
                 if (orderList.getChildCount() > 0) {
                     View divider = new View(this);
-                    divider.setBackgroundColor(0xFF343A44);
+                    divider.setBackgroundColor(dividerColor);
                     divider.setTag("order-divider");
                     LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
@@ -588,9 +588,9 @@ public class SettingsActivity extends Activity {
         row.setPadding(0, dp(12), 0, dp(14));
         if (HomeOrder.isUser(id) || HomeOrder.isFolder(id)) {
             GradientDrawable mine = new GradientDrawable();
-            mine.setColor(0xFF3A2E14);
+            mine.setColor(Look.mark);
             mine.setCornerRadius(dp(12));
-            mine.setStroke(dp(1), 0xFFE7C36A);
+            mine.setStroke(dp(1), Look.accent);
             row.setBackground(mine);
             row.addView(checkerStrip(), 0);
         }
@@ -692,7 +692,7 @@ public class SettingsActivity extends Activity {
         String path = itemPath(id);
         if (path.length() > 0) {
             TextView where = body(path);
-            where.setTextColor(0xFF8E96A3);
+            where.setTextColor(Look.muted);
             where.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             where.setPadding(dp(48), dp(2), 0, dp(4));
             row.addView(where);
@@ -703,17 +703,17 @@ public class SettingsActivity extends Activity {
             door.setOrientation(LinearLayout.VERTICAL);
             door.setPadding(dp(12), dp(12), dp(12), dp(12));
             GradientDrawable doorBg = new GradientDrawable();
-            doorBg.setColor(0xFF242018);
+            doorBg.setColor(Look.mark);
             doorBg.setCornerRadius(dp(16));
-            doorBg.setStroke(dp(1), 0xFFE7C36A);
+            doorBg.setStroke(dp(1), Look.accent);
             door.setBackground(doorBg);
             TextView doorCap = body(HomeOrder.isFolder(id)
                     ? "Папка на главной. Внутри только пункты, которые добавишь здесь."
                     : "Отдельная карточка этого пункта, не продолжение строки.");
-            doorCap.setTextColor(0xFF8E96A3);
+            doorCap.setTextColor(Look.muted);
             doorCap.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             door.addView(doorCap);
-            Button doorBtn = button("Персонализация", 0xFFE7C36A, 0xFF1C1E22);
+            Button doorBtn = button("Персонализация", Look.accent, cardColor);
             doorBtn.setOnClickListener(v -> {
                 Intent intent = new Intent(this, SectionActivity.class);
                 intent.putExtra("section", id);
@@ -950,7 +950,7 @@ public class SettingsActivity extends Activity {
         Bitmap bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
         android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
         android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(0xFF8E96A3);
+        paint.setColor(Look.muted);
         paint.setTextAlign(android.graphics.Paint.Align.CENTER);
         paint.setTextSize(28f);
         canvas.drawText(text, 48f, 58f, paint);
@@ -982,7 +982,7 @@ public class SettingsActivity extends Activity {
         card.addView(label("Копия"));
         card.addView(title("Экспорт и импорт", 20, true));
         card.addView(body("Все имена, порядок, значки и цвета. Файл: " + Backup.PATH));
-        Button export = button("Экспорт", 0xFF101114, 0xFF8ED45A);
+        Button export = button("Экспорт", Look.onAccent, Look.accent);
         export.setOnClickListener(v -> {
             try {
                 Backup.export(this);
@@ -992,7 +992,7 @@ public class SettingsActivity extends Activity {
             }
         });
         card.addView(export, topGap());
-        Button restore = button("Импорт", 0xFFE6E6E6, 0xFF2A2D33);
+        Button restore = button("Импорт", Look.text, Look.chip);
         restore.setOnClickListener(v -> {
             try {
                 Backup.restore(this);
@@ -1024,9 +1024,9 @@ public class SettingsActivity extends Activity {
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(dp(8), dp(8), dp(8), dp(8));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF2C261C);
+        bg.setColor(Look.mark);
         bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1), 0xFFE7C36A);
+        bg.setStroke(dp(1), Look.accent);
         row.setBackground(bg);
 
         LinearLayout head = new LinearLayout(this);
@@ -1035,7 +1035,7 @@ public class SettingsActivity extends Activity {
         TextView handle = dragHandle(row);
         head.addView(handle);
         TextView name = body("отступ");
-        name.setTextColor(0xFFE7C36A);
+        name.setTextColor(Look.accent);
         head.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button remove = tiny("убрать");
         remove.setOnClickListener(v -> removeGap(row));
@@ -1089,11 +1089,11 @@ public class SettingsActivity extends Activity {
         line.setGravity(android.view.Gravity.CENTER_VERTICAL);
         line.setPadding(0, dp(6), 0, 0);
         TextView label = body("Шрифт названия");
-        label.setTextColor(0xFFB7BDC7);
+        label.setTextColor(Look.muted);
         line.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final int[] size = new int[] {HomeOrder.clampSize(initial)};
         final TextView value = body(String.valueOf(size[0]));
-        value.setTextColor(0xFFF4F6F8);
+        value.setTextColor(titleColor);
         value.setGravity(android.view.Gravity.CENTER);
         value.setMinWidth(dp(36));
         Button minus = tiny("−");
@@ -1138,7 +1138,7 @@ public class SettingsActivity extends Activity {
     private TextView dragHandle(View row) {
         TextView handle = new TextView(this);
         handle.setText("⋮⋮");
-        handle.setTextColor(0xFF9AA0A8);
+        handle.setTextColor(Look.muted);
         handle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         handle.setGravity(android.view.Gravity.CENTER);
         handle.setMinWidth(dp(48));
@@ -1377,7 +1377,7 @@ public class SettingsActivity extends Activity {
     private TextView kindMark(boolean mine) {
         TextView mark = new TextView(this);
         mark.setText(mine ? "новое" : "система");
-        mark.setTextColor(mine ? 0xFFE7C36A : 0xFF8E96A3);
+        mark.setTextColor(mine ? Look.accent : Look.muted);
         mark.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         mark.setPadding(dp(8), 0, 0, 0);
         return mark;
@@ -1404,7 +1404,7 @@ public class SettingsActivity extends Activity {
         for (int y = 0; y < bitmap.getHeight(); y += cell) {
             for (int x = 0; x < bitmap.getWidth(); x += cell) {
                 boolean dark = ((x / cell) + (y / cell)) % 2 == 0;
-                paint.setColor(dark ? 0xFFE7C36A : 0xFF1A1408);
+                paint.setColor(dark ? Look.accent : 0xFF1A1408);
                 canvas.drawRect(x, y, x + cell, y + cell, paint);
             }
         }
@@ -1527,13 +1527,13 @@ public class SettingsActivity extends Activity {
         Button button = new Button(this);
         button.setText(text);
         button.setAllCaps(false);
-        button.setTextColor(0xFFE6E6E6);
+        button.setTextColor(Look.text);
         button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         button.setMinWidth(dp(64));
         button.setMinimumHeight(dp(36));
         button.setPadding(dp(8), 0, dp(8), 0);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF2A2D33);
+        bg.setColor(Look.chip);
         bg.setCornerRadius(dp(10));
         button.setBackground(bg);
         return button;
@@ -1599,7 +1599,7 @@ public class SettingsActivity extends Activity {
             });
             row.addView(swatch);
         }
-        Button reset = button("Как было", 0xFFE6E6E6, 0xFF2A2D33);
+        Button reset = button("Как было", Look.text, Look.chip);
         reset.setOnClickListener(v -> {
             TargetStore.clear(this, "color_" + id);
             applyIconColor(id);
@@ -1725,9 +1725,9 @@ public class SettingsActivity extends Activity {
 
     private void paintIconFrame(ImageView view, boolean selected) {
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF121418);
+        bg.setColor(fieldColor);
         bg.setCornerRadius(dp(14));
-        bg.setStroke(dp(selected ? 2 : 1), selected ? 0xFF8ED45A : 0xFF3A3E46);
+        bg.setStroke(dp(selected ? 2 : 1), selected ? 0xFFEB0028 : Look.stroke);
         view.setBackground(bg);
     }
 
@@ -1767,9 +1767,9 @@ public class SettingsActivity extends Activity {
         view.setScaleType(ImageView.ScaleType.FIT_CENTER);
         view.setPadding(dp(8), dp(8), dp(8), dp(8));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF121418);
+        bg.setColor(fieldColor);
         bg.setCornerRadius(dp(14));
-        bg.setStroke(dp(selected ? 2 : 1), selected ? 0xFF8ED45A : 0xFF3A3E46);
+        bg.setStroke(dp(selected ? 2 : 1), selected ? 0xFFEB0028 : Look.stroke);
         view.setBackground(bg);
         return view;
     }
@@ -1964,7 +1964,7 @@ public class SettingsActivity extends Activity {
         card.addView(label("Шторка"));
         card.addView(title("Названия быстрых настроек", 20, true));
         card.addView(body("Свои подписи плиток. Каждую можно включить и написать двумя строками. Кнопки питания в шторке больше нет."));
-        Button open = button("Открыть список", 0xFF101114, 0xFF8ED45A);
+        Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, QsNamesActivity.class)));
         card.addView(open, topGap());
         return card;
@@ -2012,7 +2012,7 @@ public class SettingsActivity extends Activity {
         for (int i = 0; i < values.length; i++) {
             final String value = values[i];
             boolean picked = value.equals(current);
-            Button item = button(labels[i], picked ? 0xFF101114 : 0xFFF4F6F8, picked ? 0xFF8ED45A : 0xFF101114);
+            Button item = button(labels[i], picked ? Look.onAccent : Look.text, picked ? Look.accent : Look.chip);
             item.setOnClickListener(v -> {
                 TargetStore.put(this, key, value);
                 PrefsBus.send(this);
@@ -2025,10 +2025,10 @@ public class SettingsActivity extends Activity {
                     if (child instanceof Button) {
                         boolean on = child == v;
                         GradientDrawable bg = new GradientDrawable();
-                        bg.setColor(on ? 0xFF8ED45A : 0xFF101114);
+                        bg.setColor(on ? Look.accent : Look.chip);
                         bg.setCornerRadius(dp(12));
                         child.setBackground(bg);
-                        ((Button) child).setTextColor(on ? 0xFF101114 : 0xFFF4F6F8);
+                        ((Button) child).setTextColor(on ? Look.onAccent : Look.text);
                     }
                 }
             });
@@ -2058,7 +2058,7 @@ public class SettingsActivity extends Activity {
         toggle.setOnCheckedChangeListener((button, checked) -> saveAirplaneConfirm(checked));
         card.addView(toggle, topGap());
         View split = new View(this);
-        split.setBackgroundColor(0xFF343A44);
+        split.setBackgroundColor(dividerColor);
         LinearLayout.LayoutParams splitLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
         splitLp.topMargin = dp(16);
@@ -2102,7 +2102,7 @@ public class SettingsActivity extends Activity {
 
     private TextView label(String text) {
         TextView view = body(text.toUpperCase());
-        view.setTextColor(0xFF8ED45A);
+        view.setTextColor(Look.accent);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         view.setLetterSpacing(0.08f);
         return view;
@@ -2110,7 +2110,7 @@ public class SettingsActivity extends Activity {
 
     private TextView caption(String text) {
         TextView view = body(text);
-        view.setTextColor(0xFF8B93A0);
+        view.setTextColor(Look.muted);
         view.setPadding(0, dp(12), 0, dp(4));
         return view;
     }
@@ -2139,7 +2139,7 @@ public class SettingsActivity extends Activity {
         edit.setText(value);
         edit.setSingleLine(true);
         edit.setTextColor(titleColor);
-        edit.setHintTextColor(0xFF7E8694);
+        edit.setHintTextColor(Look.muted);
         edit.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(fieldColor);
@@ -2159,30 +2159,20 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(fill);
         bg.setCornerRadius(dp(12));
+        bg.setStroke(dp(1), Look.stroke);
         button.setBackground(bg);
         return button;
     }
 
     private void applyTheme() {
-        String mode = TargetStore.get(this, "theme_mode", "dark");
-        boolean light;
-        if ("light".equals(mode)) {
-            light = true;
-        } else if ("system".equals(mode)) {
-            int night = getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
-            light = night == android.content.res.Configuration.UI_MODE_NIGHT_NO;
-        } else {
-            light = false;
-        }
-        if (light) {
-            bgColor = 0xFFF6F7F9;
-            cardColor = 0xFFFFFFFF;
-            titleColor = 0xFF101114;
-            bodyColor = 0xFF3A4150;
-            fieldColor = 0xFFF0F2F5;
-            fieldStroke = 0xFFD0D5DE;
-            dividerColor = 0xFFE4E7ED;
-        }
+        Look.apply(this);
+        bgColor = Look.bg;
+        cardColor = Look.card;
+        titleColor = Look.text;
+        bodyColor = Look.body;
+        fieldColor = Look.field;
+        fieldStroke = Look.stroke;
+        dividerColor = Look.line;
     }
 
     private LinearLayout themeCard() {

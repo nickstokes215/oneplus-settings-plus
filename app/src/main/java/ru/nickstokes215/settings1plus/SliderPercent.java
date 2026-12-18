@@ -165,17 +165,18 @@ public final class SliderPercent {
         float density = view.getResources().getDisplayMetrics().density;
         int percent = percentOf(view);
         if (percent < 0) {
-            if (!loggedMiss && !narrow(width, height, density)) {
+            if (!loggedMiss && !miniStrip(width, height, density)) {
                 loggedMiss = true;
                 XposedBridge.log("SettingsPlus: шкала без прогресса " + view.getClass().getName());
             }
             return;
         }
-        if (narrow(width, height, density)) {
-            if (kind == KIND_VOL && !inShade(view)) {
-                sideBubble(view, Integer.toString(percent) + "%");
-                remember(view);
-            }
+        if (kind == KIND_VOL && miniStrip(width, height, density) && !inShade(view)) {
+            sideBubble(view, Integer.toString(percent) + "%");
+            remember(view);
+            return;
+        }
+        if (kind == KIND_VOL && miniStrip(width, height, density)) {
             return;
         }
         hideBubble(view);
@@ -360,8 +361,9 @@ public final class SliderPercent {
         }
     };
 
-    private static boolean narrow(float width, float height, float density) {
-        return width < density * 96f && width < height;
+    /** Только схлопнутая вертикальная палочка громкости. Обычная шкала, даже вертикальная, сюда не входит. */
+    private static boolean miniStrip(float width, float height, float density) {
+        return width < density * 40f && height > width * 2.4f;
     }
 
     private static boolean inShade(View view) {

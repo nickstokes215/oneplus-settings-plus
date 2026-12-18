@@ -26,6 +26,7 @@ public class FolderActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Look.apply(this);
         String section = getIntent() == null ? "" : getIntent().getStringExtra("section");
         if (!HomeOrder.isFolder(section)) {
             finish();
@@ -33,14 +34,14 @@ public class FolderActivity extends Activity {
         }
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xFF000000);
+        scroll.setBackgroundColor(Look.bg);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(20), dp(16), dp(24));
 
         TextView header = new TextView(this);
         header.setText(UserFolders.titleOf(this, section));
-        header.setTextColor(0xFFFFFFFF);
+        header.setTextColor(Look.text);
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         header.setTypeface(Typeface.DEFAULT_BOLD);
         root.addView(header);
@@ -92,7 +93,7 @@ public class FolderActivity extends Activity {
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(0xFF000000);
+        frame.setBackgroundColor(Look.bg);
         frame.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         Screen.apply(this, scroll);
@@ -103,7 +104,7 @@ public class FolderActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF191919);
+        bg.setColor(Look.card);
         bg.setCornerRadius(dp(20));
         card.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -121,14 +122,14 @@ public class FolderActivity extends Activity {
         String custom = TargetStore.get(this, SectionMap.titleKey(section, app.id), "");
         TextView title = new TextView(this);
         title.setText(custom.length() == 0 ? app.title : custom);
-        title.setTextColor(0xFFFFFFFF);
+        title.setTextColor(Look.text);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         row.addView(title);
         String summary = TargetStore.get(this, SectionMap.summaryKey(section, app.id), "");
         if (summary.length() > 0) {
             TextView sub = new TextView(this);
             sub.setText(summary);
-            sub.setTextColor(0xFF8C8C8C);
+            sub.setTextColor(Look.muted);
             sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             sub.setPadding(0, dp(2), 0, 0);
             row.addView(sub);
@@ -154,7 +155,7 @@ public class FolderActivity extends Activity {
     private TextView caption(String text) {
         TextView view = new TextView(this);
         view.setText(text);
-        view.setTextColor(0xFF8C8C8C);
+        view.setTextColor(Look.muted);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         view.setPadding(dp(8), dp(18), dp(8), dp(6));
         return view;
@@ -163,7 +164,7 @@ public class FolderActivity extends Activity {
     private TextView sepText(String text) {
         TextView view = new TextView(this);
         view.setText(text);
-        view.setTextColor(0xFF8C8C8C);
+        view.setTextColor(Look.muted);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         view.setPadding(dp(16), dp(12), dp(16), dp(12));
         return view;
@@ -171,7 +172,7 @@ public class FolderActivity extends Activity {
 
     private View hairline() {
         View line = new View(this);
-        line.setBackgroundColor(0xFF2A2A2A);
+        line.setBackgroundColor(Look.line);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
         lp.leftMargin = dp(16);

@@ -32,22 +32,18 @@ public final class QsNamesActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Look.apply(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         int pad = dp(20);
         scroll.setPadding(pad, pad, pad, pad);
-        boolean light = lightTheme();
-        int bg = light ? 0xFFF6F7F9 : 0xFF101114;
-        int title = light ? 0xFF101114 : 0xFFF4F6F8;
-        int body = light ? 0xFF3A4150 : 0xFFC5CBD4;
-        int cardBg = light ? 0xFFFFFFFF : 0xFF1A1D22;
-        scroll.setBackgroundColor(bg);
+        scroll.setBackgroundColor(Look.bg);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        TextView titleView = text("Названия быстрых настроек", 24, true, title);
+        TextView titleView = text("Названия быстрых настроек", 24, true, Look.text);
         root.addView(titleView);
-        TextView lead = text("Первая строка и вторая. Пустая вторая — подпись в одну строку. Пока замена выключена, плитка остаётся системной. Стрелки у пунктов не трогаются.", 14, false, body);
+        TextView lead = text("Первая строка и вторая. Пустая вторая — подпись в одну строку. Пока замена выключена, плитка остаётся системной. Стрелки у пунктов не трогаются.", 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -55,7 +51,7 @@ public final class QsNamesActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
         GradientDrawable bgDrawable = new GradientDrawable();
-        bgDrawable.setColor(cardBg);
+        bgDrawable.setColor(Look.card);
         bgDrawable.setCornerRadius(dp(16));
         card.setBackground(bgDrawable);
         for (int i = 0; i < ROWS.length; i++) {
@@ -70,13 +66,13 @@ public final class QsNamesActivity extends Activity {
 
     private void addRow(LinearLayout card, Row row) {
         View split = new View(this);
-        split.setBackgroundColor(0xFF343A44);
+        split.setBackgroundColor(Look.line);
         LinearLayout.LayoutParams splitLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
         splitLp.topMargin = dp(14);
         splitLp.bottomMargin = dp(8);
         card.addView(split, splitLp);
-        card.addView(text(row.title, 13, false, 0xFF8E96A3));
+        card.addView(text(row.title, 13, false, Look.muted));
 
         String stored = TargetStore.get(this, row.textKey, "");
         String line1 = row.def1;
@@ -96,7 +92,7 @@ public final class QsNamesActivity extends Activity {
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
         toggle.setText(on ? "Замена включена" : "Замена выключена");
-        toggle.setTextColor(lightTheme() ? 0xFF101114 : 0xFFF4F6F8);
+        toggle.setTextColor(Look.text);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         EditText first = field(line1, "Первая строка");
         EditText second = field(line2, "Вторая строка");
@@ -154,18 +150,18 @@ public final class QsNamesActivity extends Activity {
     }
 
     private EditText field(String value, String hint) {
-        boolean light = lightTheme();
+        boolean light = Look.light;
         EditText edit = new EditText(this);
         edit.setText(value);
         edit.setHint(hint);
         edit.setSingleLine(true);
-        edit.setTextColor(light ? 0xFF101114 : 0xFFF4F6F8);
-        edit.setHintTextColor(0xFF7E8694);
+        edit.setTextColor(Look.text);
+        edit.setHintTextColor(Look.muted);
         edit.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(light ? 0xFFF0F2F5 : 0xFF121418);
+        bg.setColor(Look.field);
         bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1), light ? 0xFFD0D5DE : 0xFF3A3E46);
+        bg.setStroke(dp(1), Look.stroke);
         edit.setBackground(bg);
         return edit;
     }

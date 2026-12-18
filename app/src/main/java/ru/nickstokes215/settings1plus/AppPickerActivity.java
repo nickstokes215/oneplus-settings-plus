@@ -35,6 +35,7 @@ public class AppPickerActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Look.apply(this);
         String key = getIntent().getStringExtra(EXTRA_KEY);
         String title = getIntent().getStringExtra(EXTRA_TITLE);
         if (key == null) {
@@ -45,22 +46,22 @@ public class AppPickerActivity extends Activity {
         int pad = dp(16);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF101114);
+        root.setBackgroundColor(Look.bg);
         root.setPadding(pad, pad, pad, 0);
 
         TextView header = new TextView(this);
         header.setText(title == null ? "Приложение" : title);
-        header.setTextColor(0xFFF2F2F2);
+        header.setTextColor(Look.text);
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         header.setPadding(0, 0, 0, dp(12));
         root.addView(header);
 
         EditText search = new EditText(this);
         search.setHint("Поиск по имени или пакету");
-        search.setHintTextColor(0xFF7E8694);
-        search.setTextColor(0xFFF2F2F2);
+        search.setHintTextColor(Look.muted);
+        search.setTextColor(Look.text);
         search.setSingleLine(true);
-        search.setBackgroundColor(0xFF1C1E22);
+        search.setBackgroundColor(Look.card);
         search.setPadding(dp(12), dp(10), dp(12), dp(10));
         root.addView(search, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -89,12 +90,12 @@ public class AppPickerActivity extends Activity {
 
                 TextView label = new TextView(AppPickerActivity.this);
                 label.setText(row == null ? "" : row.label);
-                label.setTextColor(0xFFF2F2F2);
+                label.setTextColor(Look.text);
                 label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
 
                 TextView pkg = new TextView(AppPickerActivity.this);
                 pkg.setText(row == null ? "" : row.packageName);
-                pkg.setTextColor(0xFF9AA0A6);
+                pkg.setTextColor(Look.muted);
                 pkg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
 
                 text.addView(label);
