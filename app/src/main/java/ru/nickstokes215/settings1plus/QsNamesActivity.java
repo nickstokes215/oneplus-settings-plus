@@ -134,9 +134,7 @@ public final class QsNamesActivity extends Activity {
             TargetStore.put(this, row.textKey, value);
         }
         try {
-            Intent intent = new Intent(QsLabels.REFRESH);
-            intent.setPackage("com.android.systemui");
-            sendBroadcast(intent);
+            PrefsBus.send(this);
         } catch (Throwable ignored) {
         }
     }

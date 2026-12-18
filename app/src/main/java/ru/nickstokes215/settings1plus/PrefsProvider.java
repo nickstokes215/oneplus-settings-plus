@@ -19,6 +19,18 @@ public class PrefsProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
+        if ("all".equals(method) && getContext() != null) {
+            android.os.Bundle all = new android.os.Bundle();
+            java.util.Map<String, ?> map = getContext()
+                    .getSharedPreferences(TargetStore.PREF, android.content.Context.MODE_PRIVATE)
+                    .getAll();
+            for (java.util.Map.Entry<String, ?> entry : map.entrySet()) {
+                if (entry.getValue() instanceof String) {
+                    all.putString(entry.getKey(), (String) entry.getValue());
+                }
+            }
+            return all;
+        }
         if (!"get".equals(method) || arg == null || getContext() == null) {
             return null;
         }

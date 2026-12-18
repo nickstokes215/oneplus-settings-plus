@@ -96,8 +96,11 @@ public final class QsLabels {
             return;
         }
         param.args[0] = next;
-        if (next.indexOf('\n') >= 0 && view.getMaxLines() > 0 && view.getMaxLines() < 2) {
-            view.setMaxLines(2);
+        if (next.indexOf('\n') >= 0) {
+            view.setSingleLine(false);
+            if (view.getMaxLines() > 0 && view.getMaxLines() < 2) {
+                view.setMaxLines(2);
+            }
         }
         remember(view);
         ensureReceiver(view.getContext());
@@ -120,7 +123,26 @@ public final class QsLabels {
                 return i;
             }
         }
+        String letters = letters(plain);
+        if (letters.contains("энергосбережен")) {
+            for (int i = 0; i < ITEMS.length; i++) {
+                if ("qs_name_save_on".equals(ITEMS[i].onKey)) {
+                    return i;
+                }
+            }
+        }
         return -1;
+    }
+
+    private static String letters(String plain) {
+        StringBuilder out = new StringBuilder(plain.length());
+        for (int i = 0; i < plain.length(); i++) {
+            char c = plain.charAt(i);
+            if (Character.isLetter(c)) {
+                out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     private static String desired(Item item) {
@@ -336,10 +358,13 @@ public final class QsLabels {
             return;
         }
         final Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        PrefsBus.pull(app);
         BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context ctx, Intent intent) {
                 try {
+                    PrefsBus.take(intent);
+                    PrefsBus.pull(ctx);
                     repaint();
                 } catch (Throwable ignored) {
                 }
@@ -402,6 +427,10 @@ public final class QsLabels {
     }
 
     private static String flag(String key, String fallback) {
+        String live = PrefsBus.peek(key);
+        if (live != null && live.length() > 0) {
+            return live;
+        }
         String fromXposed = xposedFlag(key);
         if (fromXposed != null) {
             return fromXposed;

@@ -68,6 +68,40 @@ public final class SliderPercent {
             hookDraw(loader, extra[i], "dispatchDraw");
         }
         XposedBridge.log("SettingsPlus: проценты шкал слушаются");
+        hookTouch(loader);
+    }
+
+    private static void hookTouch(ClassLoader loader) {
+        try {
+            Class<?> viewClass = XposedHelpers.findClass("android.view.View", loader);
+            XposedBridge.hookAllMethods(viewClass, "onTouchEvent", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof View) || param.args == null || param.args.length == 0) {
+                            return;
+                        }
+                        if (!(param.args[0] instanceof android.view.MotionEvent)) {
+                            return;
+                        }
+                        View view = (View) param.thisObject;
+                        String name = view.getClass().getName().toLowerCase(Locale.ROOT);
+                        if (!(name.contains("seek") || name.contains("slider") || name.contains("brightness") || name.contains("volume"))) {
+                            return;
+                        }
+                        int action = ((android.view.MotionEvent) param.args[0]).getActionMasked();
+                        if (action == android.view.MotionEvent.ACTION_DOWN || action == android.view.MotionEvent.ACTION_MOVE) {
+                            rememberTouch(view);
+                        } else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                            forgetTouch(view);
+                            view.postInvalidateOnAnimation();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void hookDraw(ClassLoader loader, String className, String method) {
@@ -114,7 +148,16 @@ public final class SliderPercent {
         if (!enabled(kind)) {
             return;
         }
-        if (dragOnly() && !view.isPressed()) {
+        if (dragOnly() && !dragging(view)) {
+            return;
+        }
+        float width = view.getWidth() - view.getPaddingLeft() - view.getPaddingRight();
+        float height = view.getHeight() - view.getPaddingTop() - view.getPaddingBottom();
+        if (width < 8f || height < 8f) {
+            return;
+        }
+        float density = view.getResources().getDisplayMetrics().density;
+        if (Math.min(width, height) < density * 22f) {
             return;
         }
         int percent = percentOf(view);
@@ -125,33 +168,30 @@ public final class SliderPercent {
             }
             return;
         }
-        String label = Integer.toString(percent) + "%";
-        float width = view.getWidth() - view.getPaddingLeft() - view.getPaddingRight();
-        float height = view.getHeight() - view.getPaddingTop() - view.getPaddingBottom();
-        if (width < 8f || height < 8f) {
-            return;
-        }
+        PrefsBus.pull(view.getContext());
         boolean dark = night(view.getContext());
-        PAINT.setStyle(Paint.Style.FILL);
-        PAINT.setFakeBoldText(true);
-        PAINT.setTextAlign(Paint.Align.LEFT);
-        float size = Math.min(height * 0.55f, width * 0.45f);
-        if (size < 8f) {
-            size = 8f;
+        String label = Integer.toString(percent) + "%";
+        String word = wordOf(kind);
+        float scale = scaleOf("qs_pct_scale");
+        float wordScale = scaleOf("qs_word_scale");
+        float maxSize = Math.min(height * 0.42f, width * 0.28f);
+        if (maxSize < 8f) {
+            maxSize = 8f;
         }
-        PAINT.setTextSize(size);
-        float textWidth = PAINT.measureText(label);
-        int guard = 0;
-        while (textWidth > width * 0.92f && PAINT.getTextSize() > 8f && guard < 6) {
-            PAINT.setTextSize(PAINT.getTextSize() * 0.86f);
-            textWidth = PAINT.measureText(label);
-            guard++;
+        float numberSize = maxSize * scale;
+        float wordSize = maxSize * wordScale;
+        if (word != null) {
+            wordSize = fit(word, wordSize, width * 0.92f);
+            numberSize = fit(label, numberSize, width * 0.92f);
+            place(view, canvas, dark, label, numberSize, word, wordSize, width, height);
+        } else {
+            numberSize = fit(label, numberSize, width * 0.92f);
+            paint(dark, numberSize, view);
+            float textWidth = PAINT.measureText(label);
+            float x = view.getPaddingLeft() + (width - textWidth) / 2f;
+            float y = view.getPaddingTop() + height / 2f - (PAINT.ascent() + PAINT.descent()) / 2f;
+            canvas.drawText(label, x, y, PAINT);
         }
-        float x = view.getPaddingLeft() + (width - textWidth) / 2f;
-        float y = view.getPaddingTop() + height / 2f - (PAINT.ascent() + PAINT.descent()) / 2f;
-        PAINT.setShadowLayer(view.getResources().getDisplayMetrics().density * 1.5f, 0f, 0f, dark ? 0xCC000000 : 0xE6FFFFFF);
-        PAINT.setColor(dark ? 0xFFF4F6F8 : 0xFF101114);
-        canvas.drawText(label, x, y, PAINT);
         remember(view);
         if (kind == KIND_BRIGHT && !loggedBright) {
             loggedBright = true;
@@ -161,6 +201,133 @@ public final class SliderPercent {
             loggedVol = true;
             XposedBridge.log("SettingsPlus: процент громкости " + label + " " + view.getClass().getName());
         }
+    }
+
+    private static final ArrayList<WeakReference<View>> TOUCH = new ArrayList<WeakReference<View>>();
+
+    private static void rememberTouch(View view) {
+        for (int i = TOUCH.size() - 1; i >= 0; i--) {
+            View has = TOUCH.get(i).get();
+            if (has == null) {
+                TOUCH.remove(i);
+                continue;
+            }
+            if (has == view) {
+                return;
+            }
+        }
+        if (TOUCH.size() > 8) {
+            TOUCH.remove(0);
+        }
+        TOUCH.add(new WeakReference<View>(view));
+    }
+
+    private static void forgetTouch(View view) {
+        for (int i = TOUCH.size() - 1; i >= 0; i--) {
+            View has = TOUCH.get(i).get();
+            if (has == null || has == view) {
+                TOUCH.remove(i);
+            }
+        }
+    }
+
+    private static boolean dragging(View view) {
+        View cursor = view;
+        for (int i = 0; i < 8 && cursor != null; i++) {
+            if (cursor.isPressed() || holding(cursor)) {
+                return true;
+            }
+            if (!(cursor.getParent() instanceof View)) {
+                break;
+            }
+            cursor = (View) cursor.getParent();
+        }
+        return false;
+    }
+
+    private static boolean holding(View view) {
+        for (int i = TOUCH.size() - 1; i >= 0; i--) {
+            if (TOUCH.get(i).get() == view) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String wordOf(int kind) {
+        if (!"1".equals(flag("qs_word_on", "1"))) {
+            return null;
+        }
+        if (kind == KIND_BRIGHT) {
+            return "Яркость";
+        }
+        if (kind == KIND_VOL) {
+            return "Громкость";
+        }
+        return null;
+    }
+
+    private static float scaleOf(String key) {
+        String raw = flag(key, "100");
+        try {
+            int value = Integer.parseInt(raw.trim());
+            if (value < 40) {
+                return 0.4f;
+            }
+            if (value > 100) {
+                return 1f;
+            }
+            return value / 100f;
+        } catch (Throwable t) {
+            return 1f;
+        }
+    }
+
+    private static float fit(String text, float size, float limit) {
+        PAINT.setTextSize(size);
+        float width = PAINT.measureText(text);
+        int guard = 0;
+        while (width > limit && PAINT.getTextSize() > 8f && guard < 8) {
+            PAINT.setTextSize(PAINT.getTextSize() * 0.88f);
+            width = PAINT.measureText(text);
+            guard++;
+        }
+        return PAINT.getTextSize();
+    }
+
+    private static void paint(boolean dark, float size, View view) {
+        PAINT.setStyle(Paint.Style.FILL);
+        PAINT.setFakeBoldText(true);
+        PAINT.setTextAlign(Paint.Align.LEFT);
+        PAINT.setTextSize(size);
+        float density = view.getResources().getDisplayMetrics().density;
+        PAINT.setShadowLayer(density * 1.5f, 0f, 0f, dark ? 0xCC000000 : 0xE6FFFFFF);
+        PAINT.setColor(dark ? 0xFFF4F6F8 : 0xFF101114);
+    }
+
+    private static void place(View view, Canvas canvas, boolean dark, String label, float numberSize,
+            String word, float wordSize, float width, float height) {
+        String pos = flag("qs_word_pos", "top");
+        float wordY;
+        float numberY;
+        if ("bot".equals(pos)) {
+            wordY = 0.78f;
+            numberY = 0.32f;
+        } else if ("mid".equals(pos)) {
+            wordY = 0.38f;
+            numberY = 0.72f;
+        } else {
+            wordY = 0.22f;
+            numberY = 0.68f;
+        }
+        paint(dark, wordSize, view);
+        float wordWidth = PAINT.measureText(word);
+        float wordBase = view.getPaddingTop() + height * wordY - (PAINT.ascent() + PAINT.descent()) / 2f;
+        canvas.drawText(word, view.getPaddingLeft() + (width - wordWidth) / 2f, wordBase, PAINT);
+        paint(dark, numberSize, view);
+        float numberWidth = PAINT.measureText(label);
+        float numberBase = view.getPaddingTop() + height * numberY - (PAINT.ascent() + PAINT.descent()) / 2f;
+        canvas.drawText(label, view.getPaddingLeft() + (width - numberWidth) / 2f, numberBase, PAINT);
     }
 
     private static int percentOf(View view) {
@@ -349,6 +516,8 @@ public final class SliderPercent {
             @Override
             public void onReceive(Context ctx, Intent intent) {
                 try {
+                    PrefsBus.take(intent);
+                    PrefsBus.pull(ctx);
                     prefsAt = 0L;
                     xprefsAt = 0L;
                     for (int i = SEEN.size() - 1; i >= 0; i--) {
@@ -377,6 +546,10 @@ public final class SliderPercent {
     }
 
     private static String flag(String key, String fallback) {
+        String live = PrefsBus.peek(key);
+        if (live != null && live.length() > 0) {
+            return live;
+        }
         String fromXposed = xposedFlag(key);
         if (fromXposed != null) {
             return fromXposed;

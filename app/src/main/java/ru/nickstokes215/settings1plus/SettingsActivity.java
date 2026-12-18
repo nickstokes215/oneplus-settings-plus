@@ -135,7 +135,14 @@ public class SettingsActivity extends Activity {
         restarts.addView(launcher, half2);
         secondary.addView(restarts);
 
-        TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.oplus.notificationmanager. Процесс телефона не трогает. Если экран уведомлений живёт в менеджере уведомлений, без этой остановки правки там не подхватятся. «Лаунчер» гасит com.android.launcher и com.oplus.launcher, затем открывает домашний экран.");
+        Button systemui = button("Перезапустить SystemUI", 0xFF101114, 0xFF8ED45A);
+        systemui.setOnClickListener(v -> restartSystemUi());
+        LinearLayout.LayoutParams systemLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        systemLp.topMargin = dp(8);
+        secondary.addView(systemui, systemLp);
+
+        TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.oplus.notificationmanager. «Лаунчер» гасит лаунчер и открывает домашний экран. «SystemUI» перезапускает шторку: это нужно один раз после обновления модуля. Тумблеры процентов после этого применяются без нового перезапуска.");
         hint.setPadding(0, dp(10), 0, dp(8));
         secondary.addView(hint);
 
@@ -1866,6 +1873,18 @@ public class SettingsActivity extends Activity {
         }).start();
     }
 
+    private void restartSystemUi() {
+        Toast.makeText(this, "Перезапуск SystemUI от root…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String error = execRoot("killall com.android.systemui || am crash com.android.systemui\n");
+            runOnUiThread(() -> {
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
     private void restartSettings() {
         Toast.makeText(this, "Перезапуск Настроек от root…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
@@ -1941,10 +1960,14 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Проценты шкал", 20, true));
-        card.addView(body("Цифра на ползунке яркости и громкости: 0%, 1%, 10%, 100%, без нуля впереди. Рисуется поверх шкалы, ширину не резервирует и знак процента не переносит. По умолчанию выключено. Дерево шторки не меняется."));
+        card.addView(body("Цифра на ползунке: 0%, 1%, 10%, 100%. Тумблеры доходят до шторки сразу. На тонкой полоске громкости цифру не рисуем: там она не помещается. Слово и процент одного цвета, текущий размер — максимальный."));
         card.addView(pctSwitch("qs_pct_bright", "Проценты яркости"));
         card.addView(pctSwitch("qs_pct_vol", "Проценты громкости"));
         card.addView(pctSwitch("qs_pct_drag", "Только пока двигаешь"));
+        choiceRow(card, "Размер цифр", "qs_pct_scale", "100", new String[]{"100", "75", "50"}, new String[]{"100%", "75%", "50%"});
+        card.addView(pctSwitch("qs_word_on", "Слова Яркость и Громкость"));
+        choiceRow(card, "Место слова", "qs_word_pos", "top", new String[]{"top", "mid", "bot"}, new String[]{"Сверху", "Середина", "Снизу"});
+        choiceRow(card, "Размер слова", "qs_word_scale", "100", new String[]{"100", "75", "50"}, new String[]{"100%", "75%", "50%"});
         return card;
     }
 
@@ -1960,13 +1983,45 @@ public class SettingsActivity extends Activity {
             TargetStore.put(this, key, checked ? "1" : "0");
             button.setText(checked ? title + ": включено" : title + ": выключено");
             try {
-                Intent intent = new Intent(QsLabels.REFRESH);
-                intent.setPackage("com.android.systemui");
-                sendBroadcast(intent);
+                PrefsBus.send(this);
             } catch (Throwable ignored) {
             }
         });
         return toggle;
+    }
+
+    private void choiceRow(LinearLayout card, String title, String key, String fallback, String[] values, String[] labels) {
+        card.addView(caption(title));
+        String current = TargetStore.get(this, key, fallback);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < values.length; i++) {
+            final String value = values[i];
+            boolean picked = value.equals(current);
+            Button item = button(labels[i], picked ? 0xFF101114 : 0xFFF4F6F8, picked ? 0xFF8ED45A : 0xFF101114);
+            item.setOnClickListener(v -> {
+                TargetStore.put(this, key, value);
+                PrefsBus.send(this);
+                for (int c = 0; c < row.getChildCount(); c++) {
+                    View child = row.getChildAt(c);
+                    if (child instanceof Button) {
+                        boolean on = child == v;
+                        GradientDrawable bg = new GradientDrawable();
+                        bg.setColor(on ? 0xFF8ED45A : 0xFF101114);
+                        bg.setCornerRadius(dp(12));
+                        child.setBackground(bg);
+                        ((Button) child).setTextColor(on ? 0xFF101114 : 0xFFF4F6F8);
+                    }
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) {
+                lp.leftMargin = dp(8);
+            }
+            lp.topMargin = dp(6);
+            row.addView(item, lp);
+        }
+        card.addView(row);
     }
 
     private LinearLayout airplaneCard() {
