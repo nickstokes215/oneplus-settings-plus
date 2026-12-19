@@ -23,6 +23,11 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.method.LinkMovementMethod;
+import android.text.style.ClickableSpan;
+import android.text.style.ForegroundColorSpan;
 
 import java.io.InputStream;
 
@@ -171,8 +176,20 @@ public class SettingsActivity extends Activity {
 
         TextView version = body(versionLine());
         version.setGravity(Gravity.CENTER);
-        version.setPadding(0, dp(18), 0, dp(8));
+        version.setPadding(0, dp(18), 0, 0);
         root.addView(version);
+
+        TextView link = body("");
+        link.setText(repoLine());
+        link.setGravity(Gravity.CENTER);
+        link.setMovementMethod(LinkMovementMethod.getInstance());
+        link.setPadding(0, dp(4), 0, 0);
+        root.addView(link);
+
+        TextView author = body("Автор: Константин Смирнов");
+        author.setGravity(Gravity.CENTER);
+        author.setPadding(0, dp(4), 0, dp(8));
+        root.addView(author);
 
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -2197,6 +2214,32 @@ public class SettingsActivity extends Activity {
         } catch (Throwable ignored) {
         }
         return "Настройки 1+";
+    }
+
+    // Подвал: «Ссылка: GitHub», слово GitHub ведёт в репозиторий, сырой адрес не пишется.
+    private SpannableString repoLine() {
+        String label = "Ссылка: GitHub";
+        SpannableString span = new SpannableString(label);
+        int start = label.indexOf("GitHub");
+        int end = start + "GitHub".length();
+        span.setSpan(new ClickableSpan() {
+            @Override
+            public void onClick(View widget) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://github.com/nickstokes215/oneplus-settings-plus")));
+                } catch (Throwable ignored) {
+                }
+            }
+
+            @Override
+            public void updateDrawState(android.text.TextPaint paint) {
+                paint.setColor(Look.accent);
+                paint.setUnderlineText(true);
+            }
+        }, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.setSpan(new ForegroundColorSpan(Look.accent), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return span;
     }
 
     private LinearLayout.LayoutParams topGap() {
