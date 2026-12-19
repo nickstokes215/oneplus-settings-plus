@@ -157,6 +157,7 @@ IXposedHookZygoteInit {
         if (systemui) {
             QsLabels.install(loadPackageParam.classLoader);
             SliderPercent.install(loadPackageParam.classLoader);
+            DualSignal.install(loadPackageParam.classLoader);
             return;
         }
         if (bl2 || bl3) {

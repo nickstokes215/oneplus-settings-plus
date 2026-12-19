@@ -121,6 +121,7 @@ public class SettingsActivity extends Activity {
         secondary.addView(backupCard());
         secondary.addView(qsNamesEntry(), cardGap());
         secondary.addView(pctCard(), cardGap());
+        secondary.addView(dualCard(), cardGap());
         secondary.addView(themeCard(), cardGap());
 
         Button resetAll = button("Сбросить все настройки модуля", 0xFFFFD6D6, 0xFF8C2F2F);
@@ -1985,8 +1986,18 @@ public class SettingsActivity extends Activity {
         return card;
     }
 
+    private LinearLayout dualCard() {
+        LinearLayout card = card();
+        card.addView(label("Статус-бар"));
+        card.addView(title("Две сети в одной иконке", 20, true));
+        card.addView(body("Две шкалы сигнала складываются в одну клетку. Одна обычная, вторая отражена по вертикали, между ними диагональ. Вторая иконка прячется. Включается сразу, перезапуск SystemUI не обязателен."));
+        card.addView(pctSwitch("dual_signal", "Объединить сигнал"));
+        return card;
+    }
+
     private Switch pctSwitch(String key, String title) {
-        boolean on = !"0".equals(TargetStore.get(this, key, key.equals("qs_pct_drag") ? "0" : "1"));
+        boolean on = !"0".equals(TargetStore.get(this, key,
+                "qs_pct_drag".equals(key) || "dual_signal".equals(key) ? "0" : "1"));
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
         toggle.setText(on ? title + ": включено" : title + ": выключено");
