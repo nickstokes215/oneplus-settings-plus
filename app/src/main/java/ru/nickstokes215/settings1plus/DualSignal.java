@@ -111,7 +111,7 @@ public final class DualSignal {
         View second = pair.get(1);
         lock(first);
         lock(second);
-        hide(second, first);
+        hide(second);
         if (view != first) {
             return;
         }
@@ -196,24 +196,43 @@ public final class DualSignal {
         if (loc[1] > density * 48f) {
             return false;
         }
+        String slot = slotName(view);
+        if ("wifi".equals(slot) || "battery".equals(slot) || "ethernet".equals(slot)) {
+            return false;
+        }
+        if ("mobile".equals(slot)) {
+            return true;
+        }
         String name = view.getClass().getName().toLowerCase(Locale.ROOT);
         String id = entry(view);
         String desc = view.getContentDescription() == null ? ""
                 : view.getContentDescription().toString().toLowerCase(Locale.ROOT);
-        String blob = name + " " + id + " " + desc;
+        String blob = name + " " + id + " " + desc + " " + slot;
         if (blob.contains("wifi") || blob.contains("wlan") || blob.contains("battery")
                 || blob.contains("clock") || blob.contains("alarm") || blob.contains("bluetooth")
                 || blob.contains("headset") || blob.contains("vpn") || blob.contains("airplane")
                 || blob.contains("location") || blob.contains("nfc") || blob.contains("cast")
-                || blob.contains("hotspot") || blob.contains("data_saver") || blob.contains("qs")) {
+                || blob.contains("hotspot") || blob.contains("data_saver") || blob.contains("qs")
+                || blob.contains("speed") || blob.contains("container")) {
             return false;
         }
-        if (blob.contains("mobile") || blob.contains("signal") || blob.contains("sim")
-                || blob.contains("cellular") || blob.contains("сигнал") || blob.contains("сеть")
-                || blob.contains("оператор")) {
-            return true;
+        return blob.contains("mobile") || blob.contains("cellular") || blob.contains("sim")
+                || blob.contains("сотов") || blob.contains("сигнал");
+    }
+
+    /** Слот иконки статус-бара. У сотовой связи это «mobile». Чужие слоты не трогаем. */
+    private static String slotName(View view) {
+        String[] fields = new String[]{"mSlot", "slot", "mIconSlot"};
+        for (int i = 0; i < fields.length; i++) {
+            try {
+                Object value = XposedHelpers.getObjectField(view, fields[i]);
+                if (value instanceof String && ((String) value).length() > 0) {
+                    return ((String) value).toLowerCase(Locale.ROOT);
+                }
+            } catch (Throwable ignored) {
+            }
         }
-        return view instanceof ImageView && loc[0] > view.getResources().getDisplayMetrics().widthPixels * 0.45f;
+        return "";
     }
 
     private static boolean inStatus(View view) {
@@ -340,61 +359,41 @@ public final class DualSignal {
 
     private static WeakReference<View> hiddenSlot = new WeakReference<View>(null);
 
-    /** Слот второй иконки. Если у неё своя обёртка уже ряда — гасим обёртку, чтобы дырки не осталось. */
-    private static View slotOf(View second, View first) {
-        View slot = second;
-        View cursor = second;
-        float density = second.getResources().getDisplayMetrics().density;
-        for (int i = 0; i < 3 && cursor.getParent() instanceof ViewGroup; i++) {
-            ViewGroup parent = (ViewGroup) cursor.getParent();
-            if (parent == first || parent.getWidth() > density * 96f) {
-                break;
-            }
-            boolean holdsFirst = false;
-            for (int c = 0; c < parent.getChildCount(); c++) {
-                if (parent.getChildAt(c) == first) {
-                    holdsFirst = true;
-                    break;
-                }
-            }
-            if (holdsFirst) {
-                break;
-            }
-            slot = parent;
-            cursor = parent;
-        }
-        return slot;
-    }
-
-    private static void hide(View second, View first) {
+    /** Прячем только саму вторую иконку. Родителя и ряд статус-бара не трогаем. */
+    private static void hide(View second) {
         if (second == null) {
             return;
         }
-        View slot = slotOf(second, first);
-        hiddenSlot = new WeakReference<View>(slot);
-        slot.post(() -> {
+        float density = second.getResources().getDisplayMetrics().density;
+        if (second.getWidth() > density * 48f || second.getHeight() > density * 36f) {
+            return;
+        }
+        hiddenSlot = new WeakReference<View>(second);
+        second.post(() -> {
             try {
-                if (!enabled(slot.getContext())) {
+                if (!enabled(second.getContext())) {
                     return;
                 }
-                ViewGroup.LayoutParams lp = slot.getLayoutParams();
+                if (second.getWidth() > second.getResources().getDisplayMetrics().density * 48f) {
+                    return;
+                }
+                ViewGroup.LayoutParams lp = second.getLayoutParams();
                 if (lp != null) {
                     lp.width = 0;
-                    lp.height = 0;
                     if (lp instanceof ViewGroup.MarginLayoutParams) {
                         ViewGroup.MarginLayoutParams margin = (ViewGroup.MarginLayoutParams) lp;
                         margin.leftMargin = 0;
                         margin.rightMargin = 0;
                     }
-                    slot.setLayoutParams(lp);
+                    second.setLayoutParams(lp);
                 }
-                slot.setVisibility(View.GONE);
-                if (slot.getParent() instanceof View) {
-                    ((View) slot.getParent()).requestLayout();
+                second.setVisibility(View.GONE);
+                if (second.getParent() instanceof View) {
+                    ((View) second.getParent()).requestLayout();
                 }
                 if (!loggedHide) {
                     loggedHide = true;
-                    XposedBridge.log("SettingsPlus: слот второй иконки схлопнут");
+                    XposedBridge.log("SettingsPlus: вторая иконка mobile скрыта");
                 }
             } catch (Throwable t) {
                 XposedBridge.log("SettingsPlus: скрытие сигнала " + t);
