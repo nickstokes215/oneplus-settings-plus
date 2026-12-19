@@ -59,7 +59,7 @@ public final class DualSignal {
                             return;
                         }
                         View view = (View) param.thisObject;
-                        if (isSecondary(view)) {
+                        if (isSecondary(view) || isPrimary(view)) {
                             param.setResult(null);
                         }
                     } catch (Throwable t) {
@@ -97,6 +97,11 @@ public final class DualSignal {
             return;
         }
         remember(view);
+        if (!logged) {
+            logged = true;
+            XposedBridge.log("SettingsPlus: кандидат сигнала " + view.getClass().getName()
+                    + " id=" + entry(view) + " " + view.getWidth() + "x" + view.getHeight());
+        }
         List<View> pair = pairOf(view);
         if (pair.size() < 2) {
             return;
@@ -104,19 +109,14 @@ public final class DualSignal {
         View first = pair.get(0);
         View second = pair.get(1);
         hide(second);
+        widen(first);
         if (view != first) {
             return;
         }
         int[] levels = levels(view.getContext());
-        if (levels[0] < 0 || levels[1] < 0) {
-            return;
-        }
-        paint(view, canvas, levels[0], levels[1]);
-        if (!logged) {
-            logged = true;
-            XposedBridge.log("SettingsPlus: двойной сигнал " + levels[0] + "/" + levels[1]
-                    + " " + view.getClass().getName());
-        }
+        int a = levels[0] < 0 ? 3 : levels[0];
+        int b = levels[1] < 0 ? 3 : levels[1];
+        paint(view, canvas, a, b);
     }
 
     private static void paint(View view, Canvas canvas, int a, int b) {
@@ -178,20 +178,36 @@ public final class DualSignal {
     }
 
     private static boolean signalView(View view) {
-        if (!(view instanceof ImageView) && !view.getClass().getName().toLowerCase(Locale.ROOT).contains("mobile")) {
+        if (view == null || view.getWidth() < 8 || view.getHeight() < 8) {
+            return false;
+        }
+        float density = view.getResources().getDisplayMetrics().density;
+        if (view.getWidth() > density * 48f || view.getHeight() > density * 36f) {
+            return false;
+        }
+        int[] loc = new int[2];
+        view.getLocationOnScreen(loc);
+        if (loc[1] > density * 48f) {
             return false;
         }
         String name = view.getClass().getName().toLowerCase(Locale.ROOT);
         String id = entry(view);
-        String desc = view.getContentDescription() == null ? "" : view.getContentDescription().toString().toLowerCase(Locale.ROOT);
-        if (name.contains("wifi") || name.contains("battery") || name.contains("qs") || id.contains("wifi")) {
+        String desc = view.getContentDescription() == null ? ""
+                : view.getContentDescription().toString().toLowerCase(Locale.ROOT);
+        String blob = name + " " + id + " " + desc;
+        if (blob.contains("wifi") || blob.contains("wlan") || blob.contains("battery")
+                || blob.contains("clock") || blob.contains("alarm") || blob.contains("bluetooth")
+                || blob.contains("headset") || blob.contains("vpn") || blob.contains("airplane")
+                || blob.contains("location") || blob.contains("nfc") || blob.contains("cast")
+                || blob.contains("hotspot") || blob.contains("data_saver") || blob.contains("qs")) {
             return false;
         }
-        boolean mobile = name.contains("mobile") || name.contains("signal") || name.contains("sim")
-                || id.contains("mobile") || id.contains("signal") || id.contains("sim")
-                || desc.contains("сигнал") || desc.contains("sim") || desc.contains("mobile")
-                || desc.contains("сеть") || desc.contains("оператор");
-        return mobile && inStatus(view);
+        if (blob.contains("mobile") || blob.contains("signal") || blob.contains("sim")
+                || blob.contains("cellular") || blob.contains("сигнал") || blob.contains("сеть")
+                || blob.contains("оператор")) {
+            return true;
+        }
+        return view instanceof ImageView && loc[0] > view.getResources().getDisplayMetrics().widthPixels * 0.45f;
     }
 
     private static boolean inStatus(View view) {
@@ -241,13 +257,12 @@ public final class DualSignal {
 
     private static List<View> pairOf(View current) {
         ArrayList<View> list = new ArrayList<View>();
-        View parent = current.getParent() instanceof View ? (View) current.getParent() : null;
         for (int i = 0; i < SEEN.size(); i++) {
             View view = SEEN.get(i).get();
-            if (view == null || !view.isAttachedToWindow()) {
+            if (view == null || !view.isAttachedToWindow() || view.getVisibility() == View.GONE) {
                 continue;
             }
-            if (parent != null && view.getParent() != parent) {
+            if (!signalView(view)) {
                 continue;
             }
             list.add(view);
@@ -265,7 +280,18 @@ public final class DualSignal {
             }
             return Integer.compare(ax, bx);
         });
+        if (list.size() > 2) {
+            return new ArrayList<View>(list.subList(0, 2));
+        }
         return list;
+    }
+
+    private static boolean isPrimary(View view) {
+        if (!enabled(view.getContext()) || !signalView(view) || inShade(view)) {
+            return false;
+        }
+        List<View> pair = pairOf(view);
+        return pair.size() >= 2 && view == pair.get(0);
     }
 
     private static boolean isSecondary(View view) {
@@ -274,6 +300,27 @@ public final class DualSignal {
         }
         List<View> pair = pairOf(view);
         return pair.size() >= 2 && view == pair.get(1);
+    }
+
+    private static void widen(View view) {
+        if (view == null) {
+            return;
+        }
+        float density = view.getResources().getDisplayMetrics().density;
+        int want = (int) (density * 28f);
+        if (view.getWidth() >= want) {
+            return;
+        }
+        view.post(() -> {
+            try {
+                ViewGroup.LayoutParams lp = view.getLayoutParams();
+                if (lp != null && lp.width < want) {
+                    lp.width = want;
+                    view.setLayoutParams(lp);
+                }
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     private static void hide(View view) {
