@@ -32,6 +32,7 @@ public final class DualSignal {
     private static final Paint LINE = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path CLIP = new Path();
     private static final ArrayList<WeakReference<View>> SEEN = new ArrayList<WeakReference<View>>();
+    private static final ArrayList<WeakReference<View>> LOCKED = new ArrayList<WeakReference<View>>();
     private static boolean logged;
     private static boolean loggedHide;
     private static long levelsAt;
@@ -108,8 +109,9 @@ public final class DualSignal {
         }
         View first = pair.get(0);
         View second = pair.get(1);
-        hide(second);
-        widen(first);
+        lock(first);
+        lock(second);
+        hide(second, first);
         if (view != first) {
             return;
         }
@@ -129,46 +131,50 @@ public final class DualSignal {
         }
         boolean dark = night(view);
         int on = dark ? 0xFFFFFFFF : 0xFF111111;
-        int off = dark ? 0x66FFFFFF : 0x44111111;
         FILL.setStyle(Paint.Style.FILL);
         LINE.setStyle(Paint.Style.STROKE);
-        LINE.setStrokeWidth(Math.max(1f, width * 0.06f));
+        LINE.setStrokeCap(Paint.Cap.ROUND);
+        LINE.setStrokeWidth(Math.max(2f, Math.min(width, height) * 0.11f));
         LINE.setColor(on);
+        float right = left + width;
+        float bottom = top + height;
         canvas.save();
         CLIP.reset();
         CLIP.moveTo(left, top);
-        CLIP.lineTo(left + width, top);
-        CLIP.lineTo(left, top + height);
+        CLIP.lineTo(right, top);
+        CLIP.lineTo(left, bottom);
         CLIP.close();
         canvas.clipPath(CLIP);
-        bars(canvas, left + width * 0.06f, top + height * 0.08f, width * 0.42f, height * 0.84f, a, on, off, false);
+        bars(canvas, left + width * 0.06f, top + height * 0.08f, width * 0.55f, height * 0.78f, a, on, false);
         canvas.restore();
         canvas.save();
         CLIP.reset();
-        CLIP.moveTo(left + width, top);
-        CLIP.lineTo(left + width, top + height);
-        CLIP.lineTo(left, top + height);
+        CLIP.moveTo(right, top);
+        CLIP.lineTo(right, bottom);
+        CLIP.lineTo(left, bottom);
         CLIP.close();
         canvas.clipPath(CLIP);
-        bars(canvas, left + width * 0.52f, top + height * 0.08f, width * 0.42f, height * 0.84f, b, on, off, true);
+        bars(canvas, left + width * 0.40f, top + height * 0.14f, width * 0.55f, height * 0.78f, b, on, true);
         canvas.restore();
-        canvas.drawLine(left + width * 0.08f, top + height * 0.92f, left + width * 0.92f, top + height * 0.08f, LINE);
+        canvas.drawLine(left + width * 0.04f, bottom - height * 0.06f, right - width * 0.04f, top + height * 0.06f, LINE);
     }
 
+    /** Сплошные палочки, без пустых. Вторая шкала отражена: растёт вниз. */
     private static void bars(Canvas canvas, float x, float y, float width, float height,
-                             int level, int on, int off, boolean flipped) {
+                             int level, int on, boolean flipped) {
         int count = 4;
-        float gap = width * 0.12f;
+        int shown = level <= 0 ? 1 : Math.min(level, count);
+        float gap = width * 0.10f;
         float bar = (width - gap * (count - 1)) / count;
-        if (bar < 1f) {
-            bar = 1f;
+        if (bar < 1.2f) {
+            bar = 1.2f;
         }
-        for (int i = 0; i < count; i++) {
-            float h = height * (0.35f + 0.65f * (i + 1) / count);
+        FILL.setColor(on);
+        for (int i = 0; i < shown; i++) {
+            float h = height * (0.38f + 0.62f * (i + 1) / count);
             float bx = x + i * (bar + gap);
             float by = flipped ? y : y + height - h;
-            FILL.setColor(i < level ? on : off);
-            canvas.drawRoundRect(bx, by, bx + bar, by + h, bar * 0.3f, bar * 0.3f, FILL);
+            canvas.drawRoundRect(bx, by, bx + bar, by + h, bar * 0.35f, bar * 0.35f, FILL);
         }
     }
 
@@ -255,19 +261,49 @@ public final class DualSignal {
         SEEN.add(new WeakReference<View>(view));
     }
 
+    private static void lock(View view) {
+        for (int i = LOCKED.size() - 1; i >= 0; i--) {
+            View old = LOCKED.get(i).get();
+            if (old == null) {
+                LOCKED.remove(i);
+            } else if (old == view) {
+                return;
+            }
+        }
+        LOCKED.add(new WeakReference<View>(view));
+    }
+
+    private static boolean locked(View view) {
+        for (int i = 0; i < LOCKED.size(); i++) {
+            if (LOCKED.get(i).get() == view) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static List<View> pairOf(View current) {
         ArrayList<View> list = new ArrayList<View>();
         for (int i = 0; i < SEEN.size(); i++) {
             View view = SEEN.get(i).get();
-            if (view == null || !view.isAttachedToWindow() || view.getVisibility() == View.GONE) {
+            if (view == null || !view.isAttachedToWindow()) {
                 continue;
             }
-            if (!signalView(view)) {
+            if (view.getVisibility() == View.GONE && !locked(view)) {
+                continue;
+            }
+            if (!locked(view) && !signalView(view)) {
                 continue;
             }
             list.add(view);
         }
         list.sort((a, b) -> {
+            if (a.getVisibility() == View.GONE && b.getVisibility() != View.GONE) {
+                return 1;
+            }
+            if (b.getVisibility() == View.GONE && a.getVisibility() != View.GONE) {
+                return -1;
+            }
             int ax = 0;
             int bx = 0;
             try {
@@ -302,39 +338,63 @@ public final class DualSignal {
         return pair.size() >= 2 && view == pair.get(1);
     }
 
-    private static void widen(View view) {
-        if (view == null) {
-            return;
-        }
-        float density = view.getResources().getDisplayMetrics().density;
-        int want = (int) (density * 28f);
-        if (view.getWidth() >= want) {
-            return;
-        }
-        view.post(() -> {
-            try {
-                ViewGroup.LayoutParams lp = view.getLayoutParams();
-                if (lp != null && lp.width < want) {
-                    lp.width = want;
-                    view.setLayoutParams(lp);
-                }
-            } catch (Throwable ignored) {
+    private static WeakReference<View> hiddenSlot = new WeakReference<View>(null);
+
+    /** Слот второй иконки. Если у неё своя обёртка уже ряда — гасим обёртку, чтобы дырки не осталось. */
+    private static View slotOf(View second, View first) {
+        View slot = second;
+        View cursor = second;
+        float density = second.getResources().getDisplayMetrics().density;
+        for (int i = 0; i < 3 && cursor.getParent() instanceof ViewGroup; i++) {
+            ViewGroup parent = (ViewGroup) cursor.getParent();
+            if (parent == first || parent.getWidth() > density * 96f) {
+                break;
             }
-        });
+            boolean holdsFirst = false;
+            for (int c = 0; c < parent.getChildCount(); c++) {
+                if (parent.getChildAt(c) == first) {
+                    holdsFirst = true;
+                    break;
+                }
+            }
+            if (holdsFirst) {
+                break;
+            }
+            slot = parent;
+            cursor = parent;
+        }
+        return slot;
     }
 
-    private static void hide(View view) {
-        if (view == null || view.getVisibility() == View.GONE) {
+    private static void hide(View second, View first) {
+        if (second == null) {
             return;
         }
-        view.post(() -> {
+        View slot = slotOf(second, first);
+        hiddenSlot = new WeakReference<View>(slot);
+        slot.post(() -> {
             try {
-                if (enabled(view.getContext()) && view.getVisibility() != View.GONE) {
-                    view.setVisibility(View.GONE);
-                    if (!loggedHide) {
-                        loggedHide = true;
-                        XposedBridge.log("SettingsPlus: вторая иконка сигнала скрыта");
+                if (!enabled(slot.getContext())) {
+                    return;
+                }
+                ViewGroup.LayoutParams lp = slot.getLayoutParams();
+                if (lp != null) {
+                    lp.width = 0;
+                    lp.height = 0;
+                    if (lp instanceof ViewGroup.MarginLayoutParams) {
+                        ViewGroup.MarginLayoutParams margin = (ViewGroup.MarginLayoutParams) lp;
+                        margin.leftMargin = 0;
+                        margin.rightMargin = 0;
                     }
+                    slot.setLayoutParams(lp);
+                }
+                slot.setVisibility(View.GONE);
+                if (slot.getParent() instanceof View) {
+                    ((View) slot.getParent()).requestLayout();
+                }
+                if (!loggedHide) {
+                    loggedHide = true;
+                    XposedBridge.log("SettingsPlus: слот второй иконки схлопнут");
                 }
             } catch (Throwable t) {
                 XposedBridge.log("SettingsPlus: скрытие сигнала " + t);
@@ -343,11 +403,26 @@ public final class DualSignal {
     }
 
     private static void restore(View view) {
-        if (view != null && view.getVisibility() == View.GONE && signalView(view)) {
-            view.post(() -> {
+        View slot = hiddenSlot.get();
+        if (slot == null || !enabled(view.getContext()) && slot.getVisibility() == View.GONE) {
+            View target = slot != null ? slot : view;
+            if (target.getVisibility() != View.GONE) {
+                return;
+            }
+            target.post(() -> {
                 try {
-                    if (!enabled(view.getContext()) && view.getVisibility() == View.GONE) {
-                        view.setVisibility(View.VISIBLE);
+                    if (enabled(target.getContext())) {
+                        return;
+                    }
+                    ViewGroup.LayoutParams lp = target.getLayoutParams();
+                    if (lp != null) {
+                        lp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                        target.setLayoutParams(lp);
+                    }
+                    target.setVisibility(View.VISIBLE);
+                    if (target.getParent() instanceof View) {
+                        ((View) target.getParent()).requestLayout();
                     }
                 } catch (Throwable ignored) {
                 }
