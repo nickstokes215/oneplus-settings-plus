@@ -1996,6 +1996,9 @@ public class SettingsActivity extends Activity {
         card.addView(pctSwitch("qs_pct_vol", "Проценты громкости"));
         card.addView(pctSwitch("qs_pct_drag", "Только пока двигаешь"));
         choiceRow(card, "Размер цифр", "qs_pct_scale", "100", new String[]{"100", "75", "50"}, new String[]{"100%", "75%", "50%"});
+        card.addView(body("Окошко узкой полоски громкости. Интервал — сколько оно висит. «Только с панелью» гасит окошко сразу, как только узкая полоска ушла с экрана."));
+        choiceRow(card, "Интервал окошка", "qs_pct_bubble", "4", new String[]{"1", "2", "4", "6", "8"}, new String[]{"1 с", "2 с", "4 с", "6 с", "8 с"});
+        card.addView(pctSwitch("qs_pct_follow", "Только с панелью"));
         card.addView(pctSwitch("qs_word_on", "Слова Яркость и Громкость"));
         choiceRow(card, "Место слова", "qs_word_pos", "top", new String[]{"top", "mid", "bot"}, new String[]{"Сверху", "Середина", "Снизу"});
         choiceRow(card, "Размер слова", "qs_word_scale", "100", new String[]{"100", "75", "50"}, new String[]{"100%", "75%", "50%"});

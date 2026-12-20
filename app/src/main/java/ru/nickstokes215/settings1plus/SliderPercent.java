@@ -354,12 +354,61 @@ public final class SliderPercent {
     private static final Runnable BUBBLE_HIDE = new Runnable() {
         @Override
         public void run() {
-            if (SystemClock.uptimeMillis() - bubbleAt < 3900L) {
+            if (SystemClock.uptimeMillis() - bubbleAt < bubbleTimeoutMs() - 100L) {
                 return;
             }
             hideBubble(null);
         }
     };
+
+    // Пока окошко на экране, проверяем, жива ли узкая панель. Нет панели — окошко гасим сразу.
+    private static final Runnable BUBBLE_WATCH = new Runnable() {
+        @Override
+        public void run() {
+            if (!bubbleOn || bubble == null) {
+                return;
+            }
+            if (followPanel() && !panelAlive()) {
+                hideBubble(null);
+                return;
+            }
+            bubble.postDelayed(this, 200L);
+        }
+    };
+
+    private static long bubbleTimeoutMs() {
+        String raw = flag("qs_pct_bubble", "4");
+        int seconds = 4;
+        try {
+            seconds = Integer.parseInt(raw);
+        } catch (Throwable ignored) {
+        }
+        if (seconds < 1) {
+            seconds = 1;
+        }
+        if (seconds > 15) {
+            seconds = 15;
+        }
+        return seconds * 1000L;
+    }
+
+    private static boolean followPanel() {
+        return "1".equals(flag("qs_pct_follow", "1"));
+    }
+
+    private static boolean panelAlive() {
+        View host = bubbleHost != null ? bubbleHost.get() : null;
+        if (host == null) {
+            return false;
+        }
+        if (!host.isAttachedToWindow() || !host.isShown()) {
+            return false;
+        }
+        if (host.getWidth() < 4 || host.getHeight() < 4) {
+            return false;
+        }
+        return true;
+    }
 
     /** Тонкая вертикальная полоска: слово «Громкость» в неё не влезает читаемо. */
     private static boolean tooThinForText(View view, float width, float height, float density) {
@@ -395,6 +444,9 @@ public final class SliderPercent {
 
     private static void sideBubble(View bar, String text) {
         if (bubbleFailed || bar == null || !bar.isAttachedToWindow() || !bar.isShown()) {
+            if (followPanel()) {
+                hideBubble(null);
+            }
             return;
         }
         try {
@@ -471,7 +523,9 @@ public final class SliderPercent {
             bubbleX = x;
             bubbleY = y;
             bubble.removeCallbacks(BUBBLE_HIDE);
-            bubble.postDelayed(BUBBLE_HIDE, 4000L);
+            bubble.postDelayed(BUBBLE_HIDE, bubbleTimeoutMs());
+            bubble.removeCallbacks(BUBBLE_WATCH);
+            bubble.postDelayed(BUBBLE_WATCH, 200L);
         } catch (Throwable first) {
             try {
                 WindowManager.LayoutParams lp = bubbleParams(x, y);
@@ -484,6 +538,10 @@ public final class SliderPercent {
                 }
                 bubbleX = x;
                 bubbleY = y;
+                bubble.removeCallbacks(BUBBLE_HIDE);
+                bubble.postDelayed(BUBBLE_HIDE, bubbleTimeoutMs());
+                bubble.removeCallbacks(BUBBLE_WATCH);
+                bubble.postDelayed(BUBBLE_WATCH, 200L);
             } catch (Throwable second) {
                 bubbleFailed = true;
                 hideBubble(null);
@@ -525,6 +583,7 @@ public final class SliderPercent {
         }
         try {
             bubble.removeCallbacks(BUBBLE_HIDE);
+            bubble.removeCallbacks(BUBBLE_WATCH);
             bubbleWm.removeViewImmediate(bubble);
         } catch (Throwable ignored) {
         }
