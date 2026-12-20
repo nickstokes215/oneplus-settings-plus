@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 public final class SectionMap {
 
     public static final String[] SECTIONS = {
-            "wifi", "bluetooth", "share", "location", "display", "sound", "system", "notify", "ntf_more"
+            "wifi", "bluetooth", "share", "location", "display", "sound", "system", "notify", "ntf_more", "homescreen"
     };
 
     public static final class Item {
@@ -147,6 +147,26 @@ public final class SectionMap {
                 row("ntfm_smart", "Умная защита уведомлений"),
                 row("ntfm_log", "Журнал уведомлений")
         });
+        MAP.put("homescreen", new Item[] {
+                header("hs_home", "Главный экран"),
+                row("hs_layout", "Главный экран"),
+                row("hs_gesture", "Жест извлечения панели значков"),
+                row("hs_lock_layout", "Заблокировать макет"),
+                row("hs_autofill", "Автозаполнение значков"),
+                row("hs_double", "Дважды коснитесь для блокировки"),
+                row("hs_swipe", "Смахнуть вниз на главном экране"),
+                row("hs_extra", "Дополнительный материал"),
+                row("hs_anim", "Эффект анимации"),
+                header("hs_lock", "Экран блокировки"),
+                row("hs_lift", "Поднять для активации"),
+                row("hs_dt", "Включение и выключение экрана двойным касанием"),
+                row("hs_media", "Показать проигрыватель мультимедиа"),
+                row("hs_shortcuts", "Ярлыки на экране блокировки"),
+                row("hs_pocket", "Защита от случайных нажатий в кармане"),
+                row("hs_sign", "Подпись на экране блокировки"),
+                header("hs_recent", "Недавние задачи"),
+                row("hs_recents", "Управление приложениями")
+        });
         // brk — граница без своего имени. cap — подпись карточки, её можно переименовать. dyn — живой кусок без своей подписи.
         LAYOUT.put("wifi", new String[] {
                 "wifi_main", "wifi_assist", "cap:wifi_saved", "cap:wifi_avail"
@@ -206,6 +226,13 @@ public final class SectionMap {
         LAYOUT.put("ntf_more", new String[] {
                 "ntfm_traffic", "brk",
                 "ntfm_mute", "ntfm_bubble", "ntfm_silent", "ntfm_enhanced", "ntfm_weather", "ntfm_smart", "ntfm_log"
+        });
+        LAYOUT.put("homescreen", new String[] {
+                "cap:hs_home", "hs_layout", "hs_gesture", "hs_lock_layout", "hs_autofill",
+                "hs_double", "hs_swipe", "hs_extra", "hs_anim", "brk",
+                "cap:hs_lock", "hs_lift", "hs_dt", "hs_media", "hs_shortcuts", "hs_pocket", "hs_sign", "brk",
+                "cap:hs_recent", "hs_recents", "brk",
+                "dyn:hs_seek"
         });
     }
 
@@ -331,6 +358,9 @@ public final class SectionMap {
         if ("ntf_apps".equals(id)) {
             return "Уведомления приложений. Список недавних живой, приложения поимённо не входят.";
         }
+        if ("hs_seek".equals(id)) {
+            return "Дальше карточка «Возможно, вы ищете». Пункты внутри плавают, в модуль не входят.";
+        }
         return "Динамический блок. На телефоне его не меняем.";
     }
 
@@ -440,6 +470,9 @@ public final class SectionMap {
         }
         if ("ntf_place".equals(id)) {
             return "Три карточки: экран блокировки, уведомление, значки. Скрыть убирает весь блок.";
+        }
+        if ("hs_home".equals(id) || "hs_lock".equals(id) || "hs_recent".equals(id)) {
+            return "Подпись карточки. Строки под ней переименовываются и прячутся отдельно.";
         }
         return "Название карточки на экране телефона. Пункты под ним остаются системными.";
     }
@@ -553,7 +586,11 @@ public final class SectionMap {
                 || "sys_dev".equals(id)
                 || "sys_backup".equals(id)
                 || "sys_time".equals(id)
-                || "sys_keyboard".equals(id);
+                || "sys_keyboard".equals(id)
+                || "hs_extra".equals(id)
+                || "hs_shortcuts".equals(id)
+                || "hs_sign".equals(id)
+                || "hs_recents".equals(id);
     }
 
     /** Строка-переключатель. Подзаголовок на ней не задаётся. */
@@ -567,7 +604,10 @@ public final class SectionMap {
                 || "snd_vib_level".equals(id)
                 || "snd_fx_set".equals(id)
                 || "snd_haptic".equals(id)
-                || "share_quick".equals(id);
+                || "share_quick".equals(id)
+                || "hs_autofill".equals(id)
+                || "hs_lift".equals(id)
+                || "hs_dt".equals(id);
     }
 
     /** Подзаголовок системный: живой статус или имя, которым управляют сами Настройки. */
@@ -595,7 +635,10 @@ public final class SectionMap {
                 || "disp_video".equals(id)
                 || "disp_hz".equals(id)
                 || "snd_ringtone".equals(id)
-                || "snd_notify".equals(id);
+                || "snd_notify".equals(id)
+                || "hs_layout".equals(id)
+                || "hs_swipe".equals(id)
+                || "hs_anim".equals(id);
     }
 
     /** Подсказка в пустом поле. На телефон не пишется, пока человек сам не введёт текст. */
@@ -638,6 +681,13 @@ public final class SectionMap {
         }
         if ("ntfm_weather".equals(id)) {
             return "На этом телефоне пункт не открывается. Скрыть убирает строку.";
+        }
+        if ("hs_layout".equals(id) || "hs_swipe".equals(id) || "hs_anim".equals(id)) {
+            return "Справа живое значение. Его модуль не переписывает.";
+        }
+        if ("hs_gesture".equals(id) || "hs_lock_layout".equals(id) || "hs_double".equals(id)
+                || "hs_media".equals(id) || "hs_pocket".equals(id)) {
+            return "Подзаголовок можно заменить. Переключатель остаётся системным.";
         }
         return "";
     }
@@ -763,6 +813,10 @@ public final class SectionMap {
         }
         if (name.contains("connecteddevice") || name.contains("connections") || name.contains("tether")) {
             return "share";
+        }
+        if (name.contains("homesettings") || name.contains("launchersettings")
+                || name.contains("launchersettingsactivity")) {
+            return "homescreen";
         }
         return null;
     }

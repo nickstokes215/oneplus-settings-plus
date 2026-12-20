@@ -181,6 +181,16 @@ IXposedHookZygoteInit {
             return;
         }
         if (!bl2 && !wireless) {
+            // «Главный экран и экран блокировки» на OxygenOS часто открывается процессом лаунчера.
+            if (bl) {
+                this.hookAddPreference(loadPackageParam.classLoader, "androidx.preference.PreferenceGroup");
+                this.hookAddPreference(loadPackageParam.classLoader, "android.support.v7.preference.PreferenceGroup");
+                MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.Preference");
+                MainHook.hookSoftGap(loadPackageParam.classLoader, "android.support.v7.preference.Preference");
+                MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.PreferenceCategory");
+                MainHook.hookSoftGap(loadPackageParam.classLoader, "com.coui.appcompat.preference.COUIPreferenceCategory");
+                SectionHook.installBind(loadPackageParam.classLoader);
+            }
             return;
         }
         this.hookAddPreference(loadPackageParam.classLoader, "androidx.preference.PreferenceGroup");
