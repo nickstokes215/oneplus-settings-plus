@@ -96,6 +96,7 @@ public class SettingsActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         applyTheme();
+        applyDrawerIcon(!"0".equals(TargetStore.get(this, "drawer_icon", "1")));
 
         ScrollView scroll = new ScrollView(this);
         scrollView = scroll;
@@ -2236,38 +2237,25 @@ public class SettingsActivity extends Activity {
         return card;
     }
 
-    /** Включает и выключает активность меню. Псевдоним лаунчер не видит. */
     private Switch launcherIconSwitch() {
-        boolean shown = launcherIconShown();
+        boolean shown = !"0".equals(TargetStore.get(this, "drawer_icon", "1"));
         Switch toggle = new Switch(this);
         toggle.setChecked(shown);
         toggle.setText(shown ? "Включено" : "Выключено");
         toggle.setTextColor(titleColor);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         toggle.setOnCheckedChangeListener((button, checked) -> {
-            setLauncherIcon(checked);
+            TargetStore.put(this, "drawer_icon", checked ? "1" : "0");
+            applyDrawerIcon(checked);
             button.setText(checked ? "Включено" : "Выключено");
         });
         return toggle;
     }
 
-    private boolean launcherIconShown() {
-        try {
-            int state = getPackageManager().getComponentEnabledSetting(launcherAlias());
-            if (state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER) {
-                return false;
-            }
-            return true;
-        } catch (Throwable ignored) {
-            return true;
-        }
-    }
-
-    private void setLauncherIcon(boolean show) {
+    private void applyDrawerIcon(boolean show) {
         try {
             getPackageManager().setComponentEnabledSetting(
-                    launcherAlias(),
+                    drawerComponent(),
                     show ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                             : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                     PackageManager.DONT_KILL_APP);
@@ -2275,8 +2263,8 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    private ComponentName launcherAlias() {
-        return new ComponentName(this, "ru.nickstokes215.settings1plus.LauncherActivity");
+    private ComponentName drawerComponent() {
+        return new ComponentName(this, "ru.nickstokes215.settings1plus.MenuActivity");
     }
 
     private String versionLine() {

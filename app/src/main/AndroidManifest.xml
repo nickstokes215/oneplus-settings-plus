@@ -18,7 +18,24 @@
         android:resizeableActivity="true"
         android:supportsRtl="true">
 
-        <!-- Карточка модуля LSPosed. Значок меню — у LauncherActivity, её можно выключить. -->
+        <!-- Значок меню. Обычная активность, первой в списке, с настоящим PNG. -->
+        <activity
+            android:name=".MenuActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Карточка модуля LSPosed. Значок меню — у MenuActivity, её можно выключить. -->
         <activity
             android:name=".SettingsActivity"
             android:exported="true"
@@ -28,22 +45,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
-            </intent-filter>
-        </activity>
-
-        <!-- Иконка меню. Настоящая активность: псевдоним OxygenOS в меню не показывает. -->
-        <activity
-            android:name=".LauncherActivity"
-            android:exported="true"
-            android:enabled="true"
-            android:label="@string/app_name"
-            android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher_round"
-            android:resizeableActivity="true"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
