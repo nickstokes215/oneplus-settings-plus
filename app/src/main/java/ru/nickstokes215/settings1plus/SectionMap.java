@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 public final class SectionMap {
 
     public static final String[] SECTIONS = {
-            "wifi", "bluetooth", "share", "location", "display", "sound", "system", "notify", "ntf_more", "homescreen"
+            "wifi", "bluetooth", "share", "location", "display", "sound", "system", "notify", "ntf_more", "homescreen", "fold"
     };
 
     public static final class Item {
@@ -167,6 +167,15 @@ public final class SectionMap {
                 header("hs_recent", "Недавние задачи"),
                 row("hs_recents", "Управление приложениями")
         });
+        MAP.put("fold", new Item[] {
+                row("fold_scale", "Масштаб отображения"),
+                row("fold_dual", "Двухоконный режим"),
+                row("fold_tasks", "Панель задач"),
+                row("fold_switch", "Переключение экранов"),
+                header("fold_seek", "Возможно, вы ищете:"),
+                row("fold_split", "Разделение экрана"),
+                row("fold_float", "Плавающее окно")
+        });
         // brk — граница без своего имени. cap — подпись карточки, её можно переименовать. dyn — живой кусок без своей подписи.
         LAYOUT.put("wifi", new String[] {
                 "wifi_main", "wifi_assist", "cap:wifi_saved", "cap:wifi_avail"
@@ -233,6 +242,11 @@ public final class SectionMap {
                 "cap:hs_lock", "hs_lift", "hs_dt", "hs_media", "hs_shortcuts", "hs_pocket", "hs_sign", "brk",
                 "cap:hs_recent", "hs_recents", "brk",
                 "dyn:hs_seek"
+        });
+        LAYOUT.put("fold", new String[] {
+                "fold_scale", "fold_dual", "fold_tasks", "brk",
+                "fold_switch", "brk",
+                "cap:fold_seek", "fold_split", "fold_float"
         });
     }
 
@@ -474,6 +488,9 @@ public final class SectionMap {
         if ("hs_home".equals(id) || "hs_lock".equals(id) || "hs_recent".equals(id)) {
             return "Подпись карточки. Строки под ней переименовываются и прячутся отдельно.";
         }
+        if ("fold_seek".equals(id)) {
+            return "Подпись блока подсказок. «Разделение экрана» и «Плавающее окно» правятся отдельно.";
+        }
         return "Название карточки на экране телефона. Пункты под ним остаются системными.";
     }
 
@@ -689,6 +706,18 @@ public final class SectionMap {
                 || "hs_media".equals(id) || "hs_pocket".equals(id)) {
             return "Подзаголовок можно заменить. Переключатель остаётся системным.";
         }
+        if ("fold_switch".equals(id)) {
+            return "Справа живое значение, его модуль не переписывает. Подзаголовок слева можно заменить.";
+        }
+        if ("fold_scale".equals(id)) {
+            return "Подзаголовок: масштаб приложений на главном экране.";
+        }
+        if ("fold_dual".equals(id)) {
+            return "Подзаголовок про два окна.";
+        }
+        if ("fold_tasks".equals(id)) {
+            return "Подзаголовок про панель задач.";
+        }
         return "";
     }
 
@@ -817,6 +846,9 @@ public final class SectionMap {
         if (name.contains("homesettings") || name.contains("launchersettings")
                 || name.contains("launchersettingsactivity")) {
             return "homescreen";
+        }
+        if (name.contains("fold")) {
+            return "fold";
         }
         return null;
     }

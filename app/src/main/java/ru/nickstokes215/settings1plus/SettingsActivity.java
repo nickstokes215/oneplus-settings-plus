@@ -657,7 +657,7 @@ public class SettingsActivity extends Activity {
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(android.view.Gravity.CENTER);
+        actions.setGravity(android.view.Gravity.START);
         LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         actionsLp.topMargin = dp(4);
@@ -745,6 +745,11 @@ public class SettingsActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             doorLp.topMargin = dp(12);
             row.addView(door, doorLp);
+        } else if ("mobile".equals(id)) {
+            LinearLayout.LayoutParams banLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            banLp.topMargin = dp(12);
+            row.addView(mobileBan(), banLp);
         }
         return row;
     }
@@ -898,6 +903,44 @@ public class SettingsActivity extends Activity {
             airplaneSwitch.setOnCheckedChangeListener((button, checked) -> saveAirplaneConfirm(checked));
         }
         Toast.makeText(this, "Настройки модуля сброшены", Toast.LENGTH_LONG).show();
+    }
+
+    /** У «Мобильная сеть» слоя нет. Фраза читается, буквы стоят криво. */
+    private LinearLayout mobileBan() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(14), dp(12), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Look.mark);
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(1), Look.stroke);
+        card.setBackground(bg);
+        String phrase = "Персонализация данного раздела невозможна";
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        float[] tilt = new float[] {-11f, 8f, -6f, 10f, -9f, 7f, -4f, 12f, -8f, 5f};
+        for (int i = 0; i < phrase.length(); i++) {
+            char letter = phrase.charAt(i);
+            if (letter == ' ') {
+                View gap = new View(this);
+                line.addView(gap, new LinearLayout.LayoutParams(dp(5), 1));
+                continue;
+            }
+            TextView glyph = new TextView(this);
+            glyph.setText(String.valueOf(letter));
+            glyph.setTextColor(Look.text);
+            glyph.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            glyph.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            glyph.setRotation(tilt[i % tilt.length]);
+            glyph.setTranslationY(dp((i % 3) - 1));
+            line.addView(glyph);
+        }
+        android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.addView(line);
+        card.addView(scroll);
+        return card;
     }
 
     private String itemPath(String id) {

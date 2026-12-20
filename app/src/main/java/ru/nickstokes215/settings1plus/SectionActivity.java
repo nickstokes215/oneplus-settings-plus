@@ -336,74 +336,20 @@ public class SectionActivity extends Activity {
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(android.view.Gravity.START);
         if (SectionMap.isCap(token)) {
             String id = SectionMap.capId(token);
             SectionMap.Item capItem = SectionMap.item(section, id);
             if (capItem != null && "header".equals(capItem.kind)) {
-                boolean hidden = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, id), ""));
-                Button hide = tiny(hidden ? "Показать" : "Скрыть");
-                hide.setOnClickListener(v -> {
-                    boolean now = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, id), ""));
-                    if (now) {
-                        TargetStore.clear(this, SectionMap.hideKey(section, id));
-                    } else {
-                        TargetStore.put(this, SectionMap.hideKey(section, id), "1");
-                    }
-                    markCustom();
-                    paint();
-                });
-                actions.addView(hide);
-                Button resetCap = tiny("Сброс");
-                resetCap.setOnClickListener(v -> resetText(id));
-                LinearLayout.LayoutParams resetCapLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                resetCapLp.leftMargin = dp(8);
-                actions.addView(resetCap, resetCapLp);
+                addCanon(actions, id);
             }
         } else if (HomeOrder.isGap(token) || SectionMap.isSep(token) || SectionMap.isBrk(token) || HomeOrder.isUser(token)) {
             Button remove = tiny("Убрать");
+            remove.setMinWidth(dp(112));
             remove.setOnClickListener(v -> removeAt(index));
-            LinearLayout.LayoutParams removeLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            removeLp.leftMargin = dp(8);
-            actions.addView(remove, removeLp);
-        } else if (SectionMap.lockedName(token)) {
-            boolean hidden = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, token), ""));
-            Button hide = tiny(hidden ? "Показать" : "Скрыть");
-            hide.setOnClickListener(v -> {
-                boolean now = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, token), ""));
-                if (now) {
-                    TargetStore.clear(this, SectionMap.hideKey(section, token));
-                } else {
-                    TargetStore.put(this, SectionMap.hideKey(section, token), "1");
-                }
-                markCustom();
-                paint();
-            });
-            actions.addView(hide);
+            actions.addView(remove);
         } else {
-            boolean hidden = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, token), ""));
-            Button reset = tiny("Сброс");
-            reset.setOnClickListener(v -> resetText(token));
-            LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            resetLp.leftMargin = dp(8);
-            actions.addView(reset, resetLp);
-            Button hide = tiny(hidden ? "Показать" : "Скрыть");
-            hide.setOnClickListener(v -> {
-                boolean now = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, token), ""));
-                if (now) {
-                    TargetStore.clear(this, SectionMap.hideKey(section, token));
-                } else {
-                    TargetStore.put(this, SectionMap.hideKey(section, token), "1");
-                }
-                markCustom();
-                paint();
-            });
-            LinearLayout.LayoutParams hideLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            hideLp.leftMargin = dp(8);
-            actions.addView(hide, hideLp);
+            addCanon(actions, token);
         }
         if (actions.getChildCount() > 0) {
             LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
@@ -641,6 +587,31 @@ public class SectionActivity extends Activity {
             return "Системный блок. Состав живой, подпись можно сменить";
         }
         return "Пункт";
+    }
+
+    /** Сначала «Сброс», потом «Скрыть». Ширина одна, места не меняются. */
+    private void addCanon(LinearLayout actions, String id) {
+        Button reset = tiny("Сброс");
+        reset.setMinWidth(dp(112));
+        reset.setOnClickListener(v -> resetText(id));
+        actions.addView(reset);
+        boolean hidden = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, id), ""));
+        Button hide = tiny(hidden ? "Показать" : "Скрыть");
+        hide.setMinWidth(dp(112));
+        hide.setOnClickListener(v -> {
+            boolean now = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, id), ""));
+            if (now) {
+                TargetStore.clear(this, SectionMap.hideKey(section, id));
+            } else {
+                TargetStore.put(this, SectionMap.hideKey(section, id), "1");
+            }
+            markCustom();
+            paint();
+        });
+        LinearLayout.LayoutParams hideLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hideLp.leftMargin = dp(8);
+        actions.addView(hide, hideLp);
     }
 
     private void saveLayout() {
