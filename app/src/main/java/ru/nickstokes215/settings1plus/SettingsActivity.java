@@ -2,6 +2,7 @@ package ru.nickstokes215.settings1plus;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -32,7 +33,7 @@ import android.text.style.ForegroundColorSpan;
 import java.io.InputStream;
 
 /**
- * Экран модуля. Открывается из LSPosed, не из меню приложений.
+ * Экран модуля. Открывается из LSPosed и, пока не спрятана, из меню приложений.
  */
 public class SettingsActivity extends Activity {
 
@@ -2217,7 +2218,52 @@ public class SettingsActivity extends Activity {
         choiceRow(card, "Тема", "theme_mode", "dark",
                 new String[]{"dark", "light", "system"},
                 new String[]{"Тёмная", "Светлая", "Система"});
+        card.addView(launcherIconSwitch());
         return card;
+    }
+
+    /** Иконка меню. Псевдоним .Launcher, сама активность модуля не прячется. */
+    private Switch launcherIconSwitch() {
+        boolean shown = launcherIconShown();
+        Switch toggle = new Switch(this);
+        toggle.setChecked(shown);
+        toggle.setText(shown ? "Иконка в меню: видна" : "Иконка в меню: скрыта");
+        toggle.setTextColor(titleColor);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setPadding(0, dp(12), 0, 0);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            setLauncherIcon(checked);
+            button.setText(checked ? "Иконка в меню: видна" : "Иконка в меню: скрыта");
+        });
+        return toggle;
+    }
+
+    private boolean launcherIconShown() {
+        try {
+            int state = getPackageManager().getComponentEnabledSetting(launcherAlias());
+            if (state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER) {
+                return false;
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private void setLauncherIcon(boolean show) {
+        try {
+            getPackageManager().setComponentEnabledSetting(
+                    launcherAlias(),
+                    show ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                            : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private ComponentName launcherAlias() {
+        return new ComponentName(this, "ru.nickstokes215.settings1plus.Launcher");
     }
 
     private String versionLine() {

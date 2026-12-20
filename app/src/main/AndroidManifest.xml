@@ -17,7 +17,7 @@
         android:resizeableActivity="true"
         android:supportsRtl="true">
 
-        <!-- Не в меню приложений. Кнопка появляется в карточке модуля LSPosed. -->
+        <!-- Карточка модуля LSPosed. Иконка меню — у псевдонима ниже, её можно спрятать из экрана. -->
         <activity
             android:name=".SettingsActivity"
             android:exported="true"
@@ -29,6 +29,20 @@
                 <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
             </intent-filter>
         </activity>
+
+        <!-- Иконка в меню приложений. По умолчанию видна. Тумблер на экране модуля её прячет. -->
+        <activity-alias
+            android:name=".Launcher"
+            android:targetActivity=".SettingsActivity"
+            android:exported="true"
+            android:enabled="true"
+            android:label="@string/app_name"
+            android:icon="@drawable/ic_launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name=".AppPickerActivity"
