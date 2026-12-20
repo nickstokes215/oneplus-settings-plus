@@ -17,7 +17,7 @@
         android:resizeableActivity="true"
         android:supportsRtl="true">
 
-        <!-- Обычный вход, как у любой программы. Второй фильтр — карточка LSPosed. -->
+        <!-- Карточка LSPosed. Этот вход не выключается. -->
         <activity
             android:name=".SettingsActivity"
             android:exported="true"
@@ -27,11 +27,22 @@
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
             </intent-filter>
+        </activity>
+
+        <!-- Значок в меню. Выключается отдельно, карточка LSPosed остаётся. -->
+        <activity
+            android:name=".MenuActivity"
+            android:exported="true"
+            android:enabled="true"
+            android:label="@string/app_name"
+            android:icon="@drawable/ic_launcher"
+            android:resizeableActivity="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 

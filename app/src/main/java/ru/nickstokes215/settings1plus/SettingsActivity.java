@@ -5,13 +5,10 @@ import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.pm.ShortcutInfo;
-import android.content.pm.ShortcutManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -99,7 +96,7 @@ public class SettingsActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         applyTheme();
-        restoreLauncherEntry();
+        applyDrawerIcon(!"0".equals(TargetStore.get(this, "drawer_icon", "1")));
 
         ScrollView scroll = new ScrollView(this);
         scrollView = scroll;
@@ -2226,60 +2223,44 @@ public class SettingsActivity extends Activity {
         return card;
     }
 
-    /** Значок как у обычной программы. Компонент больше не выключаем: из-за этого меню его теряло. */
+    /** Значок в меню. Выключается только вход MenuActivity, карточка LSPosed остаётся. */
     private LinearLayout launcherIconCard() {
         LinearLayout card = card();
         card.addView(label("Меню приложений"));
         card.addView(title("Иконка модуля", 20, true));
-        card.addView(body("«Настройки 1+» стоит в меню, как обычное приложение. Тот же рисунок, что в первых сборках."));
-        Button pin = button("Поставить на главный экран", Look.onAccent, Look.accent);
-        pin.setOnClickListener(v -> pinHomeIcon());
-        card.addView(pin, topGap());
+        card.addView(body("«Настройки 1+» в меню приложений. После обновления нажми «Лаунчер» один раз. Выключить можно здесь, из LSPosed экран откроется всё равно."));
+        Switch toggle = launcherIconSwitch();
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(12);
+        card.addView(toggle, lp);
         return card;
     }
 
-    /** Сбрасывает старое «выключено» у входов, которые меню уже не должно прятать. */
-    private void restoreLauncherEntry() {
-        String[] names = {
-                "ru.nickstokes215.settings1plus.SettingsActivity",
-                "ru.nickstokes215.settings1plus.MenuActivity",
-                "ru.nickstokes215.settings1plus.LauncherActivity",
-                "ru.nickstokes215.settings1plus.Launcher"
-        };
-        PackageManager pm = getPackageManager();
-        for (int i = 0; i < names.length; i++) {
-            try {
-                pm.setComponentEnabledSetting(
-                        new android.content.ComponentName(this, names[i]),
-                        PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
-                        PackageManager.DONT_KILL_APP);
-            } catch (Throwable ignored) {
-            }
-        }
+    private Switch launcherIconSwitch() {
+        boolean shown = !"0".equals(TargetStore.get(this, "drawer_icon", "1"));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(shown);
+        toggle.setText(shown ? "Включено" : "Выключено");
+        toggle.setTextColor(titleColor);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "drawer_icon", checked ? "1" : "0");
+            applyDrawerIcon(checked);
+            button.setText(checked ? "Включено" : "Выключено");
+            restartLauncher();
+        });
+        return toggle;
     }
 
-    private void pinHomeIcon() {
+    private void applyDrawerIcon(boolean show) {
         try {
-            ShortcutManager shortcuts = (ShortcutManager) getSystemService(SHORTCUT_SERVICE);
-            if (shortcuts == null || !shortcuts.isRequestPinShortcutSupported()) {
-                Toast.makeText(this, "Лаунчер не даёт поставить значок", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            int icon = getResources().getIdentifier("ic_launcher", "drawable", getPackageName());
-            Intent launch = new Intent(this, SettingsActivity.class);
-            launch.setAction(Intent.ACTION_MAIN);
-            launch.addCategory(Intent.CATEGORY_LAUNCHER);
-            launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            ShortcutInfo.Builder built = new ShortcutInfo.Builder(this, "settings1plus");
-            built.setShortLabel("Настройки 1+");
-            built.setLongLabel("Настройки 1+");
-            built.setIntent(launch);
-            if (icon != 0) {
-                built.setIcon(Icon.createWithResource(this, icon));
-            }
-            shortcuts.requestPinShortcut(built.build(), null);
+            getPackageManager().setComponentEnabledSetting(
+                    new ComponentName(this, "ru.nickstokes215.settings1plus.MenuActivity"),
+                    show ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                            : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP);
         } catch (Throwable ignored) {
-            Toast.makeText(this, "Не вышло поставить значок", Toast.LENGTH_SHORT).show();
         }
     }
 
