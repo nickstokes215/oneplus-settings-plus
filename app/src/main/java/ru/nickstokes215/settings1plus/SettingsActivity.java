@@ -129,6 +129,7 @@ public class SettingsActivity extends Activity {
         secondary.addView(pctCard(), cardGap());
         secondary.addView(stickyEntry(), cardGap());
         secondary.addView(themeCard(), cardGap());
+        secondary.addView(launcherIconCard(), cardGap());
 
         Button resetAll = button("Сбросить все настройки модуля", 0xFFFFD6D6, 0xFF8C2F2F);
         resetAll.setOnClickListener(v -> confirmResetAll());
@@ -2218,22 +2219,34 @@ public class SettingsActivity extends Activity {
         choiceRow(card, "Тема", "theme_mode", "dark",
                 new String[]{"dark", "light", "system"},
                 new String[]{"Тёмная", "Светлая", "Система"});
-        card.addView(launcherIconSwitch());
         return card;
     }
 
-    /** Иконка меню. Псевдоним .Launcher, сама активность модуля не прячется. */
+    /** Отдельный блок: иконка «Настройки 1+» в меню приложений. */
+    private LinearLayout launcherIconCard() {
+        LinearLayout card = card();
+        card.addView(label("Меню приложений"));
+        card.addView(title("Иконка модуля", 20, true));
+        card.addView(body("Показывать «Настройки 1+» среди приложений. Из LSPosed экран открывается в любом случае."));
+        Switch toggle = launcherIconSwitch();
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(12);
+        card.addView(toggle, lp);
+        return card;
+    }
+
+    /** Включает и выключает активность меню. Псевдоним лаунчер не видит. */
     private Switch launcherIconSwitch() {
         boolean shown = launcherIconShown();
         Switch toggle = new Switch(this);
         toggle.setChecked(shown);
-        toggle.setText(shown ? "Иконка в меню: видна" : "Иконка в меню: скрыта");
+        toggle.setText(shown ? "Включено" : "Выключено");
         toggle.setTextColor(titleColor);
-        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        toggle.setPadding(0, dp(12), 0, 0);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             setLauncherIcon(checked);
-            button.setText(checked ? "Иконка в меню: видна" : "Иконка в меню: скрыта");
+            button.setText(checked ? "Включено" : "Выключено");
         });
         return toggle;
     }
@@ -2263,7 +2276,7 @@ public class SettingsActivity extends Activity {
     }
 
     private ComponentName launcherAlias() {
-        return new ComponentName(this, "ru.nickstokes215.settings1plus.Launcher");
+        return new ComponentName(this, "ru.nickstokes215.settings1plus.LauncherActivity");
     }
 
     private String versionLine() {

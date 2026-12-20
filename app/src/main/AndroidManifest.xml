@@ -11,13 +11,14 @@
 
     <application
         android:label="@string/app_name"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
         android:requestLegacyExternalStorage="true"
         android:resizeableActivity="true"
         android:supportsRtl="true">
 
-        <!-- Карточка модуля LSPosed. Иконка меню — у псевдонима ниже, её можно спрятать из экрана. -->
+        <!-- Карточка модуля LSPosed. Значок меню — у LauncherActivity, её можно выключить. -->
         <activity
             android:name=".SettingsActivity"
             android:exported="true"
@@ -30,19 +31,21 @@
             </intent-filter>
         </activity>
 
-        <!-- Иконка в меню приложений. По умолчанию видна. Тумблер на экране модуля её прячет. -->
-        <activity-alias
-            android:name=".Launcher"
-            android:targetActivity=".SettingsActivity"
+        <!-- Иконка меню. Настоящая активность: псевдоним OxygenOS в меню не показывает. -->
+        <activity
+            android:name=".LauncherActivity"
             android:exported="true"
             android:enabled="true"
             android:label="@string/app_name"
-            android:icon="@drawable/ic_launcher">
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:resizeableActivity="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity-alias>
+        </activity>
 
         <activity
             android:name=".AppPickerActivity"
