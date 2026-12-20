@@ -1020,7 +1020,7 @@ public class SettingsActivity extends Activity {
         Toast.makeText(this, "Настройки модуля сброшены", Toast.LENGTH_LONG).show();
     }
 
-    /** У «Мобильная сеть» слоя нет. Фраза читается, буквы стоят криво. */
+    /** У «Мобильная сеть» слоя нет. Обычная строка, без кривых букв. */
     private LinearLayout mobileBan() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -1030,31 +1030,10 @@ public class SettingsActivity extends Activity {
         bg.setCornerRadius(dp(16));
         bg.setStroke(dp(1), Look.stroke);
         card.setBackground(bg);
-        String phrase = "Персонализация данного раздела невозможна";
-        LinearLayout line = new LinearLayout(this);
-        line.setOrientation(LinearLayout.HORIZONTAL);
-        line.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        float[] tilt = new float[] {-11f, 8f, -6f, 10f, -9f, 7f, -4f, 12f, -8f, 5f};
-        for (int i = 0; i < phrase.length(); i++) {
-            char letter = phrase.charAt(i);
-            if (letter == ' ') {
-                View gap = new View(this);
-                line.addView(gap, new LinearLayout.LayoutParams(dp(5), 1));
-                continue;
-            }
-            TextView glyph = new TextView(this);
-            glyph.setText(String.valueOf(letter));
-            glyph.setTextColor(Look.text);
-            glyph.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-            glyph.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            glyph.setRotation(tilt[i % tilt.length]);
-            glyph.setTranslationY(dp((i % 3) - 1));
-            line.addView(glyph);
-        }
-        android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this);
-        scroll.setHorizontalScrollBarEnabled(false);
-        scroll.addView(line);
-        card.addView(scroll);
+        TextView line = body("Персонализация данного раздела невозможна");
+        line.setTextColor(Look.text);
+        line.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        card.addView(line);
         return card;
     }
 

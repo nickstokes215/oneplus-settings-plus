@@ -147,9 +147,16 @@ IXposedHookZygoteInit {
         boolean systemui = "com.android.systemui".equals(string);
         // Пакета com.android.launcher3 на OnePlus Open нет. Хук на него не вешается.
         // Процесс телефона и экран «Мобильная сеть» не хукаем.
+        boolean battery = "com.oplus.battery".equals(string)
+                || "com.oplus.powermanager".equals(string)
+                || "com.coloros.oppoguardelf".equals(string);
         boolean bl4 = bl = "com.android.launcher".equals(string)
                 || "com.oplus.launcher".equals(string)
                 || "com.oplus.uxdesign".equals(string);
+        if (battery) {
+            this.hookPowerWord(loadPackageParam.classLoader);
+            return;
+        }
         if (!(bl2 || bl3 || bl || wireless || notes || systemui)) {
             return;
         }
@@ -269,6 +276,31 @@ IXposedHookZygoteInit {
         catch (Throwable throwable) {
             XposedBridge.log((String)("SettingsPlus: \u043d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0445\u0443\u043a\u043d\u0443\u0442\u044c " + string));
             XposedBridge.log((Throwable)throwable);
+        }
+    }
+
+    /** Только слово «Энергосбережение». Остальные заголовки этого пакета не трогаем. */
+    private void hookPowerWord(ClassLoader classLoader) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass("android.widget.TextView", classLoader);
+            XposedBridge.hookAllMethods(clazz, "setText", new de.robv.android.xposed.XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(de.robv.android.xposed.XC_MethodHook.MethodHookParam param) {
+                    if (!(param.thisObject instanceof TextView)) {
+                        return;
+                    }
+                    TextView view = (TextView) param.thisObject;
+                    CharSequence text = view.getText();
+                    if (text == null) {
+                        return;
+                    }
+                    MainHook.fitPowerWord(view, text.toString().trim());
+                }
+            });
+            XposedBridge.log("SettingsPlus: энергосбережение, только заголовок");
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: заголовок энергосбережения не зацепился");
+            XposedBridge.log(t);
         }
     }
 
@@ -414,6 +446,9 @@ IXposedHookZygoteInit {
         if (string2.length() == 0) {
             return;
         }
+        if (MainHook.fitPowerWord(textView, string2)) {
+            return;
+        }
         if (MainHook.hookedHost(textView.getContext())) {
             if (NotifyPatch.dimmingTitle(string2)) {
                 try {
@@ -475,6 +510,62 @@ IXposedHookZygoteInit {
         }
         finally {
             IN_RENAME.set(Boolean.FALSE);
+        }
+    }
+
+    /**
+     * Заголовок «Энергосбережение» на экране энергосбережения рвётся как «Энергосбе- режение».
+     * Пишем слово целиком, без переноса и без дефиса.
+     */
+    private static boolean fitPowerWord(TextView view, String shown) {
+        String bare = shown.replace("\u00AD", "").replace("-", "").replace("\n", "").replace(" ", "");
+        if (!"Энергосбережение".equals(bare) || shown.length() > bare.length() + 3) {
+            return false;
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 23) {
+                view.setHyphenationFrequency(0);
+                view.setBreakStrategy(0);
+            }
+            view.setMaxLines(1);
+            view.setEllipsize(null);
+            if (!"Энергосбережение".equals(shown)) {
+                IN_RENAME.set(Boolean.TRUE);
+                view.setText("Энергосбережение");
+                IN_RENAME.set(Boolean.FALSE);
+            }
+            view.post(() -> MainHook.shrinkPowerWord(view, 0));
+        } catch (Throwable ignored) {
+            IN_RENAME.set(Boolean.FALSE);
+        }
+        return true;
+    }
+
+    private static void shrinkPowerWord(TextView view, int attempt) {
+        try {
+            if (view == null || !"Энергосбережение".equals(String.valueOf(view.getText()).trim())) {
+                return;
+            }
+            int width = view.getWidth() - view.getPaddingLeft() - view.getPaddingRight();
+            if (width <= 0) {
+                if (attempt < 4) {
+                    view.post(() -> MainHook.shrinkPowerWord(view, attempt + 1));
+                }
+                return;
+            }
+            android.text.TextPaint paint = view.getPaint();
+            float need = paint.measureText("Энергосбережение");
+            if (need <= width) {
+                return;
+            }
+            float next = view.getTextSize() * (width / need) * 0.96f;
+            float min = android.util.TypedValue.applyDimension(
+                    android.util.TypedValue.COMPLEX_UNIT_SP, 12f, view.getResources().getDisplayMetrics());
+            if (next < min) {
+                next = min;
+            }
+            view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, next);
+        } catch (Throwable ignored) {
         }
     }
 
