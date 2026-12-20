@@ -43,6 +43,9 @@ public class SettingsActivity extends Activity {
     private TextView superuserPackage;
     private TextView xposedPackage;
     private ScrollView scrollView;
+    private int freshAt = -1;
+    private View freshBox;
+    private android.graphics.drawable.Drawable freshWas;
     private LinearLayout userHost;
 
     private int bgColor = 0xFF000000;
@@ -102,6 +105,9 @@ public class SettingsActivity extends Activity {
         scrollView = scroll;
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(bgColor);
+        scroll.setFocusable(true);
+        scroll.setFocusableInTouchMode(true);
+        scroll.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -308,6 +314,8 @@ public class SettingsActivity extends Activity {
 
     /** Список выше читается заново: новый раздел иначе остаётся только в блоке удаления. */
     private void reloadOrder() {
+        java.util.ArrayList<String> before = new java.util.ArrayList<>(homeRows);
+        boolean had = !before.isEmpty();
         homeRows.clear();
         homeRows.addAll(HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, "")));
         homeRows.remove("account");
@@ -322,7 +330,30 @@ public class SettingsActivity extends Activity {
         if (repair) {
             saveLayout();
         }
+        if (had && freshAt < 0) {
+            freshAt = newer(before, homeRows);
+        }
         paintOrder();
+    }
+
+    /** Индекс строки, которой не было в прошлом списке. Одинаковые отступы считает по штукам. */
+    private int newer(java.util.ArrayList<String> before, java.util.ArrayList<String> now) {
+        boolean[] used = new boolean[before.size()];
+        for (int i = 0; i < now.size(); i++) {
+            String id = now.get(i);
+            boolean found = false;
+            for (int j = 0; j < before.size(); j++) {
+                if (!used[j] && id.equals(before.get(j))) {
+                    used[j] = true;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     @Override
@@ -573,6 +604,11 @@ public class SettingsActivity extends Activity {
             return;
         }
         final int y = scrollView == null ? 0 : scrollView.getScrollY();
+        View focus = getCurrentFocus();
+        if (focus != null) {
+            focus.clearFocus();
+        }
+        View born = null;
         try {
             orderList.removeAllViews();
             for (int i = 0; i < homeRows.size(); i++) {
@@ -589,18 +625,97 @@ public class SettingsActivity extends Activity {
                     orderList.addView(divider, dividerLp);
                 }
                 String token = homeRows.get(i);
+                View made;
                 if (HomeOrder.isGap(token)) {
-                    orderList.addView(gapRow(token), gapRowLayout());
+                    made = gapRow(token);
+                    orderList.addView(made, gapRowLayout());
                 } else {
-                    orderList.addView(itemRow(token));
+                    made = itemRow(token);
+                    orderList.addView(made);
+                }
+                if (i == freshAt) {
+                    born = made;
+                    dressFresh(made);
                 }
             }
         } catch (Throwable t) {
             Toast.makeText(this, "Список порядка не собрался", Toast.LENGTH_LONG).show();
         }
-        if (scrollView != null) {
-            scrollView.post(() -> scrollView.scrollTo(0, y));
+        keepPlace(y, born);
+    }
+
+    private void keepPlace(int y, View show) {
+        if (scrollView == null) {
+            return;
         }
+        scrollView.post(() -> scrollView.post(() -> {
+            View content = scrollView.getChildCount() == 0 ? null : scrollView.getChildAt(0);
+            int max = 0;
+            if (content != null) {
+                max = Math.max(0, content.getHeight() - scrollView.getHeight());
+            }
+            int target = Math.min(Math.max(0, y), max);
+            if (show != null && content != null) {
+                int top = show.getTop();
+                View walk = show.getParent() instanceof View ? (View) show.getParent() : null;
+                while (walk != null && walk != content) {
+                    top += walk.getTop();
+                    walk = walk.getParent() instanceof View ? (View) walk.getParent() : null;
+                }
+                int bottom = top + show.getHeight();
+                if (top < target || bottom > target + scrollView.getHeight()) {
+                    target = Math.max(0, Math.min(top - dp(8), max));
+                }
+            }
+            scrollView.scrollTo(0, target);
+        }));
+    }
+
+    private void dressFresh(View box) {
+        freshBox = box;
+        freshWas = box.getBackground();
+        GradientDrawable hot = new GradientDrawable();
+        hot.setColor(Look.light ? 0xFFFFF1A8 : 0xFFF6C445);
+        hot.setCornerRadius(dp(16));
+        hot.setStroke(dp(2), 0xFFB8860B);
+        box.setBackground(hot);
+        hearFresh(box);
+    }
+
+    private void hearFresh(View node) {
+        if (node instanceof EditText || node instanceof Button) {
+            node.setOnTouchListener((v, ev) -> {
+                if (ev.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    settleFresh();
+                }
+                return false;
+            });
+        } else if (node == freshBox) {
+            node.setOnTouchListener((v, ev) -> {
+                if (ev.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    settleFresh();
+                }
+                return false;
+            });
+        }
+        if (node instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) node;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                hearFresh(group.getChildAt(i));
+            }
+        }
+    }
+
+    private void settleFresh() {
+        if (freshAt < 0) {
+            return;
+        }
+        freshAt = -1;
+        if (freshBox != null && freshWas != null) {
+            freshBox.setBackground(freshWas);
+        }
+        freshBox = null;
+        freshWas = null;
     }
 
     private LinearLayout itemRow(final String id) {
@@ -1510,6 +1625,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void addGap() {
+        java.util.ArrayList<String> before = new java.util.ArrayList<>(homeRows);
         int at = homeRows.size();
         for (int i = homeRows.size() - 1; i >= 0; i--) {
             if (!HomeOrder.isGap(homeRows.get(i))) {
@@ -1522,6 +1638,7 @@ public class SettingsActivity extends Activity {
         }
         homeRows.add(at, HomeOrder.GAP);
         saveLayout();
+        freshAt = newer(before, homeRows);
         paintOrder();
     }
 

@@ -171,10 +171,7 @@ public final class SectionMap {
                 row("fold_scale", "Масштаб отображения"),
                 row("fold_dual", "Двухоконный режим"),
                 row("fold_tasks", "Панель задач"),
-                row("fold_switch", "Переключение экранов"),
-                header("fold_seek", "Возможно, вы ищете:"),
-                row("fold_split", "Разделение экрана"),
-                row("fold_float", "Плавающее окно")
+                row("fold_switch", "Переключение экранов")
         });
         // brk — граница без своего имени. cap — подпись карточки, её можно переименовать. dyn — живой кусок без своей подписи.
         LAYOUT.put("wifi", new String[] {
@@ -246,7 +243,7 @@ public final class SectionMap {
         LAYOUT.put("fold", new String[] {
                 "fold_scale", "fold_dual", "fold_tasks", "brk",
                 "fold_switch", "brk",
-                "cap:fold_seek", "fold_split", "fold_float"
+                "dyn:fold_seek"
         });
     }
 
@@ -372,8 +369,8 @@ public final class SectionMap {
         if ("ntf_apps".equals(id)) {
             return "Уведомления приложений. Список недавних живой, приложения поимённо не входят.";
         }
-        if ("hs_seek".equals(id)) {
-            return "Дальше карточка «Возможно, вы ищете». Пункты внутри плавают, в модуль не входят.";
+        if ("hs_seek".equals(id) || "fold_seek".equals(id)) {
+            return "Дальше карточка «Возможно, вы ищете». Подпись и всё, что под ней, живое. Карта на этом кончается.";
         }
         return "Динамический блок. На телефоне его не меняем.";
     }
@@ -487,9 +484,6 @@ public final class SectionMap {
         }
         if ("hs_home".equals(id) || "hs_lock".equals(id) || "hs_recent".equals(id)) {
             return "Подпись карточки. Строки под ней переименовываются и прячутся отдельно.";
-        }
-        if ("fold_seek".equals(id)) {
-            return "Подпись блока подсказок. «Разделение экрана» и «Плавающее окно» правятся отдельно.";
         }
         return "Название карточки на экране телефона. Пункты под ним остаются системными.";
     }
@@ -757,7 +751,24 @@ public final class SectionMap {
         }
         foldNamedGaps(rows);
         placeThemeTwin(rows);
+        tidyFold(section, rows);
         return rows;
+    }
+
+    /** «Возможно, вы ищете» на складном экране — конец карты. Ниже ничего не правим. */
+    private static void tidyFold(String section, ArrayList<String> rows) {
+        if (!"fold".equals(section)) {
+            return;
+        }
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            String id = rows.get(i);
+            if ("fold_split".equals(id) || "fold_float".equals(id) || "fold_seek".equals(id)
+                    || (isCap(id) && "fold_seek".equals(capId(id)))) {
+                rows.remove(i);
+            }
+        }
+        rows.remove("dyn:fold_seek");
+        rows.add("dyn:fold_seek");
     }
 
     private static void placeThemeTwin(ArrayList<String> rows) {

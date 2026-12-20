@@ -2,6 +2,7 @@ package ru.nickstokes215.settings1plus;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -36,6 +37,10 @@ public class SectionActivity extends Activity {
     private int[] restTop = new int[0];
     private int[] restHeight = new int[0];
     private boolean dragMoved;
+    /** Только что созданная строка. После одного касания подсветка гаснет. */
+    private int freshAt = -1;
+    private View freshBox;
+    private Drawable freshWas;
     private final Runnable dragScroller = new Runnable() {
         @Override
         public void run() {
@@ -77,6 +82,9 @@ public class SectionActivity extends Activity {
         scrollView = scroll;
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(Look.bg);
+        scroll.setFocusable(true);
+        scroll.setFocusableInTouchMode(true);
+        scroll.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
 
@@ -155,8 +163,17 @@ public class SectionActivity extends Activity {
         if (!SectionMap.has(section) && !HomeOrder.isFolder(section)) {
             return;
         }
+        ArrayList<String> before = new ArrayList<>(rows);
         rows.clear();
         rows.addAll(SectionMap.parseLayout(section, TargetStore.get(this, SectionMap.layoutKey(section), "")));
+        if (!before.isEmpty() && freshAt < 0) {
+            for (int i = 0; i < rows.size(); i++) {
+                if (!before.contains(rows.get(i))) {
+                    freshAt = i;
+                    break;
+                }
+            }
+        }
         paint();
     }
 
@@ -165,13 +182,96 @@ public class SectionActivity extends Activity {
             return;
         }
         int y = scrollView == null ? 0 : scrollView.getScrollY();
+        View focus = getCurrentFocus();
+        if (focus != null) {
+            focus.clearFocus();
+        }
         list.removeAllViews();
+        View born = null;
         for (int i = 0; i < rows.size(); i++) {
-            list.addView(row(rows.get(i), i));
+            LinearLayout made = row(rows.get(i), i);
+            list.addView(made);
+            if (i == freshAt) {
+                born = made;
+                dressFresh(made);
+            }
         }
-        if (scrollView != null) {
-            scrollView.post(() -> scrollView.scrollTo(0, y));
+        keepPlace(scrollView, y, born);
+    }
+
+    /** Не улетает в начало. Новый пункт, если он есть, остаётся в кадре. */
+    private void keepPlace(ScrollView scroll, int y, View show) {
+        if (scroll == null) {
+            return;
         }
+        scroll.post(() -> scroll.post(() -> {
+            View content = scroll.getChildCount() == 0 ? null : scroll.getChildAt(0);
+            int max = 0;
+            if (content != null) {
+                max = Math.max(0, content.getHeight() - scroll.getHeight());
+            }
+            int target = Math.min(Math.max(0, y), max);
+            if (show != null && content != null) {
+                int top = show.getTop();
+                View walk = show.getParent() instanceof View ? (View) show.getParent() : null;
+                while (walk != null && walk != content) {
+                    top += walk.getTop();
+                    walk = walk.getParent() instanceof View ? (View) walk.getParent() : null;
+                }
+                int bottom = top + show.getHeight();
+                if (top < target || bottom > target + scroll.getHeight()) {
+                    target = Math.max(0, Math.min(top - dp(8), max));
+                }
+            }
+            scroll.scrollTo(0, target);
+        }));
+    }
+
+    private void dressFresh(View box) {
+        freshBox = box;
+        freshWas = box.getBackground();
+        GradientDrawable hot = new GradientDrawable();
+        hot.setColor(Look.light ? 0xFFFFF1A8 : 0xFFF6C445);
+        hot.setCornerRadius(dp(16));
+        hot.setStroke(dp(2), 0xFFB8860B);
+        box.setBackground(hot);
+        hearFresh(box);
+    }
+
+    private void hearFresh(View node) {
+        if (node instanceof android.widget.EditText || node instanceof Button) {
+            node.setOnTouchListener((v, ev) -> {
+                if (ev.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    settleFresh();
+                }
+                return false;
+            });
+        } else if (node == freshBox) {
+            node.setOnTouchListener((v, ev) -> {
+                if (ev.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    settleFresh();
+                }
+                return false;
+            });
+        }
+        if (node instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) node;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                hearFresh(group.getChildAt(i));
+            }
+        }
+    }
+
+    private void settleFresh() {
+        if (freshAt < 0) {
+            return;
+        }
+        freshAt = -1;
+        if (freshBox != null && freshWas != null) {
+            freshBox.setBackground(freshWas);
+        }
+        freshBox = null;
+        freshWas = null;
     }
 
     private LinearLayout row(String token, int index) {
@@ -545,6 +645,7 @@ public class SectionActivity extends Activity {
             at = 0;
         }
         rows.add(at, token);
+        freshAt = at;
         saveLayout();
         paint();
         Toast.makeText(this, "Добавлено в этот раздел", Toast.LENGTH_SHORT).show();
@@ -556,6 +657,7 @@ public class SectionActivity extends Activity {
         }
         String token = rows.remove(from);
         rows.add(to, token);
+        freshAt = shifted(from, to);
         saveLayout();
         paint();
     }
@@ -565,6 +667,11 @@ public class SectionActivity extends Activity {
             return;
         }
         String token = rows.remove(index);
+        if (index == freshAt) {
+            freshAt = -1;
+        } else if (freshAt > index) {
+            freshAt--;
+        }
         if (HomeOrder.isUser(token)) {
             ArrayList<UserApps> apps = UserApps.parse(TargetStore.get(this, SectionMap.appsKey(section), ""));
             ArrayList<UserApps> left = new ArrayList<>();
@@ -876,8 +983,26 @@ public class SectionActivity extends Activity {
         }
         String token = rows.remove(from);
         rows.add(to, token);
+        freshAt = shifted(from, to);
         saveLayout();
         paint();
+    }
+
+    /** Куда переехала жёлтая строка, если список подвинули. */
+    private int shifted(int from, int to) {
+        if (freshAt < 0) {
+            return -1;
+        }
+        if (freshAt == from) {
+            return to;
+        }
+        if (freshAt > from && freshAt <= to) {
+            return freshAt - 1;
+        }
+        if (freshAt < from && freshAt >= to) {
+            return freshAt + 1;
+        }
+        return freshAt;
     }
 
     private LinearLayout methodCard() {
