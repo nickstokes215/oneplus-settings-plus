@@ -42,8 +42,12 @@ public final class PrefsBus {
         }
         for (String key : extras.keySet()) {
             Object value = extras.get(key);
-            if (value instanceof String && ((String) value).length() > 0) {
-                MAP.put(key, (String) value);
+            if (value instanceof String) {
+                if (((String) value).length() == 0) {
+                    MAP.remove(key);
+                } else {
+                    MAP.put(key, (String) value);
+                }
             }
         }
     }

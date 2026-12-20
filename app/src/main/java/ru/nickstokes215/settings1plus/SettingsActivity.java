@@ -126,6 +126,7 @@ public class SettingsActivity extends Activity {
         secondary.addView(backupCard());
         secondary.addView(qsNamesEntry(), cardGap());
         secondary.addView(pctCard(), cardGap());
+        secondary.addView(stickyEntry(), cardGap());
         secondary.addView(themeCard(), cardGap());
 
         Button resetAll = button("Сбросить все настройки модуля", 0xFFFFD6D6, 0xFF8C2F2F);
@@ -1983,6 +1984,17 @@ public class SettingsActivity extends Activity {
         card.addView(body("Свои подписи плиток. Каждую можно включить и написать двумя строками. Кнопки питания в шторке больше нет."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, QsNamesActivity.class)));
+        card.addView(open, topGap());
+        return card;
+    }
+
+    private LinearLayout stickyEntry() {
+        LinearLayout card = card();
+        card.addView(label("Шторка"));
+        card.addView(title("Не смахивать", 20, true));
+        card.addView(body("Белый список уведомлений, которые нельзя смахнуть, в том числе закреплённые. Модуль предлагает то, что сейчас видит в шторке. Можно добавить пакет руками."));
+        Button open = button("Открыть список", Look.onAccent, Look.accent);
+        open.setOnClickListener(v -> startActivity(new Intent(this, StickyActivity.class)));
         card.addView(open, topGap());
         return card;
     }

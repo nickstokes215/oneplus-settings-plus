@@ -19,6 +19,21 @@ public class PrefsProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
+        if ("seen".equals(method) && extras != null && getContext() != null) {
+            String list = extras.getString("list");
+            if (list == null) {
+                list = "";
+            }
+            if (list.length() > 8000) {
+                list = list.substring(0, 8000);
+            }
+            getContext()
+                    .getSharedPreferences(TargetStore.PREF, android.content.Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("sticky_seen", list)
+                    .commit();
+            return new Bundle();
+        }
         if ("all".equals(method) && getContext() != null) {
             android.os.Bundle all = new android.os.Bundle();
             java.util.Map<String, ?> map = getContext()

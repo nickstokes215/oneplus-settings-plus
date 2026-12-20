@@ -157,6 +157,7 @@ IXposedHookZygoteInit {
         if (systemui) {
             QsLabels.install(loadPackageParam.classLoader);
             SliderPercent.install(loadPackageParam.classLoader);
+            StickyGuard.install(loadPackageParam.classLoader);
             return;
         }
         if (bl2 || bl3) {
