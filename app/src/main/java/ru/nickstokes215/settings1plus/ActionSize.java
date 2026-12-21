@@ -1,8 +1,10 @@
 package ru.nickstokes215.settings1plus;
 
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.TextView;
 
 import de.robv.android.xposed.XC_MethodHook;
@@ -10,10 +12,12 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
 /**
- * Кнопки действий в шторке. Масштаб их накладывал друг на друга и тормозил шторку.
- * Здесь ряд становится выше, а между кнопками появляется зазор. Сами они не масштабируются.
+ * Кнопки действий в шторке. Высоту получает сам ряд, карточка под него подрастает.
+ * Подпись остаётся по центру кнопки. Масштаб не используем: от него кнопки наезжали.
  */
 public final class ActionSize {
+
+    private static final int TAG = 0x51a71024;
 
     private ActionSize() {
     }
@@ -37,7 +41,18 @@ public final class ActionSize {
                 protected void beforeHookedMethod(MethodHookParam param) {
                     try {
                         if (param.thisObject instanceof ViewGroup) {
-                            prepare((ViewGroup) param.thisObject, param);
+                            grow((ViewGroup) param.thisObject);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            XposedBridge.hookAllMethods(clazz, "onLayout", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (param.thisObject instanceof ViewGroup) {
+                            settle((ViewGroup) param.thisObject);
                         }
                     } catch (Throwable ignored) {
                     }
@@ -49,28 +64,70 @@ public final class ActionSize {
         }
     }
 
-    private static void prepare(ViewGroup row, XC_MethodHook.MethodHookParam param) {
+    /** Ряд просит большую высоту у карточки. Детей здесь не растягиваем: иначе фон едет вверх, а текст остаётся внизу. */
+    private static void grow(ViewGroup row) {
         int height = px(row, targetDp());
         if (height <= 0) {
-            clear(row);
+            if (row.getTag(TAG) != null) {
+                row.setTag(TAG, null);
+                ViewGroup.LayoutParams lp = row.getLayoutParams();
+                if (lp != null && lp.height > 0) {
+                    lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    row.setLayoutParams(lp);
+                }
+            }
             return;
         }
-        int gap = px(row, gapDp());
         raise(row, "mRegularHeight", height);
         raise(row, "mEmphasizedHeight", height);
         row.setMinimumHeight(height);
+        Object mark = row.getTag(TAG);
+        if (mark instanceof Integer && ((Integer) mark).intValue() == height) {
+            return;
+        }
+        ViewGroup.LayoutParams lp = row.getLayoutParams();
+        if (lp == null) {
+            return;
+        }
+        if (lp.height == height) {
+            row.setTag(TAG, Integer.valueOf(height));
+            return;
+        }
+        lp.height = height;
+        row.setLayoutParams(lp);
+        row.setTag(TAG, Integer.valueOf(height));
+        ViewParent parent = row.getParent();
+        while (parent instanceof View) {
+            ((View) parent).requestLayout();
+            String type = parent.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (type.contains("notification") || type.contains("expandable")) {
+                break;
+            }
+            parent = parent.getParent();
+        }
+    }
+
+    /** Дети заполняют ряд целиком, подпись по центру. Прошлый масштаб сбрасываем. */
+    private static void settle(ViewGroup row) {
+        int height = px(row, targetDp());
+        int gap = px(row, gapDp());
+        int count = row.getChildCount();
         int visible = 0;
-        for (int i = 0; i < row.getChildCount(); i++) {
+        for (int i = 0; i < count; i++) {
             if (row.getChildAt(i).getVisibility() == View.VISIBLE) {
                 visible++;
             }
         }
         int seen = 0;
-        for (int i = 0; i < row.getChildCount(); i++) {
+        for (int i = 0; i < count; i++) {
             View child = row.getChildAt(i);
             child.setScaleX(1f);
             child.setScaleY(1f);
+            child.setTranslationY(0f);
             if (!(child.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) {
+                continue;
+            }
+            if (height <= 0) {
                 continue;
             }
             ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) child.getLayoutParams();
@@ -81,36 +138,26 @@ public final class ActionSize {
                 right = seen == visible - 1 ? 0 : gap / 2;
                 seen++;
             }
-            if (lp.height != height || lp.leftMargin != left || lp.rightMargin != right) {
-                lp.height = height;
+            int wantHeight = ViewGroup.LayoutParams.MATCH_PARENT;
+            if (lp.height != wantHeight || lp.leftMargin != left || lp.rightMargin != right) {
+                lp.height = wantHeight;
                 lp.leftMargin = left;
                 lp.rightMargin = right;
                 child.setLayoutParams(lp);
             }
-            child.setMinimumHeight(height);
             if (child instanceof TextView) {
                 TextView text = (TextView) child;
-                if (text.getMinHeight() < height) {
-                    text.setMinHeight(height);
-                    text.setGravity(android.view.Gravity.CENTER);
+                text.setGravity(Gravity.CENTER);
+                text.setMinHeight(0);
+                int side = text.getPaddingLeft();
+                if (side < px(row, 12)) {
+                    side = px(row, 12);
+                }
+                int vert = px(row, 4);
+                if (text.getPaddingTop() != vert || text.getPaddingBottom() != vert) {
+                    text.setPadding(side, vert, side, vert);
                 }
             }
-        }
-        if (param.args != null && param.args.length >= 2 && param.args[1] instanceof Integer) {
-            int spec = ((Integer) param.args[1]).intValue();
-            int size = View.MeasureSpec.getSize(spec);
-            int mode = View.MeasureSpec.getMode(spec);
-            if (mode == View.MeasureSpec.UNSPECIFIED || size < height) {
-                param.args[1] = Integer.valueOf(View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
-            }
-        }
-    }
-
-    private static void clear(ViewGroup row) {
-        for (int i = 0; i < row.getChildCount(); i++) {
-            View child = row.getChildAt(i);
-            child.setScaleX(1f);
-            child.setScaleY(1f);
         }
     }
 
@@ -139,13 +186,13 @@ public final class ActionSize {
     private static int targetDp() {
         int mode = minDp();
         if (mode >= 64) {
-            return 60;
+            return 56;
         }
         if (mode >= 56) {
-            return 54;
+            return 50;
         }
         if (mode >= 48) {
-            return 48;
+            return 44;
         }
         return 0;
     }
@@ -153,13 +200,13 @@ public final class ActionSize {
     private static int gapDp() {
         int mode = minDp();
         if (mode >= 64) {
-            return 16;
+            return 10;
         }
         if (mode >= 56) {
-            return 12;
+            return 8;
         }
         if (mode >= 48) {
-            return 8;
+            return 6;
         }
         return 0;
     }
