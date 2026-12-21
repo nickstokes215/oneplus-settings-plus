@@ -1,9 +1,11 @@
 package ru.nickstokes215.settings1plus;
 
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import de.robv.android.xposed.XC_MethodHook;
@@ -46,104 +48,141 @@ public final class ActionSize {
     }
 
     private static void grow(View view) {
+        if (!(view instanceof TextView)) {
+            return;
+        }
+        TextView text = (TextView) view;
+        if (!actionButton(text)) {
+            return;
+        }
+        undoPadding(text);
         int minDp = minDp();
-        if (!(view instanceof TextView) && !(view instanceof ImageView)) {
-            return;
-        }
-        if (!actionButton(view)) {
-            return;
-        }
+        View pill = pillOf(text);
         if (minDp <= 0) {
-            restore(view);
             return;
         }
-        int want = dp(view, minDp);
-        int extra = dp(view, minDp >= 64 ? 12 : minDp >= 56 ? 8 : 6);
-        int[] base = basePadding(view);
-        int top = base[1] + extra;
-        int bottom = base[3] + extra;
-        if (view.getPaddingTop() != top || view.getPaddingBottom() != bottom || view.getMinimumHeight() < want) {
-            view.setPadding(base[0], top, base[2], bottom);
-            view.setMinimumHeight(want);
-            if (view instanceof TextView) {
-                ((TextView) view).setMinHeight(want);
-            }
-            if (view instanceof ImageView) {
-                view.setMinimumWidth(want);
-            }
+        int want = dp(text, minDp);
+        text.setGravity(Gravity.CENTER);
+        text.setMinHeight(want);
+        text.setMinimumHeight(want);
+        lift(pill, want);
+        if (pill != text) {
+            lift(text, want);
         }
-        View parent = view.getParent() instanceof View ? (View) view.getParent() : null;
-        if (parent != null && parent.isClickable()) {
-            if (parent.getMinimumHeight() < want) {
-                parent.setMinimumHeight(want);
-            }
-            ViewGroup.LayoutParams lp = parent.getLayoutParams();
-            if (lp != null && lp.height > 0 && lp.height < want) {
-                lp.height = want;
-                parent.setLayoutParams(lp);
+        View row = pill.getParent() instanceof View ? (View) pill.getParent() : null;
+        if (row instanceof ViewGroup) {
+            ((ViewGroup) row).setClipChildren(false);
+            ((ViewGroup) row).setClipToPadding(false);
+            if (row.getMinimumHeight() < want) {
+                row.setMinimumHeight(want);
             }
         }
     }
 
-    private static void restore(View view) {
-        Object mark = view.getTag(TAG);
-        if (!(mark instanceof int[])) {
-            return;
-        }
-        int[] base = (int[]) mark;
-        view.setPadding(base[0], base[1], base[2], base[3]);
-    }
-
-    private static int[] basePadding(View view) {
-        Object mark = view.getTag(TAG);
+    /** Лишний внутренний отступ сжимал буквы. Возвращаем исходный. */
+    private static void undoPadding(TextView text) {
+        Object mark = text.getTag(TAG);
         if (mark instanceof int[]) {
-            return (int[]) mark;
+            int[] base = (int[]) mark;
+            text.setPadding(base[0], base[1], base[2], base[3]);
         }
-        int[] base = new int[] {
-                view.getPaddingLeft(), view.getPaddingTop(),
-                view.getPaddingRight(), view.getPaddingBottom()
-        };
-        view.setTag(TAG, base);
-        return base;
     }
 
-    /** Кнопка внутри блока действий уведомления, не плитка и не заголовок списка. */
-    private static boolean actionButton(View view) {
-        if (!view.isClickable() && !(view.getParent() instanceof View && ((View) view.getParent()).isClickable())) {
+    private static void lift(View view, int want) {
+        if (view.getMinimumHeight() < want) {
+            view.setMinimumHeight(want);
+        }
+        ViewGroup.LayoutParams lp = view.getLayoutParams();
+        if (lp == null) {
+            return;
+        }
+        if (lp.height != want) {
+            lp.height = want;
+            view.setLayoutParams(lp);
+        }
+    }
+
+    private static View pillOf(TextView text) {
+        if (text.isClickable()) {
+            return text;
+        }
+        if (text.getParent() instanceof View && ((View) text.getParent()).isClickable()) {
+            return (View) text.getParent();
+        }
+        return text;
+    }
+
+    /** Короткий текст в ряду кнопок уведомления. Заголовок секции сюда не входит. */
+    private static boolean actionButton(TextView view) {
+        CharSequence raw = view.getText();
+        if (raw == null) {
             return false;
         }
-        boolean action = false;
-        boolean shade = false;
+        String text = raw.toString().trim();
+        if (text.length() == 0 || text.length() > 36 || text.indexOf('\n') >= 0) {
+            return false;
+        }
+        float density = view.getResources().getDisplayMetrics().density;
+        if (view.getTextSize() >= 18f * density && view.getWidth() > Math.round(140f * density)) {
+            return false;
+        }
+        View pill = pillOf(view);
+        if (!inNotification(pill)) {
+            return false;
+        }
+        int height = pill.getHeight();
+        if (height > dp(view, 88)) {
+            return false;
+        }
+        return actionRow(pill);
+    }
+
+    private static boolean actionRow(View pill) {
+        String id = entry(pill);
+        String type = pill.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        View parent = pill.getParent() instanceof View ? (View) pill.getParent() : null;
+        if (parent != null) {
+            id = id + " " + entry(parent);
+            type = type + " " + parent.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        }
+        if (id.contains("action") || type.contains("action")) {
+            return true;
+        }
+        if (!(parent instanceof ViewGroup)) {
+            return false;
+        }
+        if (parent instanceof LinearLayout
+                && ((LinearLayout) parent).getOrientation() != LinearLayout.HORIZONTAL) {
+            return false;
+        }
+        int buttons = 0;
+        ViewGroup group = (ViewGroup) parent;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (!child.isClickable() && !(child instanceof ViewGroup)) {
+                continue;
+            }
+            buttons++;
+        }
+        return buttons >= 2;
+    }
+
+    private static boolean inNotification(View view) {
         View walk = view;
-        for (int i = 0; i < 6 && walk != null; i++) {
+        for (int i = 0; i < 8 && walk != null; i++) {
             String type = walk.getClass().getName().toLowerCase(java.util.Locale.ROOT);
             if (type.contains("qstile") || type.contains("quicksettings") || type.contains(".qs.")) {
                 return false;
             }
             if (type.contains("notification") || type.contains("expandable")) {
-                shade = true;
-            }
-            String id = entry(walk);
-            if ("actions".equals(id) || id.contains("action_container") || id.contains("notification_action")
-                    || id.endsWith("_actions") || type.contains("notificationaction")
-                    || type.contains("emphasizednotification")) {
-                action = true;
+                return true;
             }
             if (!(walk.getParent() instanceof View)) {
                 break;
             }
             walk = (View) walk.getParent();
         }
-        if (!action || !shade) {
-            return false;
-        }
-        if (view instanceof TextView) {
-            CharSequence text = ((TextView) view).getText();
-            if (text == null || text.length() == 0 || text.length() > 48) {
-                return false;
-            }
-        }
-        return true;
+        return false;
     }
 
     private static String entry(View view) {

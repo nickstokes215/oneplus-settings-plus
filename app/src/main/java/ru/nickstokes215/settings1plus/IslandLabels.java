@@ -104,7 +104,7 @@ public final class IslandLabels {
                             return;
                         }
                         String next = swap(param.getResult().toString());
-                        if (next == null || callerIsShade() || drawingShade()) {
+                        if (next == null || callerIsShade() || drawingShade() || mutePhrase(param.getResult().toString())) {
                             return;
                         }
                         param.setResult(next);
@@ -177,7 +177,7 @@ public final class IslandLabels {
     }
 
     private static void rewriteDraw(XC_MethodHook.MethodHookParam param) {
-        if (drawingShade()) {
+        if (drawingShade() || drawingHeader()) {
             return;
         }
         Object[] args = param.args;
@@ -275,7 +275,7 @@ public final class IslandLabels {
         if (Boolean.TRUE.equals(BUSY.get()) || view == null || tile(view)) {
             return;
         }
-        if (shadeList(view)) {
+        if (shadeHeader(view)) {
             revertShade(view);
             return;
         }
@@ -331,7 +331,7 @@ public final class IslandLabels {
             tagged = ((Integer) mark).intValue();
         }
         int index = indexOf(raw, tagged);
-        if (index < 0 || shadeList(view) || tile(view)) {
+        if (index < 0 || shadeHeader(view) || tile(view)) {
             return;
         }
         apply(param, view, index, raw);
@@ -352,7 +352,10 @@ public final class IslandLabels {
 
     private static void hold(TextView view, int index, int attempt) {
         try {
-            if (view == null || shadeList(view) || tile(view)) {
+            if (view == null || shadeHeader(view) || tile(view)) {
+                if (view != null && shadeHeader(view)) {
+                    revertShade(view);
+                }
                 return;
             }
             CharSequence now = view.getText();
@@ -378,6 +381,70 @@ public final class IslandLabels {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    /** «Тишина» только у капсулы сверху. Заголовок списка ниже экрана остаётся «Без звука». */
+    private static boolean drawingHeader() {
+        ArrayList<View> stack = DRAWING.get();
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        View top = stack.get(stack.size() - 1);
+        return top instanceof TextView && shadeHeader((TextView) top);
+    }
+
+    private static boolean shadeHeader(TextView view) {
+        if (view == null) {
+            return false;
+        }
+        if (shadeList(view)) {
+            return true;
+        }
+        if (islandNamed(view)) {
+            return false;
+        }
+        CharSequence now = view.getText();
+        String raw = now == null ? "" : now.toString().trim();
+        String replaced = paint(ROWS[2], ROWS[2].original);
+        boolean mute = mutePhrase(raw) || raw.equals(replaced) || raw.equals(ROWS[2].original);
+        if (!mute) {
+            return false;
+        }
+        int[] loc = new int[2];
+        try {
+            view.getLocationOnScreen(loc);
+        } catch (Throwable ignored) {
+            return false;
+        }
+        float density = view.getResources().getDisplayMetrics().density;
+        if (density <= 0f) {
+            density = 3f;
+        }
+        return loc[1] > Math.round(90f * density);
+    }
+
+    private static boolean mutePhrase(String raw) {
+        if (raw == null) {
+            return false;
+        }
+        String plain = norm(raw);
+        return "без звука".equals(plain) || "тишина".equals(plain);
+    }
+
+    private static boolean islandNamed(View view) {
+        View walk = view;
+        for (int i = 0; i < 10 && walk != null; i++) {
+            String name = walk.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("seedling") || name.contains("capsule") || name.contains("fluid")
+                    || name.contains("island") || name.contains("livealert")) {
+                return true;
+            }
+            if (!(walk.getParent() instanceof View)) {
+                break;
+            }
+            walk = (View) walk.getParent();
+        }
+        return false;
     }
 
     /** Заголовок «Без звука» в списке уведомлений. Капсулу сверху не считаем этим списком. */
