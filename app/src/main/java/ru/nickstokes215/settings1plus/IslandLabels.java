@@ -76,15 +76,13 @@ public final class IslandLabels {
             tagged = ((Integer) mark).intValue();
         }
         int index = indexOf(raw, tagged);
-        if (index < 0) {
+        if (index < 0 || qsTile(view)) {
             return;
         }
-        if (tagged == index || island(view)) {
-            apply(param, view, index, raw);
-            return;
-        }
+        // Капсула звонка живёт внутри volume-класса. Раньше из-за этого замена не доходила.
+        apply(param, view, index, raw);
         final int found = index;
-        view.post(() -> confirm(view, found, 0));
+        view.post(() -> hold(view, found, 0));
     }
 
     private static void apply(XC_MethodHook.MethodHookParam param, TextView view, int index, String raw) {
@@ -98,35 +96,51 @@ public final class IslandLabels {
         param.args[0] = next;
     }
 
-    private static void confirm(TextView view, int index, int attempt) {
+    private static void hold(TextView view, int index, int attempt) {
         try {
-            if (view == null) {
-                return;
-            }
-            if (!island(view)) {
-                if (attempt < 6) {
-                    view.post(() -> confirm(view, index, attempt + 1));
-                }
+            if (view == null || qsTile(view)) {
                 return;
             }
             CharSequence now = view.getText();
             if (now == null) {
                 return;
             }
-            String next = paint(ROWS[index], now.toString());
-            view.setTag(TAG, Integer.valueOf(index));
-            remember(view);
-            if (next.equals(now.toString())) {
+            int again = indexOf(now.toString(), index);
+            if (again < 0) {
                 return;
             }
-            BUSY.set(Boolean.TRUE);
-            try {
-                view.setText(next);
-            } finally {
-                BUSY.set(Boolean.FALSE);
+            String next = paint(ROWS[again], now.toString());
+            view.setTag(TAG, Integer.valueOf(again));
+            if (!next.equals(now.toString())) {
+                BUSY.set(Boolean.TRUE);
+                try {
+                    view.setText(next);
+                } finally {
+                    BUSY.set(Boolean.FALSE);
+                }
+            }
+            if (attempt < 12) {
+                view.post(() -> hold(view, again, attempt + 1));
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    /** Плитка шторки. Её подписи этим хуком не трогаем. */
+    private static boolean qsTile(TextView view) {
+        try {
+            android.view.ViewParent parent = view.getParent();
+            for (int i = 0; i < 8 && parent != null; i++) {
+                String name = parent.getClass().getName().toLowerCase(Locale.ROOT);
+                if (name.contains("qstile") || name.contains("qs.tile") || name.contains("oplusqs")
+                        || name.contains("quicksettings") || name.contains(".qs.")) {
+                    return true;
+                }
+                parent = parent.getParent();
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private static int indexOf(String raw, int tagged) {
@@ -153,37 +167,6 @@ public final class IslandLabels {
             return raw;
         }
         return word;
-    }
-
-    /** Капсула у верхнего края или класс островка. Шторку и панель громкости не трогаем. */
-    private static boolean island(TextView view) {
-        try {
-            android.view.ViewParent parent = view.getParent();
-            for (int i = 0; i < 10 && parent != null; i++) {
-                String name = parent.getClass().getName().toLowerCase(Locale.ROOT);
-                if (name.contains("tile") || name.contains("volume") || name.contains(".qs.")) {
-                    return false;
-                }
-                if (name.contains("seedling") || name.contains("capsule") || name.contains("fluid")
-                        || name.contains("island") || name.contains("livealert")) {
-                    return true;
-                }
-                parent = parent.getParent();
-            }
-            int[] loc = new int[2];
-            view.getLocationOnScreen(loc);
-            int h = view.getHeight();
-            int top = dp(view, 160);
-            int maxH = dp(view, 64);
-            return loc[1] >= 0 && loc[1] < top && h > 0 && h <= maxH;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static int dp(TextView view, int value) {
-        float d = view.getResources().getDisplayMetrics().density;
-        return Math.round(value * d);
     }
 
     private static String norm(String raw) {
