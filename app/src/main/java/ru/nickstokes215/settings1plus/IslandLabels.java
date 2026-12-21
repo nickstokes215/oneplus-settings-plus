@@ -77,6 +77,152 @@ public final class IslandLabels {
             XposedBridge.log("SettingsPlus: остров не хукается");
             XposedBridge.log(t);
         }
+        hookResources(loader);
+        hookDraw(loader, "android.graphics.Canvas");
+        hookDraw(loader, "android.graphics.BaseRecordingCanvas");
+        hookDraw(loader, "android.graphics.RecordingCanvas");
+    }
+
+    /** Строка из ресурсов, до того как её положили на капсулу. */
+    private static void hookResources(ClassLoader loader) {
+        try {
+            Class<?> resources = XposedHelpers.findClass("android.content.res.Resources", loader);
+            XC_MethodHook hook = new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (Boolean.TRUE.equals(BUSY.get())) {
+                            return;
+                        }
+                        if (param.args == null || param.args.length != 1) {
+                            return;
+                        }
+                        if (!(param.getResult() instanceof CharSequence)) {
+                            return;
+                        }
+                        String next = swap(param.getResult().toString());
+                        if (next != null) {
+                            param.setResult(next);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            };
+            XposedBridge.hookAllMethods(resources, "getText", hook);
+            XposedBridge.hookAllMethods(resources, "getString", hook);
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: ресурсы острова не хукаются");
+        }
+    }
+
+    /** Капсула часто рисует слово напрямую, мимо TextView. */
+    private static void hookDraw(ClassLoader loader, String className) {
+        try {
+            Class<?> canvas = XposedHelpers.findClass(className, loader);
+            XC_MethodHook hook = new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        rewriteDraw(param);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            };
+            XposedBridge.hookAllMethods(canvas, "drawText", hook);
+            XposedBridge.hookAllMethods(canvas, "drawTextRun", hook);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void rewriteDraw(XC_MethodHook.MethodHookParam param) {
+        Object[] args = param.args;
+        if (args == null || args.length == 0 || args[0] == null) {
+            return;
+        }
+        if (args[0] instanceof String) {
+            String next = swap((String) args[0]);
+            if (next != null) {
+                args[0] = next;
+            }
+            return;
+        }
+        if (args[0] instanceof char[]) {
+            if (args.length < 3 || !(args[1] instanceof Integer) || !(args[2] instanceof Integer)) {
+                return;
+            }
+            int start = ((Integer) args[1]).intValue();
+            int count = ((Integer) args[2]).intValue();
+            char[] text = (char[]) args[0];
+            if (count <= 0 || count > 24 || start < 0 || start + count > text.length) {
+                return;
+            }
+            String next = swap(new String(text, start, count));
+            if (next == null) {
+                return;
+            }
+            args[0] = next.toCharArray();
+            args[1] = Integer.valueOf(0);
+            args[2] = Integer.valueOf(next.length());
+            if (args.length > 4 && args[3] instanceof Integer && args[4] instanceof Integer) {
+                args[3] = Integer.valueOf(0);
+                args[4] = Integer.valueOf(next.length());
+            }
+            return;
+        }
+        if (args[0] instanceof CharSequence) {
+            CharSequence cs = (CharSequence) args[0];
+            if (args.length >= 3 && args[1] instanceof Integer && args[2] instanceof Integer) {
+                int start = ((Integer) args[1]).intValue();
+                int end = ((Integer) args[2]).intValue();
+                if (start != 0 || end != cs.length() || end <= 0 || end > 24) {
+                    return;
+                }
+                String next = swap(cs.toString());
+                if (next == null) {
+                    return;
+                }
+                args[0] = next;
+                args[2] = Integer.valueOf(next.length());
+                if (args.length > 4 && args[4] instanceof Integer) {
+                    args[3] = Integer.valueOf(0);
+                    args[4] = Integer.valueOf(next.length());
+                }
+                return;
+            }
+            String next = swap(cs.toString());
+            if (next != null) {
+                args[0] = next;
+            }
+        }
+    }
+
+    private static String swap(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        int n = raw.length();
+        if (n == 0 || n > 24) {
+            return null;
+        }
+        char c = raw.charAt(0);
+        if (c != 'З' && c != 'В' && c != 'Б' && c != 'Н' && c != 'И'
+                && c != 'з' && c != 'в' && c != 'б' && c != 'н' && c != 'и'
+                && c != 'Т' && c != 'т') {
+            return null;
+        }
+        int index = indexOf(raw, -1);
+        if (index < 0) {
+            return null;
+        }
+        String next = paint(ROWS[index], raw);
+        if (next.equals(raw)) {
+            return null;
+        }
+        if (!LOGGED[index]) {
+            LOGGED[index] = true;
+            XposedBridge.log("SettingsPlus: остров «" + raw + "» → «" + next + "»");
+        }
+        return next;
     }
 
     /** Что реально написано на виде, то и меняем. Не важно, каким методом текст положили. */

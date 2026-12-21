@@ -64,6 +64,7 @@
 | `com.oplus.wirelesssettings` | экран Wi-Fi |
 | `com.oplus.notificationmanager` | экраны уведомлений, если они не внутри Настроек |
 | `com.android.systemui` | шторка, подписи плиток, проценты шкал, динамический остров |
+| `com.oplus.pantanal.ums`, `com.oplus.exsystemservice`, `com.oplus.metis`, `com.oplus.deepthinker` | капсула острова, если она живёт не в SystemUI. Галочку ставят руками, если пакет есть в списке |
 | `com.oplus.battery`, `com.oplus.powermanager`, `com.coloros.oppoguardelf` | экран батареи, если он не внутри Настроек |
 
 Собрано для OnePlus Open. На раскрытом внутреннем экране страница модуля стоит в две колонки. На внешнем экране и в полусложенном виде колонка одна. На другом аппарате с тем же OxygenOS 15 набор пунктов на главной может отличаться: модуль работает с тем, что есть на экране.

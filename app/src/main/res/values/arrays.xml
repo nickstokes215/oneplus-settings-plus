@@ -13,5 +13,9 @@
         <item>com.oplus.battery</item>
         <item>com.oplus.powermanager</item>
         <item>com.coloros.oppoguardelf</item>
+        <item>com.oplus.pantanal.ums</item>
+        <item>com.oplus.exsystemservice</item>
+        <item>com.oplus.metis</item>
+        <item>com.oplus.deepthinker</item>
     </string-array>
 </resources>

@@ -38,7 +38,7 @@ public final class IslandActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.addView(text("Динамический остров", 24, true, Look.text));
-        TextView lead = text("Короткие слова капсулы сверху. Меняется только сама подпись, если она написана целиком. «Идёт зарядка» по умолчанию становится «Зарядка». Пока замена выключена, остаётся системный текст. Слово «Энергосбережение» в острове не трогаем.", 14, false, Look.body);
+        TextView lead = text("Короткие слова капсулы сверху. «Вибрировать» становится «Вибрация», «Без звука» — «Тишина», «Низкий заряд» — «Батарея», «Идёт зарядка» — «Зарядка». «Звонок» остаётся «Звонок», пока не напишешь своё. Слово «Энергосбережение» не трогаем.", 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -64,7 +64,7 @@ public final class IslandActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         restartLp.topMargin = dp(16);
         root.addView(restart, restartLp);
-        root.addView(text("Кнопка гасит SystemUI от root. Остров после этого читает новые слова. Шторка тоже на секунду пропадёт: это тот же процесс.", 13, false, Look.muted));
+        root.addView(text("Кнопка гасит SystemUI и службу острова. Одного SystemUI мало: капсула часто живёт в другом процессе. В LSPosed у модуля должны стоять галочки на com.android.systemui, com.oplus.pantanal.ums, com.oplus.exsystemservice, com.oplus.metis и com.oplus.deepthinker, если такие пакеты есть в списке. Шторка на секунду пропадёт.", 13, false, Look.muted));
 
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -134,7 +134,12 @@ public final class IslandActivity extends Activity {
     private void restartIsland() {
         Toast.makeText(this, "Перезапуск SystemUI от root…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            String error = execRoot("killall com.android.systemui || am crash com.android.systemui\n");
+            String error = execRoot(
+                    "killall com.android.systemui || am crash com.android.systemui\n"
+                            + "am force-stop com.oplus.pantanal.ums || true\n"
+                            + "am force-stop com.oplus.exsystemservice || true\n"
+                            + "am force-stop com.oplus.metis || true\n"
+                            + "am force-stop com.oplus.deepthinker || true\n");
             runOnUiThread(() -> {
                 if (error != null) {
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();

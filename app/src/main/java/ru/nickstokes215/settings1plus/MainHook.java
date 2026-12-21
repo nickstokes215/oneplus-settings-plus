@@ -150,9 +150,19 @@ IXposedHookZygoteInit {
         boolean battery = "com.oplus.battery".equals(string)
                 || "com.oplus.powermanager".equals(string)
                 || "com.coloros.oppoguardelf".equals(string);
+        // Капсула сверху на OxygenOS часто рисуется не в SystemUI, а в службе острова.
+        boolean island = "com.oplus.pantanal.ums".equals(string)
+                || "com.oplus.exsystemservice".equals(string)
+                || "com.oplus.metis".equals(string)
+                || "com.oplus.deepthinker".equals(string);
         boolean bl4 = bl = "com.android.launcher".equals(string)
                 || "com.oplus.launcher".equals(string)
                 || "com.oplus.uxdesign".equals(string);
+        if (island) {
+            XposedBridge.log((String)("SettingsPlus: \u043e\u0441\u0442\u0440\u043e\u0432 \u0432 " + string));
+            IslandLabels.install(loadPackageParam.classLoader);
+            return;
+        }
         if (battery) {
             XposedBridge.log((String)("SettingsPlus: \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d \u0432 " + string));
             this.hookRename(loadPackageParam.classLoader);
