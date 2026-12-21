@@ -672,6 +672,8 @@ public class SettingsActivity extends Activity {
         }));
     }
 
+    private Button freshOff;
+
     private void dressFresh(View box) {
         freshBox = box;
         freshWas = box.getBackground();
@@ -680,30 +682,14 @@ public class SettingsActivity extends Activity {
         hot.setCornerRadius(dp(16));
         hot.setStroke(dp(2), 0xFFB8860B);
         box.setBackground(hot);
-        hearFresh(box);
-    }
-
-    private void hearFresh(View node) {
-        if (node instanceof EditText || node instanceof Button) {
-            node.setOnTouchListener((v, ev) -> {
-                if (ev.getAction() == android.view.MotionEvent.ACTION_UP) {
-                    settleFresh();
-                }
-                return false;
-            });
-        } else if (node == freshBox) {
-            node.setOnTouchListener((v, ev) -> {
-                if (ev.getAction() == android.view.MotionEvent.ACTION_UP) {
-                    settleFresh();
-                }
-                return false;
-            });
-        }
-        if (node instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) node;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                hearFresh(group.getChildAt(i));
-            }
+        if (box instanceof LinearLayout) {
+            Button off = tiny("Убрать выделение");
+            off.setOnClickListener(v -> settleFresh());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(8);
+            ((LinearLayout) box).addView(off, lp);
+            freshOff = off;
         }
     }
 
@@ -712,6 +698,10 @@ public class SettingsActivity extends Activity {
             return;
         }
         freshAt = -1;
+        if (freshOff != null && freshOff.getParent() instanceof ViewGroup) {
+            ((ViewGroup) freshOff.getParent()).removeView(freshOff);
+        }
+        freshOff = null;
         if (freshBox != null && freshWas != null) {
             freshBox.setBackground(freshWas);
         }
@@ -835,7 +825,12 @@ public class SettingsActivity extends Activity {
             row.addView(where);
         }
         row.addView(iconPicker(id));
-        if (SectionMap.has(id) || HomeOrder.isFolder(id)) {
+        if ("mobile".equals(id) || "battery".equals(id)) {
+            LinearLayout.LayoutParams banLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            banLp.topMargin = dp(12);
+            row.addView(mobileBan(), banLp);
+        } else if (SectionMap.has(id) || HomeOrder.isFolder(id)) {
             LinearLayout door = new LinearLayout(this);
             door.setOrientation(LinearLayout.VERTICAL);
             door.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -861,11 +856,6 @@ public class SettingsActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             doorLp.topMargin = dp(12);
             row.addView(door, doorLp);
-        } else if ("mobile".equals(id)) {
-            LinearLayout.LayoutParams banLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            banLp.topMargin = dp(12);
-            row.addView(mobileBan(), banLp);
         }
         return row;
     }

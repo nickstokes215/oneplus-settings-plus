@@ -42,6 +42,7 @@ public class SectionActivity extends Activity {
     private int freshAt = -1;
     private View freshBox;
     private Drawable freshWas;
+    private Button freshOff;
     private final Runnable dragScroller = new Runnable() {
         @Override
         public void run() {
@@ -239,30 +240,14 @@ public class SectionActivity extends Activity {
         hot.setCornerRadius(dp(16));
         hot.setStroke(dp(2), 0xFFB8860B);
         box.setBackground(hot);
-        hearFresh(box);
-    }
-
-    private void hearFresh(View node) {
-        if (node instanceof android.widget.EditText || node instanceof Button) {
-            node.setOnTouchListener((v, ev) -> {
-                if (ev.getAction() == android.view.MotionEvent.ACTION_UP) {
-                    settleFresh();
-                }
-                return false;
-            });
-        } else if (node == freshBox) {
-            node.setOnTouchListener((v, ev) -> {
-                if (ev.getAction() == android.view.MotionEvent.ACTION_UP) {
-                    settleFresh();
-                }
-                return false;
-            });
-        }
-        if (node instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) node;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                hearFresh(group.getChildAt(i));
-            }
+        if (box instanceof LinearLayout) {
+            Button off = tiny("Убрать выделение");
+            off.setOnClickListener(v -> settleFresh());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(8);
+            ((LinearLayout) box).addView(off, lp);
+            freshOff = off;
         }
     }
 
@@ -271,6 +256,10 @@ public class SectionActivity extends Activity {
             return;
         }
         freshAt = -1;
+        if (freshOff != null && freshOff.getParent() instanceof ViewGroup) {
+            ((ViewGroup) freshOff.getParent()).removeView(freshOff);
+        }
+        freshOff = null;
         if (freshBox != null && freshWas != null) {
             freshBox.setBackground(freshWas);
         }

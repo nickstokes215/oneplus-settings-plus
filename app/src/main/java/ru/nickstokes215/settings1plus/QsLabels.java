@@ -86,7 +86,12 @@ public final class QsLabels {
             tagged = ((Integer) mark).intValue();
         }
         int index = indexOf(raw, tagged);
-        if (index < 0) {
+        if (index < 0 || islandish(view)) {
+            return;
+        }
+        if (!tile(view)) {
+            final int found = index;
+            view.post(() -> retile(view, found));
             return;
         }
         String next = desired(ITEMS[index]);
@@ -186,7 +191,7 @@ public final class QsLabels {
             CharSequence now = text.getText();
             if (now != null && now.length() > 0 && now.length() <= 80) {
                 int index = indexOf(now.toString(), -1);
-                if (index >= 0) {
+                if (index >= 0 && tile(text) && !islandish(text)) {
                     String next = desired(ITEMS[index]);
                     text.setTag(TAG_ITEM, Integer.valueOf(index));
                     LAST[index] = next;
@@ -214,6 +219,52 @@ public final class QsLabels {
             for (int i = 0; i < n; i++) {
                 walk(group.getChildAt(i), depth + 1);
             }
+        }
+    }
+
+    /** Остров и шторка делят SystemUI. Перенос плитки сюда не тащим. */
+    private static boolean islandish(TextView view) {
+        try {
+            android.view.ViewParent parent = view.getParent();
+            for (int i = 0; i < 10 && parent != null; i++) {
+                String name = parent.getClass().getName().toLowerCase(Locale.ROOT);
+                if (name.contains("seedling") || name.contains("capsule") || name.contains("fluid")
+                        || name.contains("island") || name.contains("livealert")) {
+                    return true;
+                }
+                parent = parent.getParent();
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static void retile(TextView view, int index) {
+        try {
+            if (view == null || index < 0 || index >= ITEMS.length || islandish(view) || !tile(view)) {
+                return;
+            }
+            CharSequence now = view.getText();
+            if (now == null) {
+                return;
+            }
+            String next = desired(ITEMS[index]);
+            if (next.equals(now.toString())) {
+                return;
+            }
+            BUSY.set(Boolean.TRUE);
+            try {
+                view.setText(next);
+                if (next.indexOf('\n') >= 0 && view.getMaxLines() > 0 && view.getMaxLines() < 2) {
+                    view.setMaxLines(2);
+                }
+                view.setTag(TAG_ITEM, Integer.valueOf(index));
+                remember(view);
+            } finally {
+                BUSY.set(Boolean.FALSE);
+            }
+        } catch (Throwable ignored) {
+            BUSY.set(Boolean.FALSE);
         }
     }
 

@@ -26,7 +26,8 @@ public final class IslandLabels {
             new Row(0, "island_call_on", "island_call", "Звонок", "Звонок", "звонок"),
             new Row(1, "island_vib_on", "island_vib", "Вибрировать", "Вибрация", "вибрировать"),
             new Row(2, "island_mute_on", "island_mute", "Без звука", "Тишина", "без звука"),
-            new Row(3, "island_bat_on", "island_bat", "Низкий заряд", "Батарея", "низкий заряд")
+            new Row(3, "island_bat_on", "island_bat", "Низкий заряд", "Батарея", "низкий заряд"),
+            new Row(4, "island_chg_on", "island_chg", "Идёт зарядка", "Зарядка", "идёт зарядка", "идет зарядка")
     };
 
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
@@ -151,25 +152,7 @@ public final class IslandLabels {
         if (!on) {
             return raw;
         }
-        if (row.index == 3) {
-            String plain = norm(raw);
-            if (plain.startsWith("низкий заряд")) {
-                String rest = raw.trim();
-                int cut = indexOfIgnore(rest, "низкий заряд");
-                if (cut >= 0) {
-                    return word + rest.substring(cut + "низкий заряд".length());
-                }
-            }
-            if (plain.startsWith(norm(word))) {
-                return raw;
-            }
-        }
         return word;
-    }
-
-    private static int indexOfIgnore(String raw, String piece) {
-        String low = raw.toLowerCase(Locale.ROOT);
-        return low.indexOf(piece);
     }
 
     /** Капсула у верхнего края или класс островка. Шторку и панель громкости не трогаем. */
@@ -313,14 +296,16 @@ public final class IslandLabels {
         final String original;
         final String fallback;
         final String key;
+        final String[] extra;
 
-        Row(int index, String onKey, String textKey, String original, String fallback, String key) {
+        Row(int index, String onKey, String textKey, String original, String fallback, String key, String... extra) {
             this.index = index;
             this.onKey = onKey;
             this.textKey = textKey;
             this.original = original;
             this.fallback = fallback;
             this.key = key;
+            this.extra = extra;
         }
 
         boolean hit(String raw) {
@@ -328,11 +313,18 @@ public final class IslandLabels {
             if (plain.equals(key) || plain.equals(norm(original)) || plain.equals(norm(fallback))) {
                 return true;
             }
+            if (extra != null) {
+                for (int i = 0; i < extra.length; i++) {
+                    if (plain.equals(extra[i])) {
+                        return true;
+                    }
+                }
+            }
             String custom = flag(textKey, "");
             if (custom.length() > 0 && plain.equals(norm(custom))) {
                 return true;
             }
-            return index == 3 && (plain.startsWith("низкий заряд") || (custom.length() > 0 && plain.startsWith(norm(custom))));
+            return index == 3 && plain.equals("низкий заряд");
         }
     }
 }
