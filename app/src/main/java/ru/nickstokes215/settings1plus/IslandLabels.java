@@ -32,6 +32,7 @@ public final class IslandLabels {
 
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static final ArrayList<WeakReference<TextView>> SEEN = new ArrayList<WeakReference<TextView>>();
+    private static final boolean[] LOGGED = new boolean[ROWS.length];
     private static boolean receiverOn;
 
     private IslandLabels() {
@@ -48,10 +49,69 @@ public final class IslandLabels {
                     } catch (Throwable ignored) {
                     }
                 }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (param.thisObject instanceof TextView) {
+                            paintShown((TextView) param.thisObject);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            // Часть подписей ставится не через setText(строка), а рисуется уже готовым текстом.
+            XposedBridge.hookAllMethods(clazz, "onDraw", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (param.thisObject instanceof TextView) {
+                            paintShown((TextView) param.thisObject);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
             });
             XposedBridge.log("SettingsPlus: остров слушается");
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: остров не хукается");
+            XposedBridge.log(t);
+        }
+    }
+
+    /** Что реально написано на виде, то и меняем. Не важно, каким методом текст положили. */
+    private static void paintShown(TextView view) {
+        if (Boolean.TRUE.equals(BUSY.get()) || view == null || qsTile(view)) {
+            return;
+        }
+        CharSequence now = view.getText();
+        if (now == null) {
+            return;
+        }
+        String raw = now.toString();
+        if (raw.length() == 0 || raw.length() > 40) {
+            return;
+        }
+        int index = indexOf(raw, -1);
+        if (index < 0) {
+            return;
+        }
+        String next = paint(ROWS[index], raw);
+        view.setTag(TAG, Integer.valueOf(index));
+        remember(view);
+        ensureReceiver(view.getContext());
+        if (next.equals(raw)) {
+            return;
+        }
+        BUSY.set(Boolean.TRUE);
+        try {
+            view.setText(next);
+            if (!LOGGED[index]) {
+                LOGGED[index] = true;
+                XposedBridge.log("SettingsPlus: остров «" + raw + "» → «" + next + "»");
+            }
+        } finally {
+            BUSY.set(Boolean.FALSE);
         }
     }
 
