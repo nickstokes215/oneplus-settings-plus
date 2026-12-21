@@ -523,13 +523,7 @@ public class SettingsActivity extends Activity {
         addSep.setOnClickListener(v -> addSep());
         card.addView(addSep, topGap());
         Button reset = button("Сбросить порядок", Look.text, Look.chip);
-        reset.setOnClickListener(v -> {
-            TargetStore.clear(this, HomeOrder.CUSTOM);
-            TargetStore.clear(this, HomeOrder.LAYOUT);
-            homeRows.clear();
-            homeRows.addAll(HomeOrder.defaultLayout());
-            paintOrder();
-        });
+        reset.setOnClickListener(v -> confirmResetOrder());
         card.addView(reset, topGap());
         root.addView(card, cardGap());
     }
@@ -769,9 +763,9 @@ public class SettingsActivity extends Activity {
         freshBox = box;
         freshWas = box.getBackground();
         GradientDrawable hot = new GradientDrawable();
-        hot.setColor(Look.light ? 0xBFFFF1A8 : 0xBFF6C445);
+        hot.setColor(Look.light ? 0x1AFFF1A8 : 0x1AF6C445);
         hot.setCornerRadius(dp(16));
-        hot.setStroke(dp(2), 0xFFB8860B);
+        hot.setStroke(dp(1), 0x66B8860B);
         box.setBackground(hot);
         if (box instanceof LinearLayout) {
             Button off = tiny("Убрать выделение");
@@ -1068,10 +1062,26 @@ public class SettingsActivity extends Activity {
 
     private android.app.AlertDialog catalogDialog;
 
+    private void confirmResetOrder() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Сбросить порядок?")
+                .setMessage("Главная Настроек вернётся к системному порядку. Свои перестановки, отступы и разделители на этом экране пропадут. Имена, значки, цвета и остальные настройки модуля не трогаются.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Сбросить", (dialog, which) -> {
+                    TargetStore.clear(this, HomeOrder.CUSTOM);
+                    TargetStore.clear(this, HomeOrder.LAYOUT);
+                    homeRows.clear();
+                    homeRows.addAll(HomeOrder.defaultLayout());
+                    paintOrder();
+                    Toast.makeText(this, "Порядок сброшен", Toast.LENGTH_SHORT).show();
+                })
+                .show();
+    }
+
     private void confirmResetAll() {
         new android.app.AlertDialog.Builder(this)
-                .setTitle("Сбросить всё?")
-                .setMessage("Имена, порядок, отступы, значки, цвета, скрытые и свои пункты вернутся к исходным. Модуль останется включён.")
+                .setTitle("Сбросить все настройки модуля?")
+                .setMessage("Пропадёт всё, что настроено в модуле: порядок пунктов и свои имена, отступы и разделители, значки и цвета, подписи капсулы и плиток, список несвайпаемых уведомлений, размер кнопок шторки, тема и скрытие значка. Модуль в LSPosed останется включён. Вернуть это можно только из копии, если она была.")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Сбросить", (dialog, which) -> resetAll())
                 .show();
@@ -2387,7 +2397,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Кнопки уведомлений", 20, true));
-        card.addView(body("Крупнее становится сама серая кнопка под текстом, у всех приложений сразу. Не строка вокруг неё. После смены нажми перезапуск."));
+        card.addView(body("Кнопки под текстом уведомления становятся выше, и между ними появляется зазор, чтобы не целиться в край. Они не растягиваются поверх друг друга. После смены нажми перезапуск."));
         choiceRow(card, "Размер", "ntf_action_dp", "48",
                 new String[] {"0", "48", "56", "64"},
                 new String[] {"Как было", "Крупные", "Выше", "Максимум"});
