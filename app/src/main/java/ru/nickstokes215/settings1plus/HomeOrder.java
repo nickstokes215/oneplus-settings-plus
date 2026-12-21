@@ -418,6 +418,12 @@ public final class HomeOrder {
         if (key.equals("приложения")) {
             return "apps";
         }
+        if (key.startsWith("уровень заряда")) {
+            return "bat_level";
+        }
+        if (key.startsWith("настройки энергосбережения") || key.equals("энергосбережение")) {
+            return "bat_save";
+        }
         if (key.equals("батарея")) {
             return "battery";
         }

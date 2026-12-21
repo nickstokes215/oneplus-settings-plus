@@ -12,7 +12,8 @@ import java.util.LinkedHashMap;
 public final class SectionMap {
 
     public static final String[] SECTIONS = {
-            "wifi", "bluetooth", "share", "location", "display", "sound", "system", "notify", "ntf_more", "homescreen", "fold"
+            "wifi", "bluetooth", "share", "location", "display", "sound", "system", "notify", "ntf_more", "homescreen", "fold",
+            "battery", "bat_level", "bat_save"
     };
 
     public static final class Item {
@@ -116,6 +117,7 @@ public final class SectionMap {
                 row("snd_more", "Больше")
         });
         MAP.put("system", new Item[] {
+                row("sys_update", "Обновление программного обеспечения"),
                 row("sys_stylus", "Стилус"),
                 row("sys_nav", "Навигация в системе"),
                 row("sys_lang", "Язык и регион"),
@@ -173,6 +175,27 @@ public final class SectionMap {
                 row("fold_tasks", "Панель задач"),
                 row("fold_switch", "Переключение экранов")
         });
+        MAP.put("battery", new Item[] {
+                row("bat_mode", "Режим работы от батареи"),
+                row("bat_level", "Уровень заряда батареи"),
+                row("bat_save", "Настройки энергосбережения"),
+                header("bat_usage", "Расход заряда батареи"),
+                row("bat_apps", "Расход заряда батареи приложениями")
+        });
+        MAP.put("bat_level", new Item[] {
+                row("batlv_max", "Максимальная ёмкость"),
+                row("batlv_smart", "Умная зарядка"),
+                row("batlv_limit", "Индивидуальный лимит зарядки")
+        });
+        MAP.put("bat_save", new Item[] {
+                header("bats_head", "Энергосбережение"),
+                row("bats_exit", "Автоматический выход из режима энергосбережения"),
+                row("bats_enter", "Автоматический вход в режим энергосбережения"),
+                header("bats_other", "Другие"),
+                row("bats_sleep", "Оптимизация на время сна"),
+                row("bats_video", "Экономия энергии при просмотре видео"),
+                row("bats_apps", "Управление расходом заряда батареи приложениями")
+        });
         // brk — граница без своего имени. cap — подпись карточки, её можно переименовать. dyn — живой кусок без своей подписи.
         LAYOUT.put("wifi", new String[] {
                 "wifi_main", "wifi_assist", "cap:wifi_saved", "cap:wifi_avail"
@@ -218,6 +241,7 @@ public final class SectionMap {
                 "dyn:snd_seek"
         });
         LAYOUT.put("system", new String[] {
+                "sys_update", "brk",
                 "sys_stylus", "sys_nav", "sys_lang", "sys_applang", "sys_keyboard", "sys_time", "brk",
                 "sys_backup", "brk",
                 "sys_repair", "sys_dev", "sys_recommend", "brk",
@@ -244,6 +268,30 @@ public final class SectionMap {
                 "fold_scale", "fold_dual", "fold_tasks", "brk",
                 "fold_switch", "brk",
                 "dyn:fold_seek"
+        });
+        LAYOUT.put("battery", new String[] {
+                "dyn:bat_meter",
+                "bat_mode", "brk",
+                "bat_level", "bat_save", "brk",
+                "cap:bat_usage",
+                "dyn:bat_chart",
+                "bat_apps",
+                "dyn:bat_applist"
+        });
+        LAYOUT.put("bat_level", new String[] {
+                "batlv_max",
+                "dyn:batlv_note",
+                "batlv_smart", "brk",
+                "batlv_limit",
+                "dyn:batlv_limit_note"
+        });
+        LAYOUT.put("bat_save", new String[] {
+                "cap:bats_head",
+                "bats_exit", "bats_enter", "brk",
+                "cap:bats_other",
+                "bats_sleep", "brk",
+                "bats_video", "brk",
+                "bats_apps"
         });
     }
 
@@ -295,6 +343,12 @@ public final class SectionMap {
     public static String screenTitle(String section) {
         if ("ntf_more".equals(section)) {
             return "Другие настройки уведомлений";
+        }
+        if ("bat_level".equals(section)) {
+            return "Уровень заряда батареи";
+        }
+        if ("bat_save".equals(section)) {
+            return "Настройки энергосбережения";
         }
         return HomeOrder.titleOf(section);
     }
@@ -371,6 +425,21 @@ public final class SectionMap {
         }
         if ("hs_seek".equals(id) || "fold_seek".equals(id)) {
             return "Дальше карточка «Возможно, вы ищете». Подпись и всё, что под ней, живое. Карта на этом кончается.";
+        }
+        if ("bat_meter".equals(id)) {
+            return "Процент, время работы и полоска заряда. Цифры живые, их не переписываем.";
+        }
+        if ("bat_chart".equals(id)) {
+            return "График и минуты с последней зарядки. Картинка живая.";
+        }
+        if ("bat_applist".equals(id)) {
+            return "Список приложений под расходом. Состав живой, поимённо не входит.";
+        }
+        if ("batlv_note".equals(id)) {
+            return "Абзац про максимальную ёмкость. Текст системный.";
+        }
+        if ("batlv_limit_note".equals(id)) {
+            return "Абзац под лимитом зарядки. Текст системный.";
         }
         return "Динамический блок. На телефоне его не меняем.";
     }
@@ -598,6 +667,12 @@ public final class SectionMap {
                 || "sys_backup".equals(id)
                 || "sys_time".equals(id)
                 || "sys_keyboard".equals(id)
+                || "sys_update".equals(id)
+                || "bat_level".equals(id)
+                || "bat_save".equals(id)
+                || "bat_apps".equals(id)
+                || "bats_video".equals(id)
+                || "bats_apps".equals(id)
                 || "hs_extra".equals(id)
                 || "hs_shortcuts".equals(id)
                 || "hs_sign".equals(id)
@@ -618,7 +693,9 @@ public final class SectionMap {
                 || "share_quick".equals(id)
                 || "hs_autofill".equals(id)
                 || "hs_lift".equals(id)
-                || "hs_dt".equals(id);
+                || "hs_dt".equals(id)
+                || "bats_exit".equals(id)
+                || "bats_enter".equals(id);
     }
 
     /** Подзаголовок системный: живой статус или имя, которым управляют сами Настройки. */
@@ -649,7 +726,9 @@ public final class SectionMap {
                 || "snd_notify".equals(id)
                 || "hs_layout".equals(id)
                 || "hs_swipe".equals(id)
-                || "hs_anim".equals(id);
+                || "hs_anim".equals(id)
+                || "bat_mode".equals(id)
+                || "batlv_max".equals(id);
     }
 
     /** Подсказка в пустом поле. На телефон не пишется, пока человек сам не введёт текст. */
@@ -712,6 +791,21 @@ public final class SectionMap {
         if ("fold_tasks".equals(id)) {
             return "Подзаголовок про панель задач.";
         }
+        if ("bat_level".equals(id)) {
+            return "Свой экран. Кнопка «Состав экрана» открывает ёмкость и зарядку.";
+        }
+        if ("bat_save".equals(id)) {
+            return "Свой экран. Кнопка «Состав экрана» открывает энергосбережение.";
+        }
+        if ("bat_mode".equals(id)) {
+            return "Справа живое значение, например «Баланс». Его модуль не переписывает.";
+        }
+        if ("batlv_max".equals(id)) {
+            return "Справа живые проценты ёмкости. Их модуль не переписывает.";
+        }
+        if ("sys_update".equals(id)) {
+            return "Отдельная карточка без подписи. Тумблер сверху прячет её, если стоит модуль отключения обновлений.";
+        }
         return "";
     }
 
@@ -736,6 +830,7 @@ public final class SectionMap {
         if (rows.isEmpty()) {
             return defaultLayout(section);
         }
+        boolean hadUpdate = "system".equals(section) && rows.contains("sys_update");
         ArrayList<String> defaults = defaultLayout(section);
         for (int i = 0; i < defaults.size(); i++) {
             String id = defaults.get(i);
@@ -752,6 +847,7 @@ public final class SectionMap {
         foldNamedGaps(rows);
         placeThemeTwin(rows);
         tidyFold(section, rows);
+        tidySystem(section, rows, hadUpdate);
         return rows;
     }
 
@@ -769,6 +865,18 @@ public final class SectionMap {
         }
         rows.remove("dyn:fold_seek");
         rows.add("dyn:fold_seek");
+    }
+
+    /** Старая карта системы снималась без пункта обновлений. Первый раз ставим его сверху и границу карточки. */
+    private static void tidySystem(String section, ArrayList<String> rows, boolean hadUpdate) {
+        if (!"system".equals(section) || hadUpdate) {
+            return;
+        }
+        rows.remove("sys_update");
+        rows.add(0, "sys_update");
+        if (rows.size() < 2 || !isBrk(rows.get(1))) {
+            rows.add(1, "brk");
+        }
     }
 
     private static void placeThemeTwin(ArrayList<String> rows) {
@@ -850,6 +958,15 @@ public final class SectionMap {
         }
         if (name.contains("systemdashboard")) {
             return "system";
+        }
+        if (name.contains("powersave") || name.contains("batterysaver")) {
+            return "bat_save";
+        }
+        if (name.contains("chargelevel") || name.contains("batterycapacity")) {
+            return "bat_level";
+        }
+        if (name.contains("powerusage") || name.contains("batterysettings")) {
+            return "battery";
         }
         if (name.contains("connecteddevice") || name.contains("connections") || name.contains("tether")) {
             return "share";

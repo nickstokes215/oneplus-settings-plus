@@ -903,9 +903,21 @@ public final class SectionHook {
         call(pref, "setTitle", shown);
         String summary = pref(context, SectionMap.summaryKey(section, app.id));
         call(pref, "setSummary", summary);
+        boolean gray = UserApps.isGray(app.pkg);
+        boolean link = UserApps.isLink(app.pkg);
+        try {
+            call(pref, "setEnabled", Boolean.valueOf(!gray));
+            call(pref, "setSelectable", Boolean.valueOf(!gray));
+        } catch (Throwable ignored) {
+        }
         try {
             ClassLoader loader = pref.getClass().getClassLoader();
-            call(pref, "setOnPreferenceClickListener", click(loader, app.pkg, app.title));
+            if (gray) {
+                call(pref, "setOnPreferenceClickListener", (Object) null);
+                call(pref, "setIntent", (Object) null);
+            } else {
+                call(pref, "setOnPreferenceClickListener", click(loader, app.pkg, app.title));
+            }
         } catch (Throwable ignored) {
         }
         return pref;
@@ -1489,7 +1501,17 @@ public final class SectionHook {
     }
 
     private static void open(Context context, String pkg, String title) {
-        if (context == null || pkg == null || pkg.length() == 0) {
+        if (context == null || pkg == null || pkg.length() == 0 || UserApps.isGray(pkg)) {
+            return;
+        }
+        if (UserApps.isLink(pkg)) {
+            try {
+                Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(pkg.trim()));
+                view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(view);
+            } catch (Throwable t) {
+                Toast.makeText(context, title + " не открылась", Toast.LENGTH_LONG).show();
+            }
             return;
         }
         try {

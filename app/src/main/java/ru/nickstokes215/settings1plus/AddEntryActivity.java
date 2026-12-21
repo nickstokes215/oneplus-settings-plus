@@ -26,8 +26,14 @@ public class AddEntryActivity extends Activity {
 
     private static final String DRAFT = "draft_user_pkg";
     private EditText nameField;
+    private EditText linkField;
     private TextView pkgView;
+    private Button pick;
+    private Button appMode;
+    private Button linkMode;
+    private Button grayMode;
     private String icon;
+    private String mode = "app";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -53,8 +59,8 @@ public class AddEntryActivity extends Activity {
         lead.setText(folderMode
                 ? "Имя и значок папки на главной Настроек. Внутри пункты добавляются через «Персонализация». После сохранения перезапусти Настройки."
                 : forSection
-                ? "Имя и приложение в этом разделе. Значок здесь не выбирается: в подменю его нет. После сохранения перезапусти Настройки."
-                : "Имя на главной Настроек, приложение и значок. После сохранения перезапусти Настройки.");
+                ? "Имя пункта в этом разделе. Можно открыть приложение, ссылку или оставить серую строку, которая не нажимается. После сохранения перезапусти Настройки."
+                : "Имя на главной Настроек. Можно открыть приложение, ссылку или оставить серую строку. Значок — у приложения и у ссылки. После сохранения перезапусти Настройки.");
         lead.setTextColor(Look.body);
         lead.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         lead.setPadding(0, dp(8), 0, dp(16));
@@ -70,7 +76,37 @@ public class AddEntryActivity extends Activity {
         root.addView(nameField);
 
         if (!folderMode) {
-        Button pick = new Button(this);
+        LinearLayout modes = new LinearLayout(this);
+        modes.setOrientation(LinearLayout.HORIZONTAL);
+        modes.setPadding(0, dp(12), 0, 0);
+        Button appMode = modeButton("Приложение");
+        Button linkMode = modeButton("Ссылка");
+        Button grayMode = modeButton("Серый");
+        this.appMode = appMode;
+        this.linkMode = linkMode;
+        this.grayMode = grayMode;
+        appMode.setOnClickListener(v -> {
+            mode = "app";
+            paintMode();
+        });
+        linkMode.setOnClickListener(v -> {
+            mode = "link";
+            paintMode();
+        });
+        grayMode.setOnClickListener(v -> {
+            mode = "gray";
+            paintMode();
+        });
+        modes.addView(appMode, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams mid = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        mid.leftMargin = dp(8);
+        modes.addView(linkMode, mid);
+        LinearLayout.LayoutParams end = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        end.leftMargin = dp(8);
+        modes.addView(grayMode, end);
+        root.addView(modes);
+
+        pick = new Button(this);
         pick.setAllCaps(false);
         pick.setText("Выбрать приложение");
         pick.setTextColor(Look.onAccent);
@@ -86,12 +122,25 @@ public class AddEntryActivity extends Activity {
         });
         root.addView(pick, pickLp);
 
+        linkField = new EditText(this);
+        linkField.setHint("https://");
+        linkField.setHintTextColor(Look.muted);
+        linkField.setTextColor(Look.text);
+        linkField.setSingleLine(true);
+        linkField.setPadding(dp(12), dp(10), dp(12), dp(10));
+        linkField.setBackgroundColor(Look.card);
+        LinearLayout.LayoutParams linkLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        linkLp.topMargin = dp(12);
+        root.addView(linkField, linkLp);
+
         pkgView = new TextView(this);
         pkgView.setText("Пакет не выбран");
         pkgView.setTextColor(Look.muted);
         pkgView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         pkgView.setPadding(0, dp(8), 0, dp(12));
         root.addView(pkgView);
+        paintMode();
         }
 
         if (!forSection) {
@@ -189,16 +238,16 @@ public class AddEntryActivity extends Activity {
             finish();
             return;
         }
-        String pkg = TargetStore.get(this, DRAFT, "").trim();
-        if (title.length() == 0 || pkg.length() == 0) {
-            Toast.makeText(this, "Нужны название и приложение", Toast.LENGTH_SHORT).show();
+        String target = targetOf();
+        if (title.length() == 0 || target == null) {
+            Toast.makeText(this, modeHint(), Toast.LENGTH_SHORT).show();
             return;
         }
         String section = getIntent().getStringExtra("section");
         if (section != null && (SectionMap.has(section) || HomeOrder.isFolder(section))) {
             ArrayList<UserApps> sectionApps = UserApps.parse(TargetStore.get(this, SectionMap.appsKey(section), ""));
             String sectionId = "app_" + Long.toString(System.currentTimeMillis(), 36);
-            sectionApps.add(new UserApps(sectionId, title, pkg, ""));
+            sectionApps.add(new UserApps(sectionId, title, target, ""));
             TargetStore.put(this, SectionMap.appsKey(section), UserApps.join(sectionApps));
             ArrayList<String> sectionRows = SectionMap.parseLayout(section, TargetStore.get(this, SectionMap.layoutKey(section), ""));
             if (!sectionRows.contains(sectionId)) {
@@ -213,7 +262,7 @@ public class AddEntryActivity extends Activity {
         }
         ArrayList<UserApps> list = UserApps.parse(TargetStore.get(this, UserApps.KEY, ""));
         String id = "app_" + Long.toString(System.currentTimeMillis(), 36);
-        list.add(new UserApps(id, title, pkg, icon));
+        list.add(new UserApps(id, title, target, icon));
         TargetStore.put(this, UserApps.KEY, UserApps.join(list));
         ArrayList<String> rows = HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, ""));
         if (!rows.contains(id)) {
@@ -235,6 +284,64 @@ public class AddEntryActivity extends Activity {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    private void paintMode() {
+        if (pick != null) {
+            pick.setVisibility("app".equals(mode) ? View.VISIBLE : View.GONE);
+        }
+        if (pkgView != null) {
+            pkgView.setVisibility("app".equals(mode) ? View.VISIBLE : View.GONE);
+        }
+        if (linkField != null) {
+            linkField.setVisibility("link".equals(mode) ? View.VISIBLE : View.GONE);
+        }
+        paintModeButton(appMode, "app");
+        paintModeButton(linkMode, "link");
+        paintModeButton(grayMode, "gray");
+    }
+
+    private void paintModeButton(Button button, String value) {
+        if (button == null) {
+            return;
+        }
+        boolean on = value.equals(mode);
+        button.setBackgroundColor(on ? Look.accent : Look.card);
+        button.setTextColor(on ? Look.onAccent : Look.text);
+    }
+
+    private String targetOf() {
+        if ("gray".equals(mode)) {
+            return "gray";
+        }
+        if ("link".equals(mode)) {
+            String url = linkField == null || linkField.getText() == null ? "" : linkField.getText().toString().trim();
+            if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                return null;
+            }
+            return url;
+        }
+        String pkg = TargetStore.get(this, DRAFT, "").trim();
+        return pkg.length() == 0 ? null : pkg;
+    }
+
+    private String modeHint() {
+        if ("link".equals(mode)) {
+            return "Нужны название и ссылка http или https";
+        }
+        if ("gray".equals(mode)) {
+            return "Нужно название";
+        }
+        return "Нужны название и приложение";
+    }
+
+    private Button modeButton(String label) {
+        Button button = new Button(this);
+        button.setAllCaps(false);
+        button.setText(label);
+        button.setTextColor(Look.text);
+        button.setBackgroundColor(Look.card);
+        return button;
     }
 
     private int dp(int value) {

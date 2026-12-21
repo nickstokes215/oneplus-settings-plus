@@ -154,7 +154,15 @@ IXposedHookZygoteInit {
                 || "com.oplus.launcher".equals(string)
                 || "com.oplus.uxdesign".equals(string);
         if (battery) {
-            this.hookPowerWord(loadPackageParam.classLoader);
+            XposedBridge.log((String)("SettingsPlus: \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d \u0432 " + string));
+            this.hookRename(loadPackageParam.classLoader);
+            this.hookAddPreference(loadPackageParam.classLoader, "androidx.preference.PreferenceGroup");
+            this.hookAddPreference(loadPackageParam.classLoader, "android.support.v7.preference.PreferenceGroup");
+            MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.Preference");
+            MainHook.hookSoftGap(loadPackageParam.classLoader, "android.support.v7.preference.Preference");
+            MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.PreferenceCategory");
+            MainHook.hookSoftGap(loadPackageParam.classLoader, "com.coui.appcompat.preference.COUIPreferenceCategory");
+            SectionHook.installBind(loadPackageParam.classLoader);
             return;
         }
         if (!(bl2 || bl3 || bl || wireless || notes || systemui)) {
@@ -166,6 +174,7 @@ IXposedHookZygoteInit {
         }
         if (systemui) {
             QsLabels.install(loadPackageParam.classLoader);
+            IslandLabels.install(loadPackageParam.classLoader);
             SliderPercent.install(loadPackageParam.classLoader);
             StickyGuard.install(loadPackageParam.classLoader);
             return;
@@ -286,6 +295,9 @@ IXposedHookZygoteInit {
             XposedBridge.hookAllMethods(clazz, "setText", new de.robv.android.xposed.XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(de.robv.android.xposed.XC_MethodHook.MethodHookParam param) {
+                    if (Boolean.TRUE.equals(IN_RENAME.get())) {
+                        return;
+                    }
                     if (!(param.thisObject instanceof TextView)) {
                         return;
                     }
@@ -297,6 +309,37 @@ IXposedHookZygoteInit {
                     MainHook.fitPowerWord(view, text.toString().trim());
                 }
             });
+            XposedBridge.hookAllMethods(clazz, "setHyphenationFrequency", new de.robv.android.xposed.XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(de.robv.android.xposed.XC_MethodHook.MethodHookParam param) {
+                    if (!(param.thisObject instanceof TextView) || param.args == null || param.args.length == 0) {
+                        return;
+                    }
+                    TextView view = (TextView) param.thisObject;
+                    CharSequence text = view.getText();
+                    if (text != null && MainHook.isPowerWord(text.toString().trim())) {
+                        param.args[0] = Integer.valueOf(0);
+                    }
+                }
+            });
+            XposedBridge.hookAllMethods(clazz, "onLayout", new de.robv.android.xposed.XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(de.robv.android.xposed.XC_MethodHook.MethodHookParam param) {
+                    if (Boolean.TRUE.equals(IN_RENAME.get()) || !(param.thisObject instanceof TextView)) {
+                        return;
+                    }
+                    TextView view = (TextView) param.thisObject;
+                    CharSequence text = view.getText();
+                    if (text == null) {
+                        return;
+                    }
+                    String shown = text.toString().trim();
+                    if (!MainHook.isPowerWord(shown)) {
+                        return;
+                    }
+                    MainHook.fitPowerWord(view, shown);
+                }
+            });
             XposedBridge.log("SettingsPlus: энергосбережение, только заголовок");
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: заголовок энергосбережения не зацепился");
@@ -305,6 +348,7 @@ IXposedHookZygoteInit {
     }
 
     private void hookRename(ClassLoader classLoader) {
+        this.hookPowerWord(classLoader);
         this.hookTitleSetter(classLoader, "androidx.preference.Preference");
         this.hookTitleSetter(classLoader, "android.support.v7.preference.Preference");
         try {
@@ -517,18 +561,34 @@ IXposedHookZygoteInit {
      * Заголовок «Энергосбережение» на экране энергосбережения рвётся как «Энергосбе- режение».
      * Пишем слово целиком, без переноса и без дефиса.
      */
+    private static boolean isPowerWord(String shown) {
+        if (shown == null || shown.length() == 0) {
+            return false;
+        }
+        String bare = shown.replace("\u00AD", "").replace("-", "").replace("\n", "").replace("\r", "")
+                .replace(" ", "").replace("\u00A0", "");
+        return "Энергосбережение".equals(bare) && shown.length() <= bare.length() + 8;
+    }
+
     private static boolean fitPowerWord(TextView view, String shown) {
-        String bare = shown.replace("\u00AD", "").replace("-", "").replace("\n", "").replace(" ", "");
-        if (!"Энергосбережение".equals(bare) || shown.length() > bare.length() + 3) {
+        if (Boolean.TRUE.equals(IN_RENAME.get()) || !isPowerWord(shown)) {
             return false;
         }
         try {
             if (android.os.Build.VERSION.SDK_INT >= 23) {
-                view.setHyphenationFrequency(0);
-                view.setBreakStrategy(0);
+                if (view.getHyphenationFrequency() != 0) {
+                    view.setHyphenationFrequency(0);
+                }
+                if (view.getBreakStrategy() != 0) {
+                    view.setBreakStrategy(0);
+                }
             }
-            view.setMaxLines(1);
-            view.setEllipsize(null);
+            if (view.getMaxLines() != 1) {
+                view.setMaxLines(1);
+            }
+            if (view.getEllipsize() != null) {
+                view.setEllipsize(null);
+            }
             if (!"Энергосбережение".equals(shown)) {
                 IN_RENAME.set(Boolean.TRUE);
                 view.setText("Энергосбережение");
@@ -548,7 +608,7 @@ IXposedHookZygoteInit {
             }
             int width = view.getWidth() - view.getPaddingLeft() - view.getPaddingRight();
             if (width <= 0) {
-                if (attempt < 4) {
+                if (attempt < 8) {
                     view.post(() -> MainHook.shrinkPowerWord(view, attempt + 1));
                 }
                 return;
@@ -560,11 +620,21 @@ IXposedHookZygoteInit {
             }
             float next = view.getTextSize() * (width / need) * 0.96f;
             float min = android.util.TypedValue.applyDimension(
-                    android.util.TypedValue.COMPLEX_UNIT_SP, 12f, view.getResources().getDisplayMetrics());
+                    android.util.TypedValue.COMPLEX_UNIT_SP, 13f, view.getResources().getDisplayMetrics());
             if (next < min) {
                 next = min;
             }
-            view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, next);
+            if (Math.abs(view.getTextSize() - next) > 0.5f) {
+                view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, next);
+                return;
+            }
+            float scale = (width / Math.max(need, 1f)) * 0.96f;
+            if (scale < 0.72f) {
+                scale = 0.72f;
+            }
+            if (Math.abs(view.getTextScaleX() - scale) > 0.02f) {
+                view.setTextScaleX(scale);
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -964,12 +1034,21 @@ IXposedHookZygoteInit {
             string = userApps.title;
         }
         try {
+            boolean gray = UserApps.isGray(userApps.pkg);
+            boolean link = UserApps.isLink(userApps.pkg);
             XposedHelpers.callMethod((Object)object, (String)"setTitle", (Object[])new Object[]{string});
             XposedHelpers.callMethod((Object)object, (String)"setFragment", (Object[])new Object[]{null});
-            XposedHelpers.callMethod((Object)object, (String)"setOnPreferenceClickListener", (Object[])new Object[]{MainHook.clickPackage(object.getClass().getClassLoader(), userApps.pkg, userApps.title)});
-            Intent intent = MainHook.launchIntent(context, userApps.pkg);
-            if (intent != null) {
-                XposedHelpers.callMethod((Object)object, (String)"setIntent", (Object[])new Object[]{intent});
+            XposedHelpers.callMethod((Object)object, (String)"setEnabled", (Object[])new Object[]{Boolean.valueOf(!gray)});
+            XposedHelpers.callMethod((Object)object, (String)"setSelectable", (Object[])new Object[]{Boolean.valueOf(!gray)});
+            if (gray) {
+                XposedHelpers.callMethod((Object)object, (String)"setIntent", (Object[])new Object[]{null});
+                XposedHelpers.callMethod((Object)object, (String)"setOnPreferenceClickListener", (Object[])new Object[]{null});
+            } else {
+                XposedHelpers.callMethod((Object)object, (String)"setOnPreferenceClickListener", (Object[])new Object[]{MainHook.clickPackage(object.getClass().getClassLoader(), userApps.pkg, userApps.title)});
+                Intent intent = link ? MainHook.linkIntent(userApps.pkg) : MainHook.launchIntent(context, userApps.pkg);
+                if (intent != null) {
+                    XposedHelpers.callMethod((Object)object, (String)"setIntent", (Object[])new Object[]{intent});
+                }
             }
         }
         catch (Throwable throwable) {
@@ -3102,7 +3181,16 @@ IXposedHookZygoteInit {
     }
 
     private static void openApp(Context context, String string, String string2) {
-        if (context == null) {
+        if (context == null || UserApps.isGray(string)) {
+            return;
+        }
+        if (UserApps.isLink(string)) {
+            try {
+                Intent view = MainHook.linkIntent(string);
+                context.startActivity(view);
+            } catch (Throwable t) {
+                Toast.makeText((Context)context, (CharSequence)(string2 + " не открылась"), (int)1).show();
+            }
             return;
         }
         Intent intent = MainHook.launchIntent(context, string);
@@ -3113,6 +3201,12 @@ IXposedHookZygoteInit {
         }
         intent.addFlags(0x10000000);
         context.startActivity(intent);
+    }
+
+    private static Intent linkIntent(String url) {
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url.trim()));
+        view.addFlags(0x10000000);
+        return view;
     }
 
     private static Intent launchIntent(Context context, String string) {

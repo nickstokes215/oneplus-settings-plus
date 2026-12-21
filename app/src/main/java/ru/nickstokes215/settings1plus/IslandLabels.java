@@ -1,0 +1,338 @@
+package ru.nickstokes215.settings1plus;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
+import android.widget.TextView;
+
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Locale;
+
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
+
+/**
+ * Подписи динамического острова. Меняется только короткий текст капсулы, не шторка и не громкость.
+ */
+public final class IslandLabels {
+
+    private static final int TAG = 0x51a71003;
+
+    private static final Row[] ROWS = {
+            new Row(0, "island_call_on", "island_call", "Звонок", "Звонок", "звонок"),
+            new Row(1, "island_vib_on", "island_vib", "Вибрировать", "Вибрация", "вибрировать"),
+            new Row(2, "island_mute_on", "island_mute", "Без звука", "Тишина", "без звука"),
+            new Row(3, "island_bat_on", "island_bat", "Низкий заряд", "Батарея", "низкий заряд")
+    };
+
+    private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
+    private static final ArrayList<WeakReference<TextView>> SEEN = new ArrayList<WeakReference<TextView>>();
+    private static boolean receiverOn;
+
+    private IslandLabels() {
+    }
+
+    public static void install(ClassLoader loader) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass("android.widget.TextView", loader);
+            XposedBridge.hookAllMethods(clazz, "setText", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        rewrite(param);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            XposedBridge.log("SettingsPlus: остров слушается");
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: остров не хукается");
+        }
+    }
+
+    private static void rewrite(XC_MethodHook.MethodHookParam param) {
+        if (Boolean.TRUE.equals(BUSY.get())) {
+            return;
+        }
+        if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof CharSequence)) {
+            return;
+        }
+        if (!(param.thisObject instanceof TextView)) {
+            return;
+        }
+        TextView view = (TextView) param.thisObject;
+        String raw = param.args[0].toString();
+        if (raw.length() == 0 || raw.length() > 40) {
+            return;
+        }
+        int tagged = -1;
+        Object mark = view.getTag(TAG);
+        if (mark instanceof Integer) {
+            tagged = ((Integer) mark).intValue();
+        }
+        int index = indexOf(raw, tagged);
+        if (index < 0) {
+            return;
+        }
+        if (tagged == index || island(view)) {
+            apply(param, view, index, raw);
+            return;
+        }
+        final int found = index;
+        view.post(() -> confirm(view, found, 0));
+    }
+
+    private static void apply(XC_MethodHook.MethodHookParam param, TextView view, int index, String raw) {
+        String next = paint(ROWS[index], raw);
+        view.setTag(TAG, Integer.valueOf(index));
+        remember(view);
+        ensureReceiver(view.getContext());
+        if (next.equals(raw)) {
+            return;
+        }
+        param.args[0] = next;
+    }
+
+    private static void confirm(TextView view, int index, int attempt) {
+        try {
+            if (view == null) {
+                return;
+            }
+            if (!island(view)) {
+                if (attempt < 6) {
+                    view.post(() -> confirm(view, index, attempt + 1));
+                }
+                return;
+            }
+            CharSequence now = view.getText();
+            if (now == null) {
+                return;
+            }
+            String next = paint(ROWS[index], now.toString());
+            view.setTag(TAG, Integer.valueOf(index));
+            remember(view);
+            if (next.equals(now.toString())) {
+                return;
+            }
+            BUSY.set(Boolean.TRUE);
+            try {
+                view.setText(next);
+            } finally {
+                BUSY.set(Boolean.FALSE);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static int indexOf(String raw, int tagged) {
+        if (tagged >= 0 && tagged < ROWS.length && ROWS[tagged].hit(raw)) {
+            return tagged;
+        }
+        String plain = norm(raw);
+        for (int i = 0; i < ROWS.length; i++) {
+            if (ROWS[i].hit(plain) || ROWS[i].hit(raw)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static String paint(Row row, String raw) {
+        boolean on = !"0".equals(flag(row.onKey, "1"));
+        String word = flag(row.textKey, "");
+        if (word.length() == 0) {
+            word = row.fallback;
+        }
+        word = word.replace('\n', ' ').trim();
+        if (!on) {
+            return raw;
+        }
+        if (row.index == 3) {
+            String plain = norm(raw);
+            if (plain.startsWith("низкий заряд")) {
+                String rest = raw.trim();
+                int cut = indexOfIgnore(rest, "низкий заряд");
+                if (cut >= 0) {
+                    return word + rest.substring(cut + "низкий заряд".length());
+                }
+            }
+            if (plain.startsWith(norm(word))) {
+                return raw;
+            }
+        }
+        return word;
+    }
+
+    private static int indexOfIgnore(String raw, String piece) {
+        String low = raw.toLowerCase(Locale.ROOT);
+        return low.indexOf(piece);
+    }
+
+    /** Капсула у верхнего края или класс островка. Шторку и панель громкости не трогаем. */
+    private static boolean island(TextView view) {
+        try {
+            android.view.ViewParent parent = view.getParent();
+            for (int i = 0; i < 10 && parent != null; i++) {
+                String name = parent.getClass().getName().toLowerCase(Locale.ROOT);
+                if (name.contains("tile") || name.contains("volume") || name.contains(".qs.")) {
+                    return false;
+                }
+                if (name.contains("seedling") || name.contains("capsule") || name.contains("fluid")
+                        || name.contains("island") || name.contains("livealert")) {
+                    return true;
+                }
+                parent = parent.getParent();
+            }
+            int[] loc = new int[2];
+            view.getLocationOnScreen(loc);
+            int h = view.getHeight();
+            int top = dp(view, 160);
+            int maxH = dp(view, 64);
+            return loc[1] >= 0 && loc[1] < top && h > 0 && h <= maxH;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static int dp(TextView view, int value) {
+        float d = view.getResources().getDisplayMetrics().density;
+        return Math.round(value * d);
+    }
+
+    private static String norm(String raw) {
+        return raw.replace('\u00a0', ' ').replace('\n', ' ').trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static String flag(String key, String fallback) {
+        String live = PrefsBus.peek(key);
+        if (live != null && live.length() > 0) {
+            return live;
+        }
+        try {
+            Class<?> clazz = Class.forName("de.robv.android.xposed.XSharedPreferences");
+            Object prefs = clazz.getConstructor(String.class, String.class)
+                    .newInstance("ru.nickstokes215.settings1plus", "targets");
+            try {
+                clazz.getMethod("reload").invoke(prefs);
+            } catch (Throwable ignored) {
+            }
+            Object value = clazz.getMethod("getString", String.class, String.class).invoke(prefs, key, null);
+            if (value instanceof String && ((String) value).length() > 0) {
+                return (String) value;
+            }
+        } catch (Throwable ignored) {
+        }
+        return fallback;
+    }
+
+    private static void remember(TextView view) {
+        for (int i = SEEN.size() - 1; i >= 0; i--) {
+            TextView has = SEEN.get(i).get();
+            if (has == null) {
+                SEEN.remove(i);
+                continue;
+            }
+            if (has == view) {
+                return;
+            }
+        }
+        if (SEEN.size() > 32) {
+            SEEN.remove(0);
+        }
+        SEEN.add(new WeakReference<TextView>(view));
+    }
+
+    private static void repaint() {
+        BUSY.set(Boolean.TRUE);
+        try {
+            for (int i = SEEN.size() - 1; i >= 0; i--) {
+                TextView view = SEEN.get(i).get();
+                if (view == null) {
+                    SEEN.remove(i);
+                    continue;
+                }
+                Object mark = view.getTag(TAG);
+                if (!(mark instanceof Integer)) {
+                    continue;
+                }
+                int index = ((Integer) mark).intValue();
+                if (index < 0 || index >= ROWS.length) {
+                    continue;
+                }
+                CharSequence now = view.getText();
+                if (now == null) {
+                    continue;
+                }
+                String next = paint(ROWS[index], now.toString());
+                if (!next.equals(now.toString())) {
+                    view.setText(next);
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            BUSY.set(Boolean.FALSE);
+        }
+    }
+
+    private static void ensureReceiver(Context context) {
+        if (receiverOn || context == null) {
+            return;
+        }
+        final Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        PrefsBus.pull(app);
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent intent) {
+                try {
+                    PrefsBus.take(intent);
+                    repaint();
+                } catch (Throwable ignored) {
+                }
+            }
+        };
+        try {
+            IntentFilter filter = new IntentFilter(QsLabels.REFRESH);
+            if (Build.VERSION.SDK_INT >= 33) {
+                app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+            } else {
+                app.registerReceiver(receiver, filter);
+            }
+            receiverOn = true;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static final class Row {
+        final int index;
+        final String onKey;
+        final String textKey;
+        final String original;
+        final String fallback;
+        final String key;
+
+        Row(int index, String onKey, String textKey, String original, String fallback, String key) {
+            this.index = index;
+            this.onKey = onKey;
+            this.textKey = textKey;
+            this.original = original;
+            this.fallback = fallback;
+            this.key = key;
+        }
+
+        boolean hit(String raw) {
+            String plain = norm(raw);
+            if (plain.equals(key) || plain.equals(norm(original)) || plain.equals(norm(fallback))) {
+                return true;
+            }
+            String custom = flag(textKey, "");
+            if (custom.length() > 0 && plain.equals(norm(custom))) {
+                return true;
+            }
+            return index == 3 && (plain.startsWith("низкий заряд") || (custom.length() > 0 && plain.startsWith(norm(custom))));
+        }
+    }
+}

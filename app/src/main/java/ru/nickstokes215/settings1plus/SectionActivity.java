@@ -14,6 +14,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -105,6 +106,9 @@ public class SectionActivity extends Activity {
         if ("notify".equals(section) || "ntf_more".equals(section)) {
             root.addView(methodCard());
         }
+        if ("system".equals(section)) {
+            root.addView(updateHideCard());
+        }
 
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -117,7 +121,7 @@ public class SectionActivity extends Activity {
         Button sep = button("Разделитель", Look.text, Look.chip);
         sep.setOnClickListener(v -> insert(SectionMap.sepToken("")));
         root.addView(sep, topGap());
-        Button app = button("Своё приложение", Look.onAccent, Look.accent);
+        Button app = button("Свой пункт", Look.onAccent, Look.accent);
         app.setOnClickListener(v -> {
             Intent intent = new Intent(this, AddEntryActivity.class);
             intent.putExtra("section", section);
@@ -357,12 +361,12 @@ public class SectionActivity extends Activity {
         } else if (HomeOrder.isUser(token)) {
             markAdded(box);
             UserApps app = UserApps.find(UserApps.parse(TargetStore.get(this, SectionMap.appsKey(section), "")), token);
-            box.addView(label("Своё приложение"));
+            box.addView(label(userKind(app)));
             String original = app == null ? token : app.title;
             String custom = TargetStore.get(this, SectionMap.titleKey(section, token), "");
             box.addView(nameField(token, custom.length() == 0 ? original : custom, original));
             if (app != null && app.pkg.length() > 0) {
-                TextView pkg = body(app.pkg);
+                TextView pkg = body(userTarget(app));
                 pkg.setTextColor(Look.muted);
                 box.addView(pkg);
             }
@@ -457,16 +461,81 @@ public class SectionActivity extends Activity {
             actionsLp.topMargin = dp(8);
             box.addView(actions, actionsLp);
         }
-        if ("ntf_other".equals(token)) {
+        if ("ntf_other".equals(token) || "bat_level".equals(token) || "bat_save".equals(token)) {
             Button door = button("Состав экрана", Look.onAccent, Look.accent);
             door.setOnClickListener(v -> {
                 Intent intent = new Intent(this, SectionActivity.class);
-                intent.putExtra("section", "ntf_more");
+                String next = "ntf_more";
+                if ("bat_level".equals(token)) {
+                    next = "bat_level";
+                } else if ("bat_save".equals(token)) {
+                    next = "bat_save";
+                }
+                intent.putExtra("section", next);
                 startActivity(intent);
             });
             box.addView(door, topGap());
         }
         return box;
+    }
+
+    private String userKind(UserApps app) {
+        if (app != null && UserApps.isGray(app.pkg)) {
+            return "Серый пункт";
+        }
+        if (app != null && UserApps.isLink(app.pkg)) {
+            return "Своя ссылка";
+        }
+        return "Своё приложение";
+    }
+
+    private String userTarget(UserApps app) {
+        if (UserApps.isGray(app.pkg)) {
+            return "Не нажимается. На телефоне строка серая.";
+        }
+        if (UserApps.isLink(app.pkg)) {
+            return app.pkg;
+        }
+        return app.pkg;
+    }
+
+    /** Прячет только карточку обновления системы, если стоит чужой модуль. */
+    private LinearLayout updateHideCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(12), dp(12), dp(12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Look.card);
+        bg.setCornerRadius(dp(16));
+        card.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(12);
+        card.setLayoutParams(lp);
+        card.addView(label("Обновления"));
+        TextView note = body("Пункт «Обновление программного обеспечения» стоит отдельной карточкой, без подписи. Если модуль отключения обновлений установлен, отметь это: строка спрячется. Остальной раздел не трогается.");
+        note.setTextColor(Look.muted);
+        card.addView(note);
+        String key = SectionMap.hideKey(section, "sys_update");
+        boolean on = "1".equals(TargetStore.get(this, key, ""));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(on);
+        toggle.setText(on ? "Модуль отключения установлен" : "Модуль отключения не отмечен");
+        toggle.setTextColor(Look.text);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setPadding(0, dp(10), 0, 0);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            if (checked) {
+                TargetStore.put(this, key, "1");
+            } else {
+                TargetStore.clear(this, key);
+            }
+            button.setText(checked ? "Модуль отключения установлен" : "Модуль отключения не отмечен");
+            markCustom();
+            paint();
+        });
+        card.addView(toggle);
+        return card;
     }
 
     /** Свой отступ, разделитель и своё приложение. Золото, не серый системный пункт. */

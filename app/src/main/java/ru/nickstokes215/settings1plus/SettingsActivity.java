@@ -133,6 +133,7 @@ public class SettingsActivity extends Activity {
         secondary.addView(iconPackCard());
         secondary.addView(backupCard());
         secondary.addView(qsNamesEntry(), cardGap());
+        secondary.addView(islandEntry(), cardGap());
         secondary.addView(pctCard(), cardGap());
         secondary.addView(stickyEntry(), cardGap());
         secondary.addView(themeCard(), cardGap());
@@ -1033,7 +1034,10 @@ public class SettingsActivity extends Activity {
         TextView line = body("Персонализация данного раздела невозможна");
         line.setTextColor(Look.text);
         line.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        card.addView(line);
+        line.setGravity(android.view.Gravity.CENTER);
+        card.setGravity(android.view.Gravity.CENTER);
+        card.addView(line, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return card;
     }
 
@@ -2065,7 +2069,10 @@ public class SettingsActivity extends Activity {
             String error = execRoot(
                     "am force-stop com.android.settings || true\n"
                     + "am force-stop com.oplus.wirelesssettings || true\n"
-                    + "am force-stop com.oplus.notificationmanager || true\n");
+                    + "am force-stop com.oplus.notificationmanager || true\n"
+                    + "am force-stop com.oplus.battery || true\n"
+                    + "am force-stop com.oplus.powermanager || true\n"
+                    + "am force-stop com.coloros.oppoguardelf || true\n");
             runOnUiThread(() -> {
                 if (error != null) {
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show();
@@ -2126,6 +2133,17 @@ public class SettingsActivity extends Activity {
         card.addView(body("Свои подписи плиток. Каждую можно включить и написать двумя строками. Кнопки питания в шторке больше нет."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, QsNamesActivity.class)));
+        card.addView(open, topGap());
+        return card;
+    }
+
+    private LinearLayout islandEntry() {
+        LinearLayout card = card();
+        card.addView(label("Шторка"));
+        card.addView(title("Динамический остров", 20, true));
+        card.addView(body("Короткие слова капсулы сверху: звонок, вибрация, тишина и низкий заряд. Каждое можно назвать самому. Кнопка внутри перезапускает SystemUI."));
+        Button open = button("Открыть список", Look.onAccent, Look.accent);
+        open.setOnClickListener(v -> startActivity(new Intent(this, IslandActivity.class)));
         card.addView(open, topGap());
         return card;
     }

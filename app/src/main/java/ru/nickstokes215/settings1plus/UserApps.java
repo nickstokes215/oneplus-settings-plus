@@ -78,6 +78,23 @@ public final class UserApps {
         return null;
     }
 
+    public static boolean isLink(String pkg) {
+        if (pkg == null) {
+            return false;
+        }
+        String value = pkg.trim().toLowerCase(java.util.Locale.ROOT);
+        return value.startsWith("http://") || value.startsWith("https://");
+    }
+
+    /** Серый пункт: виден, но не нажимается. */
+    public static boolean isGray(String pkg) {
+        if (pkg == null) {
+            return false;
+        }
+        String value = pkg.trim().toLowerCase(java.util.Locale.ROOT);
+        return "gray".equals(value) || value.startsWith("gray:");
+    }
+
     private static String safe(String value) {
         if (value == null) {
             return "";
