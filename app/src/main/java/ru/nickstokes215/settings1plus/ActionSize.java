@@ -53,7 +53,12 @@ public final class ActionSize {
         float scale = scaleOf(minDp());
         View pill = pillOf(text);
         if (pill == null) {
-            return;
+            String name = text.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("button") || name.contains("action") || name.contains("emphas")) {
+                pill = text;
+            } else {
+                return;
+            }
         }
         if (scale <= 1f) {
             if (pill.getTag(TAG) != null) {
@@ -93,16 +98,26 @@ public final class ActionSize {
             density = 3f;
         }
         int height = pill.getHeight();
-        if (height < Math.round(16f * density) || height > Math.round(64f * density)) {
+        if (height < Math.round(16f * density) || height > Math.round(96f * density)) {
             return false;
         }
-        if (text.getTextSize() >= 16f * density && text.getWidth() > Math.round(120f * density)) {
+        if (text.getTextSize() >= 18f * density && text.getWidth() > Math.round(180f * density)) {
             return false;
         }
         if (blocked(pill)) {
             return false;
         }
+        String type = (text.getClass().getName() + " " + pill.getClass().getName()).toLowerCase(java.util.Locale.ROOT);
+        boolean named = type.contains("action") || type.contains("emphas") || type.contains("coui")
+                || type.contains("button");
+        if (named && pill.getWidth() > 0 && pill.getWidth() < Math.round(340f * density)) {
+            return true;
+        }
         if (siblings(pill) >= 2) {
+            return true;
+        }
+        if (pill.getBackground() != null && pill.isClickable()
+                && pill.getWidth() < Math.round(280f * density) && belowStatusBar(pill)) {
             return true;
         }
         View row = notificationRow(pill);
@@ -166,7 +181,8 @@ public final class ActionSize {
             String name = walk.getClass().getName().toLowerCase(java.util.Locale.ROOT);
             if (name.contains("qstile") || name.contains("quicksettings") || name.contains(".qs.")
                     || name.contains("volume") || name.contains("island") || name.contains("seedling")
-                    || name.contains("capsule") || name.contains("fluid")) {
+                    || name.contains("capsule") || name.contains("fluid") || name.contains("controlcenter")
+                    || name.contains("brightness")) {
                 return true;
             }
             if (!(walk.getParent() instanceof View)) {
@@ -194,6 +210,20 @@ public final class ActionSize {
             walk = (View) walk.getParent();
         }
         return found;
+    }
+
+    private static boolean belowStatusBar(View view) {
+        int[] loc = new int[2];
+        try {
+            view.getLocationOnScreen(loc);
+        } catch (Throwable ignored) {
+            return false;
+        }
+        float density = view.getResources().getDisplayMetrics().density;
+        if (density <= 0f) {
+            density = 3f;
+        }
+        return loc[1] > Math.round(90f * density);
     }
 
     private static void unclip(View pill) {

@@ -74,6 +74,17 @@ public final class IslandLabels {
                     }
                 }
             });
+            XposedBridge.hookAllMethods(clazz, "onLayout", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (param.thisObject instanceof TextView) {
+                            paintShown((TextView) param.thisObject);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
             XposedBridge.log("SettingsPlus: остров слушается");
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: остров не хукается");
@@ -104,7 +115,7 @@ public final class IslandLabels {
                             return;
                         }
                         String next = swap(param.getResult().toString());
-                        if (next == null || callerIsShade() || drawingShade() || mutePhrase(param.getResult().toString())) {
+                        if (next == null || callerIsShade() || drawingShade() || drawingMuteShade()) {
                             return;
                         }
                         param.setResult(next);
@@ -177,7 +188,8 @@ public final class IslandLabels {
     }
 
     private static void rewriteDraw(XC_MethodHook.MethodHookParam param) {
-        if (drawingShade() || drawingHeader()) {
+        if (drawingShade() || drawingMuteShade()) {
+            forceMuteOriginal(param);
             return;
         }
         Object[] args = param.args;
@@ -275,7 +287,14 @@ public final class IslandLabels {
         if (Boolean.TRUE.equals(BUSY.get()) || view == null || tile(view)) {
             return;
         }
-        if (shadeHeader(view)) {
+        if (muteFamily(view)) {
+            if (topCapsule(view)) {
+                // Капсула сверху. Ниже этот же текст — заголовок списка, его не трогаем.
+            } else if (shadeHeader(view)) {
+                revertShade(view);
+                return;
+            }
+        } else if (shadeHeader(view)) {
             revertShade(view);
             return;
         }
@@ -331,7 +350,11 @@ public final class IslandLabels {
             tagged = ((Integer) mark).intValue();
         }
         int index = indexOf(raw, tagged);
-        if (index < 0 || shadeHeader(view) || tile(view)) {
+        if (index < 0 || tile(view)) {
+            return;
+        }
+        if (!topCapsule(view) && shadeHeader(view)) {
+            param.args[0] = ROWS[2].original;
             return;
         }
         apply(param, view, index, raw);
@@ -352,8 +375,8 @@ public final class IslandLabels {
 
     private static void hold(TextView view, int index, int attempt) {
         try {
-            if (view == null || shadeHeader(view) || tile(view)) {
-                if (view != null && shadeHeader(view)) {
+            if (view == null || tile(view) || (shadeHeader(view) && !topCapsule(view))) {
+                if (view != null && shadeHeader(view) && !topCapsule(view)) {
                     revertShade(view);
                 }
                 return;
@@ -383,31 +406,101 @@ public final class IslandLabels {
         }
     }
 
-    /** «Тишина» только у капсулы сверху. Заголовок списка ниже экрана остаётся «Без звука». */
-    private static boolean drawingHeader() {
+    /** Заголовок списка рисуется ниже. Капсула у верхнего края сюда не входит. */
+    private static boolean drawingMuteShade() {
         ArrayList<View> stack = DRAWING.get();
         if (stack == null || stack.isEmpty()) {
             return false;
         }
-        View top = stack.get(stack.size() - 1);
-        return top instanceof TextView && shadeHeader((TextView) top);
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            View view = stack.get(i);
+            if (topCapsule(view)) {
+                return false;
+            }
+            if (shadeList(view) || shadeMuteView(view)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void forceMuteOriginal(XC_MethodHook.MethodHookParam param) {
+        Object[] args = param.args;
+        if (args == null || args.length == 0 || args[0] == null) {
+            return;
+        }
+        String original = ROWS[2].original;
+        if (args[0] instanceof String || args[0] instanceof CharSequence) {
+            String raw = args[0].toString();
+            if (!muteFamilyText(raw)) {
+                return;
+            }
+            if (args.length >= 3 && args[1] instanceof Integer && args[2] instanceof Integer
+                    && !(args[0] instanceof String)) {
+                return;
+            }
+            args[0] = original;
+            return;
+        }
+        if (args[0] instanceof char[] && args.length >= 3
+                && args[1] instanceof Integer && args[2] instanceof Integer) {
+            int start = ((Integer) args[1]).intValue();
+            int count = ((Integer) args[2]).intValue();
+            char[] text = (char[]) args[0];
+            if (count <= 0 || start < 0 || start + count > text.length || count > 24) {
+                return;
+            }
+            if (!muteFamilyText(new String(text, start, count))) {
+                return;
+            }
+            args[0] = original.toCharArray();
+            args[1] = Integer.valueOf(0);
+            args[2] = Integer.valueOf(original.length());
+        }
     }
 
     private static boolean shadeHeader(TextView view) {
+        if (view == null || topCapsule(view) || !muteFamily(view)) {
+            return false;
+        }
+        return shadeList(view) || shadeMuteView(view);
+    }
+
+    /** Узкая подпись у верхнего края. Это капсула, не заголовок «Без звука» в списке. */
+    private static boolean topCapsule(View view) {
         if (view == null) {
             return false;
         }
-        if (shadeList(view)) {
+        if (islandNamed(view) && !shadeList(view)) {
             return true;
         }
-        if (islandNamed(view)) {
+        int height = view.getHeight();
+        int width = view.getWidth();
+        if (height <= 0 || width <= 0) {
             return false;
         }
-        CharSequence now = view.getText();
-        String raw = now == null ? "" : now.toString().trim();
-        String replaced = paint(ROWS[2], ROWS[2].original);
-        boolean mute = mutePhrase(raw) || raw.equals(replaced) || raw.equals(ROWS[2].original);
-        if (!mute) {
+        float density = view.getResources().getDisplayMetrics().density;
+        if (density <= 0f) {
+            density = 3f;
+        }
+        if (height > Math.round(56f * density) || width > Math.round(240f * density)) {
+            return false;
+        }
+        int[] loc = new int[2];
+        try {
+            view.getLocationOnScreen(loc);
+        } catch (Throwable ignored) {
+            return false;
+        }
+        return loc[1] >= 0 && loc[1] < Math.round(150f * density);
+    }
+
+    private static boolean shadeMuteView(View view) {
+        if (view == null || topCapsule(view)) {
+            return false;
+        }
+        int height = view.getHeight();
+        if (height <= 0) {
             return false;
         }
         int[] loc = new int[2];
@@ -420,15 +513,24 @@ public final class IslandLabels {
         if (density <= 0f) {
             density = 3f;
         }
-        return loc[1] > Math.round(90f * density);
+        return loc[1] > Math.round(170f * density);
     }
 
-    private static boolean mutePhrase(String raw) {
+    private static boolean muteFamily(TextView view) {
+        CharSequence now = view.getText();
+        return now != null && muteFamilyText(now.toString());
+    }
+
+    private static boolean muteFamilyText(String raw) {
         if (raw == null) {
             return false;
         }
         String plain = norm(raw);
-        return "без звука".equals(plain) || "тишина".equals(plain);
+        if ("без звука".equals(plain) || "тишина".equals(plain)) {
+            return true;
+        }
+        String custom = norm(paint(ROWS[2], ROWS[2].original));
+        return custom.length() > 0 && plain.equals(custom);
     }
 
     private static boolean islandNamed(View view) {
