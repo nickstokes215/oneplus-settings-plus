@@ -1,10 +1,10 @@
 package ru.nickstokes215.settings1plus;
 
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewParent;
 import android.widget.TextView;
 
 import de.robv.android.xposed.XC_MethodHook;
@@ -12,12 +12,12 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
 /**
- * Кнопки действий в шторке. Высоту получает сам ряд, карточка под него подрастает.
- * Подпись остаётся по центру кнопки. Масштаб не используем: от него кнопки наезжали.
+ * Кнопки действий в шторке делят ширину карточки поровну.
+ * Две кнопки — по половине, три — по трети. Чуть выше, без масштаба и без обрезки текста.
  */
 public final class ActionSize {
 
-    private static final int TAG = 0x51a71024;
+    private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
 
     private ActionSize() {
     }
@@ -36,179 +36,95 @@ public final class ActionSize {
     private static boolean hookList(ClassLoader loader, String name) {
         try {
             Class<?> clazz = XposedHelpers.findClass(name, loader);
-            XposedBridge.hookAllMethods(clazz, "onMeasure", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    try {
-                        if (param.thisObject instanceof ViewGroup) {
-                            grow((ViewGroup) param.thisObject);
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-            });
-            XposedBridge.hookAllMethods(clazz, "onLayout", new XC_MethodHook() {
+            XC_MethodHook spread = new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     try {
                         if (param.thisObject instanceof ViewGroup) {
-                            settle((ViewGroup) param.thisObject);
+                            spread((ViewGroup) param.thisObject);
                         }
                     } catch (Throwable ignored) {
                     }
                 }
-            });
+            };
+            XposedBridge.hookAllMethods(clazz, "onLayout", spread);
             return true;
         } catch (Throwable ignored) {
             return false;
         }
     }
 
-    /** Ряд просит большую высоту у карточки. Детей здесь не растягиваем: иначе фон едет вверх, а текст остаётся внизу. */
-    private static void grow(ViewGroup row) {
-        int height = px(row, targetDp());
-        if (height <= 0) {
-            if (row.getTag(TAG) != null) {
-                row.setTag(TAG, null);
-                ViewGroup.LayoutParams lp = row.getLayoutParams();
-                if (lp != null && lp.height > 0) {
-                    lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                    row.setLayoutParams(lp);
-                }
-            }
+    private static void spread(ViewGroup row) {
+        if (Boolean.TRUE.equals(BUSY.get())) {
             return;
         }
-        raise(row, "mRegularHeight", height);
-        raise(row, "mEmphasizedHeight", height);
-        row.setMinimumHeight(height);
-        Object mark = row.getTag(TAG);
-        if (mark instanceof Integer && ((Integer) mark).intValue() == height) {
+        if (minDp() <= 0 || row.getWidth() <= 0 || row.getHeight() <= 0) {
             return;
         }
-        ViewGroup.LayoutParams lp = row.getLayoutParams();
-        if (lp == null) {
-            return;
-        }
-        if (lp.height == height) {
-            row.setTag(TAG, Integer.valueOf(height));
-            return;
-        }
-        lp.height = height;
-        row.setLayoutParams(lp);
-        row.setTag(TAG, Integer.valueOf(height));
-        ViewParent parent = row.getParent();
-        while (parent instanceof View) {
-            ((View) parent).requestLayout();
-            String type = parent.getClass().getName().toLowerCase(java.util.Locale.ROOT);
-            if (type.contains("notification") || type.contains("expandable")) {
-                break;
-            }
-            parent = parent.getParent();
-        }
-    }
-
-    /** Дети заполняют ряд целиком, подпись по центру. Прошлый масштаб сбрасываем. */
-    private static void settle(ViewGroup row) {
-        int height = px(row, targetDp());
-        int gap = px(row, gapDp());
-        int count = row.getChildCount();
-        int visible = 0;
-        for (int i = 0; i < count; i++) {
-            if (row.getChildAt(i).getVisibility() == View.VISIBLE) {
-                visible++;
-            }
-        }
-        int seen = 0;
-        for (int i = 0; i < count; i++) {
+        int count = 0;
+        for (int i = 0; i < row.getChildCount(); i++) {
             View child = row.getChildAt(i);
-            child.setScaleX(1f);
-            child.setScaleY(1f);
-            child.setTranslationY(0f);
-            if (!(child.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) {
-                continue;
-            }
-            if (height <= 0) {
-                continue;
-            }
-            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) child.getLayoutParams();
-            int left = 0;
-            int right = 0;
-            if (child.getVisibility() == View.VISIBLE && visible > 1) {
-                left = seen == 0 ? 0 : gap / 2;
-                right = seen == visible - 1 ? 0 : gap / 2;
-                seen++;
-            }
-            int wantHeight = ViewGroup.LayoutParams.MATCH_PARENT;
-            if (lp.height != wantHeight || lp.leftMargin != left || lp.rightMargin != right) {
-                lp.height = wantHeight;
-                lp.leftMargin = left;
-                lp.rightMargin = right;
-                child.setLayoutParams(lp);
-            }
-            if (child instanceof TextView) {
-                TextView text = (TextView) child;
-                text.setGravity(Gravity.CENTER);
-                text.setMinHeight(0);
-                int side = text.getPaddingLeft();
-                if (side < px(row, 12)) {
-                    side = px(row, 12);
-                }
-                int vert = px(row, 4);
-                if (text.getPaddingTop() != vert || text.getPaddingBottom() != vert) {
-                    text.setPadding(side, vert, side, vert);
-                }
+            if (child != null && child.getVisibility() == View.VISIBLE) {
+                count++;
             }
         }
-    }
-
-    private static void raise(View view, String field, int want) {
+        if (count == 0) {
+            return;
+        }
+        int gap = px(row, 8);
+        int innerW = row.getWidth() - row.getPaddingLeft() - row.getPaddingRight();
+        int innerH = row.getHeight() - row.getPaddingTop() - row.getPaddingBottom();
+        if (innerW < px(row, 48) || innerH < px(row, 24)) {
+            return;
+        }
+        int each = (innerW - gap * Math.max(0, count - 1)) / count;
+        if (each < px(row, 36)) {
+            return;
+        }
+        boolean rtl = row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        int x = rtl ? row.getWidth() - row.getPaddingRight() : row.getPaddingLeft();
+        int top = row.getPaddingTop();
+        int bottom = top + innerH;
+        BUSY.set(Boolean.TRUE);
         try {
-            java.lang.reflect.Field found = null;
-            Class<?> type = view.getClass();
-            while (type != null && found == null) {
-                try {
-                    found = type.getDeclaredField(field);
-                } catch (Throwable ignored) {
-                    type = type.getSuperclass();
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (child == null || child.getVisibility() != View.VISIBLE) {
+                    continue;
                 }
+                child.setScaleX(1f);
+                child.setScaleY(1f);
+                child.setTranslationX(0f);
+                child.setTranslationY(0f);
+                int left;
+                int right;
+                if (rtl) {
+                    right = x;
+                    left = right - each;
+                    x = left - gap;
+                } else {
+                    left = x;
+                    right = left + each;
+                    x = right + gap;
+                }
+                if (child instanceof TextView) {
+                    TextView text = (TextView) child;
+                    text.setGravity(Gravity.CENTER);
+                    text.setSingleLine(true);
+                    text.setEllipsize(TextUtils.TruncateAt.END);
+                    int side = px(row, 10);
+                    if (text.getPaddingLeft() != side || text.getPaddingTop() != 0) {
+                        text.setPadding(side, 0, side, 0);
+                    }
+                }
+                child.measure(
+                        View.MeasureSpec.makeMeasureSpec(each, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(innerH, View.MeasureSpec.EXACTLY));
+                child.layout(left, top, right, bottom);
             }
-            if (found == null) {
-                return;
-            }
-            found.setAccessible(true);
-            if (found.getInt(view) != want) {
-                found.setInt(view, want);
-            }
-        } catch (Throwable ignored) {
+        } finally {
+            BUSY.set(Boolean.FALSE);
         }
-    }
-
-    private static int targetDp() {
-        int mode = minDp();
-        if (mode >= 64) {
-            return 56;
-        }
-        if (mode >= 56) {
-            return 50;
-        }
-        if (mode >= 48) {
-            return 44;
-        }
-        return 0;
-    }
-
-    private static int gapDp() {
-        int mode = minDp();
-        if (mode >= 64) {
-            return 10;
-        }
-        if (mode >= 56) {
-            return 8;
-        }
-        if (mode >= 48) {
-            return 6;
-        }
-        return 0;
     }
 
     private static int minDp() {
@@ -221,9 +137,6 @@ public final class ActionSize {
     }
 
     private static int px(View view, int dp) {
-        if (dp <= 0) {
-            return 0;
-        }
         return Math.round(TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, dp, view.getResources().getDisplayMetrics()));
     }
