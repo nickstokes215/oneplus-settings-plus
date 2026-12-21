@@ -1350,6 +1350,38 @@ IXposedHookZygoteInit {
                     n3 = HomeOrder.gapSize(string2);
                     continue;
                 }
+                if (string2.equals("sep") || string2.startsWith("sep:")) {
+                    Object sample = null;
+                    java.util.Iterator it = hashMap.values().iterator();
+                    if (it.hasNext()) {
+                        sample = it.next();
+                    }
+                    Object sep = sample == null ? null : MainHook.newPreferenceLike(sample, context);
+                    if (sep != null) {
+                        String sepTitle = "";
+                        if (string2.startsWith("sep:")) {
+                            try {
+                                sepTitle = java.net.URLDecoder.decode(string2.substring(4), "UTF-8");
+                            } catch (Throwable ignored) {
+                                sepTitle = "";
+                            }
+                        }
+                        try {
+                            XposedHelpers.callMethod(sep, "setTitle", sepTitle.length() == 0 ? " " : sepTitle);
+                        } catch (Throwable ignored) {
+                        }
+                        try {
+                            XposedHelpers.callMethod(sep, "setSelectable", Boolean.FALSE);
+                        } catch (Throwable ignored) {
+                        }
+                        try {
+                            XposedHelpers.callMethod(sep, "setKey", "s1p_home_sep_" + i);
+                        } catch (Throwable ignored) {
+                        }
+                        ((ArrayList)object3).add(sep);
+                    }
+                    continue;
+                }
                 v = hashMap.remove(string2);
                 if (v == null) continue;
                 if (MainHook.isHidden(context, string2)) {

@@ -112,7 +112,7 @@ public class SettingsActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        TextView header = title("Настройки 1+", 28, true);
+        TextView header = title(systemHome() ? "Системные настройки" : "Настройки 1+", 28, true);
         root.addView(header);
 
         TextView lead = body("Кастомизация системных Настроек на OxygenOS 15. Свои имена, пакеты, иконки и порядок.");
@@ -125,11 +125,16 @@ public class SettingsActivity extends Activity {
         LinearLayout secondary = new LinearLayout(this);
         secondary.setOrientation(LinearLayout.VERTICAL);
 
-        primary.addView(airplaneCard(), cardGap());
-        orderCard(primary);
-        userHost = new LinearLayout(this);
-        userHost.setOrientation(LinearLayout.VERTICAL);
-        primary.addView(userHost);
+        if (!systemHome()) {
+            primary.addView(airplaneCard(), cardGap());
+            primary.addView(systemHomeCard(), cardGap());
+        } else {
+            orderCard(primary);
+            userHost = new LinearLayout(this);
+            userHost.setOrientation(LinearLayout.VERTICAL);
+            primary.addView(userHost);
+        }
+        if (!systemHome()) {
         secondary.addView(iconPackCard());
         secondary.addView(backupCard());
         secondary.addView(qsNamesEntry(), cardGap());
@@ -146,6 +151,7 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         resetAllLp.topMargin = dp(14);
         secondary.addView(resetAll, resetAllLp);
+        }
 
         LinearLayout restarts = new LinearLayout(this);
         restarts.setOrientation(LinearLayout.HORIZONTAL);
@@ -263,6 +269,25 @@ public class SettingsActivity extends Activity {
             card.addView(remove, topGap());
         }
         userHost.addView(card, cardGap());
+    }
+
+    private boolean systemHome() {
+        return getIntent() != null && getIntent().getBooleanExtra("system_home", false);
+    }
+
+    private LinearLayout systemHomeCard() {
+        LinearLayout card = card();
+        card.addView(label("Система"));
+        card.addView(title("Системные настройки", 20, true));
+        card.addView(body("Порядок пунктов на главной Настроек, свои приложения, разделы, отступы и разделители. Остальные опции модуля остаются на этом экране."));
+        Button open = button("Открыть", Look.onAccent, Look.accent);
+        open.setOnClickListener(v -> {
+            Intent intent = new Intent(this, SettingsActivity.class);
+            intent.putExtra("system_home", true);
+            startActivity(intent);
+        });
+        card.addView(open, topGap());
+        return card;
     }
 
     private void removeUser(String id) {
@@ -494,6 +519,9 @@ public class SettingsActivity extends Activity {
         Button addGap = button("Добавить отступ", Look.text, Look.chip);
         addGap.setOnClickListener(v -> addGap());
         card.addView(addGap, topGap());
+        Button addSep = button("Добавить разделитель", Look.text, Look.chip);
+        addSep.setOnClickListener(v -> addSep());
+        card.addView(addSep, topGap());
         Button reset = button("Сбросить порядок", Look.text, Look.chip);
         reset.setOnClickListener(v -> {
             TargetStore.clear(this, HomeOrder.CUSTOM);
@@ -690,6 +718,9 @@ public class SettingsActivity extends Activity {
                 if (HomeOrder.isGap(token)) {
                     made = gapRow(token);
                     orderList.addView(made, gapRowLayout());
+                } else if (isSep(token)) {
+                    made = sepRow(token);
+                    orderList.addView(made);
                 } else {
                     made = itemRow(token);
                     orderList.addView(made);
@@ -738,7 +769,7 @@ public class SettingsActivity extends Activity {
         freshBox = box;
         freshWas = box.getBackground();
         GradientDrawable hot = new GradientDrawable();
-        hot.setColor(Look.light ? 0xFFFFF1A8 : 0xFFF6C445);
+        hot.setColor(Look.light ? 0xBFFFF1A8 : 0xBFF6C445);
         hot.setCornerRadius(dp(16));
         hot.setStroke(dp(2), 0xFFB8860B);
         box.setBackground(hot);
@@ -1523,13 +1554,32 @@ public class SettingsActivity extends Activity {
         if (dataFrom < 0 || dataTo < 0 || dataFrom == dataTo || dataFrom >= homeRows.size()) {
             return;
         }
+        int mark = freshAt;
         String token = homeRows.remove(dataFrom);
         if (dataTo > homeRows.size()) {
             dataTo = homeRows.size();
         }
         homeRows.add(dataTo, token);
+        freshAt = followFresh(mark, dataFrom, dataTo);
         saveLayout();
         paintOrder();
+    }
+
+    /** Жёлтая строка едет вместе с пунктом, а не остаётся на старом номере. */
+    private int followFresh(int mark, int from, int to) {
+        if (mark < 0) {
+            return -1;
+        }
+        if (mark == from) {
+            return to;
+        }
+        if (mark > from) {
+            mark--;
+        }
+        if (mark >= to) {
+            mark++;
+        }
+        return mark;
     }
 
     /** Индекс в данных, не в списке с полосками между строками. Полоска индекс сдвигала, низ списка не ехал. */
@@ -1563,6 +1613,23 @@ public class SettingsActivity extends Activity {
             }
         }
         return data;
+    }
+
+    /** Куда переехала жёлтая строка. Считается до того, как строку вынули из списка. */
+    private int shifted(int from, int to) {
+        if (freshAt < 0) {
+            return -1;
+        }
+        if (freshAt == from) {
+            return to > from ? to - 1 : to;
+        }
+        if (freshAt > from && freshAt <= to) {
+            return freshAt - 1;
+        }
+        if (freshAt < from && freshAt >= to) {
+            return freshAt + 1;
+        }
+        return freshAt;
     }
 
     /** Полоска между строками не цель перетаскивания. Иначе палец садится на разделитель и строка не едет. */
@@ -1673,6 +1740,114 @@ public class SettingsActivity extends Activity {
         saveLayout();
         freshAt = newer(before, homeRows);
         paintOrder();
+    }
+
+    private void addSep() {
+        java.util.ArrayList<String> before = new java.util.ArrayList<>(homeRows);
+        int at = homeRows.size();
+        for (int i = homeRows.size() - 1; i >= 0; i--) {
+            if (!HomeOrder.isGap(homeRows.get(i)) && !isSep(homeRows.get(i))) {
+                at = i;
+                break;
+            }
+        }
+        if (at < 0) {
+            at = 0;
+        }
+        homeRows.add(at, "sep");
+        saveLayout();
+        freshAt = newer(before, homeRows);
+        paintOrder();
+    }
+
+    private boolean isSep(String token) {
+        return token != null && (token.equals("sep") || token.startsWith("sep:"));
+    }
+
+    private LinearLayout sepRow(final String token) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(8), dp(8), dp(8), dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Look.card);
+        bg.setCornerRadius(dp(12));
+        bg.setStroke(dp(1), Look.line);
+        row.setBackground(bg);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        head.addView(dragHandle(row));
+        TextView name = body("разделитель");
+        name.setTextColor(Look.accent);
+        head.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button remove = tiny("убрать");
+        remove.setOnClickListener(v -> removeSep(row));
+        head.addView(remove);
+        row.addView(head);
+        EditText title = field(sepTitle(token));
+        title.setHint("Подпись линии, можно пусто");
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleLp.topMargin = dp(6);
+        title.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                int index = rowIndex(row);
+                if (index < 0 || index >= homeRows.size() || !isSep(homeRows.get(index))) {
+                    return;
+                }
+                homeRows.set(index, sepToken(s == null ? "" : s.toString()));
+                TargetStore.put(SettingsActivity.this, HomeOrder.LAYOUT, HomeOrder.join(homeRows));
+                TargetStore.put(SettingsActivity.this, HomeOrder.CUSTOM, "1");
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+        row.addView(title, titleLp);
+        return row;
+    }
+
+    private void removeSep(View row) {
+        int index = rowIndex(row);
+        if (index < 0 || index >= homeRows.size() || !isSep(homeRows.get(index))) {
+            return;
+        }
+        homeRows.remove(index);
+        if (freshAt == index) {
+            freshAt = -1;
+        } else if (freshAt > index) {
+            freshAt--;
+        }
+        saveLayout();
+        paintOrder();
+    }
+
+    private String sepTitle(String token) {
+        if (token == null || !token.startsWith("sep:")) {
+            return "";
+        }
+        try {
+            return java.net.URLDecoder.decode(token.substring(4), "UTF-8");
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private String sepToken(String title) {
+        if (title == null || title.trim().length() == 0) {
+            return "sep";
+        }
+        try {
+            return "sep:" + java.net.URLEncoder.encode(title.trim(), "UTF-8");
+        } catch (Throwable ignored) {
+            return "sep";
+        }
     }
 
     private void removeGap(View row) {

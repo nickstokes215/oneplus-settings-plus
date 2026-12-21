@@ -236,7 +236,7 @@ public class SectionActivity extends Activity {
         freshBox = box;
         freshWas = box.getBackground();
         GradientDrawable hot = new GradientDrawable();
-        hot.setColor(Look.light ? 0xFFFFF1A8 : 0xFFF6C445);
+        hot.setColor(Look.light ? 0xBFFFF1A8 : 0xBFF6C445);
         hot.setCornerRadius(dp(16));
         hot.setStroke(dp(2), 0xFFB8860B);
         box.setBackground(hot);

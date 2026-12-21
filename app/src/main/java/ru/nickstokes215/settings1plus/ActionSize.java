@@ -42,10 +42,63 @@ public final class ActionSize {
                     }
                 }
             });
+            hookKnown(loader, "android.widget.Button");
+            hookKnown(loader, "com.android.internal.widget.EmphasizedNotificationButton");
+            hookKnown(loader, "com.android.internal.widget.NotificationActionListLayout");
             XposedBridge.log("SettingsPlus: пилюли кнопок уведомлений слушаются");
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: пилюли кнопок уведомлений не хукаются");
             XposedBridge.log(t);
+        }
+    }
+
+    /** Класс кнопки действия. onLayout у TextView его не всегда зовёт. */
+    private static void hookKnown(ClassLoader loader, String name) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass(name, loader);
+            XC_MethodHook hook = new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof View) || param.args == null || param.args.length < 2) {
+                            return;
+                        }
+                        if (!(param.args[1] instanceof Integer)) {
+                            return;
+                        }
+                        int want = minPx(((View) param.thisObject).getResources());
+                        if (want <= 0) {
+                            return;
+                        }
+                        View view = (View) param.thisObject;
+                        raise(view, "mRegularHeight", want);
+                        raise(view, "mEmphasizedHeight", want);
+                        int spec = ((Integer) param.args[1]).intValue();
+                        int size = View.MeasureSpec.getSize(spec);
+                        if (size < want) {
+                            param.args[1] = Integer.valueOf(
+                                    View.MeasureSpec.makeMeasureSpec(want, View.MeasureSpec.EXACTLY));
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (param.thisObject instanceof TextView) {
+                            consider((TextView) param.thisObject);
+                        } else if (param.thisObject instanceof ViewGroup) {
+                            liftChildren((ViewGroup) param.thisObject);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            };
+            XposedBridge.hookAllMethods(clazz, "onMeasure", hook);
+            XposedBridge.hookAllMethods(clazz, "onLayout", hook);
+            XposedBridge.log("SettingsPlus: кнопка «" + name + "»");
+        } catch (Throwable ignored) {
         }
     }
 
@@ -85,6 +138,14 @@ public final class ActionSize {
 
     /** Короткая надпись в нижней пилюле уведомления, не заголовок и не плитка. */
     private static boolean isAction(TextView text, View pill) {
+        String id = entryName(text);
+        if (id.startsWith("action")) {
+            return true;
+        }
+        String typeName = text.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        if (typeName.contains("emphasizednotification") || typeName.contains("notificationaction")) {
+            return true;
+        }
         CharSequence raw = text.getText();
         if (raw == null) {
             return false;
@@ -130,6 +191,18 @@ public final class ActionSize {
         row.getLocationOnScreen(rowAt);
         int rel = at[1] - rowAt[1];
         return rel > row.getHeight() * 0.40f;
+    }
+
+    private static String entryName(View view) {
+        try {
+            int id = view.getId();
+            if (id == View.NO_ID || id == 0) {
+                return "";
+            }
+            return view.getResources().getResourceEntryName(id).toLowerCase(java.util.Locale.ROOT);
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     private static View pillOf(TextView text) {
@@ -273,6 +346,75 @@ public final class ActionSize {
             return 1.6f;
         }
         return 1f;
+    }
+
+    private static int targetDp() {
+        int mode = minDp();
+        if (mode >= 64) {
+            return 84;
+        }
+        if (mode >= 56) {
+            return 72;
+        }
+        if (mode >= 48) {
+            return 64;
+        }
+        return 0;
+    }
+
+    private static int minPx(android.content.res.Resources resources) {
+        int dp = targetDp();
+        if (dp <= 0 || resources == null) {
+            return 0;
+        }
+        return Math.round(android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_DIP, dp, resources.getDisplayMetrics()));
+    }
+
+    private static void raise(View view, String field, int want) {
+        try {
+            java.lang.reflect.Field found = null;
+            Class<?> type = view.getClass();
+            while (type != null && found == null) {
+                try {
+                    found = type.getDeclaredField(field);
+                } catch (Throwable ignored) {
+                    type = type.getSuperclass();
+                }
+            }
+            if (found == null) {
+                return;
+            }
+            found.setAccessible(true);
+            int now = found.getInt(view);
+            if (now < want) {
+                found.setInt(view, want);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void liftChildren(ViewGroup group) {
+        int want = minPx(group.getResources());
+        if (want <= 0) {
+            return;
+        }
+        group.setMinimumHeight(Math.max(group.getMinimumHeight(), want));
+        group.setClipChildren(false);
+        group.setClipToPadding(false);
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child == null) {
+                continue;
+            }
+            child.setMinimumHeight(Math.max(child.getMinimumHeight(), want));
+            if (child instanceof TextView) {
+                TextView text = (TextView) child;
+                if (text.getMinHeight() < want) {
+                    text.setMinHeight(want);
+                }
+            }
+        }
     }
 
     private static int minDp() {

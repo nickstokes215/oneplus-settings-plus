@@ -226,6 +226,8 @@ public final class HomeOrder {
                     continue;
                 }
                 out.add(id);
+            } else if (id.equals("sep") || id.startsWith("sep:")) {
+                out.add(id);
             } else if (known(id) && !out.contains(id)) {
                 out.add(id);
             }

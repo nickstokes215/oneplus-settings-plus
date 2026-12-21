@@ -155,22 +155,34 @@ public class AddEntryActivity extends Activity {
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setPadding(0, dp(8), 0, dp(8));
         final ImageView[] views = new ImageView[IconPack.FILES.length];
+        int screen = getResources().getDisplayMetrics().widthPixels;
+        int gap = dp(8);
+        int side = dp(20);
+        int minCell = dp(72);
+        int columns = Math.max(4, (screen - side * 2) / (minCell + gap));
+        if (columns > 8) {
+            columns = 8;
+        }
+        int cell = Math.max(minCell, (screen - side * 2 - gap * (columns - 1)) / columns);
         LinearLayout line = null;
-        int columns = 5;
         for (int i = 0; i < IconPack.FILES.length; i++) {
             if (i % columns == 0) {
                 line = new LinearLayout(this);
                 line.setOrientation(LinearLayout.HORIZONTAL);
-                grid.addView(line);
+                grid.addView(line, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             final String asset = IconPack.asset(IconPack.FILES[i]);
             ImageView view = new ImageView(this);
-            int size = dp(52);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-            lp.rightMargin = dp(6);
-            lp.bottomMargin = dp(6);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cell, cell);
+            if (i % columns != columns - 1) {
+                lp.rightMargin = gap;
+            }
+            lp.bottomMargin = gap;
             view.setLayoutParams(lp);
-            view.setPadding(dp(6), dp(6), dp(6), dp(6));
+            int inset = Math.max(dp(8), cell / 7);
+            view.setPadding(inset, inset, inset, inset);
+            view.setScaleType(ImageView.ScaleType.FIT_CENTER);
             view.setImageBitmap(load(asset));
             view.setBackgroundColor(asset.equals(icon) ? Look.mark : Look.card);
             views[i] = view;
