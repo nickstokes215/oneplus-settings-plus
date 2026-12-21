@@ -136,6 +136,7 @@ public class SettingsActivity extends Activity {
         secondary.addView(islandEntry(), cardGap());
         secondary.addView(pctCard(), cardGap());
         secondary.addView(stickyEntry(), cardGap());
+        secondary.addView(actionCard(), cardGap());
         secondary.addView(themeCard(), cardGap());
         secondary.addView(launcherIconCard(), cardGap());
 
@@ -2204,6 +2205,20 @@ public class SettingsActivity extends Activity {
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, StickyActivity.class)));
         card.addView(open, topGap());
+        return card;
+    }
+
+    private LinearLayout actionCard() {
+        LinearLayout card = card();
+        card.addView(label("Шторка"));
+        card.addView(title("Кнопки уведомлений", 20, true));
+        card.addView(body("Кнопки под текстом уведомления, у всех приложений сразу: «Прочитано», «Интересно» и любые другие. Выше кнопка — легче попасть пальцем. После смены нажми перезапуск."));
+        choiceRow(card, "Размер", "ntf_action_dp", "48",
+                new String[] {"0", "48", "56", "64"},
+                new String[] {"Как было", "Крупные", "Выше", "Максимум"});
+        Button restart = button("Перезапустить SystemUI", Look.onAccent, Look.accent);
+        restart.setOnClickListener(v -> restartSystemUi());
+        card.addView(restart, topGap());
         return card;
     }
 
