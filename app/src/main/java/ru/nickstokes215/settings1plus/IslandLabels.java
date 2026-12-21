@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
+import android.view.View;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
@@ -31,6 +32,7 @@ public final class IslandLabels {
     };
 
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
+    private static final ThreadLocal<ArrayList<View>> DRAWING = new ThreadLocal<ArrayList<View>>();
     private static final ArrayList<WeakReference<TextView>> SEEN = new ArrayList<WeakReference<TextView>>();
     private static final boolean[] LOGGED = new boolean[ROWS.length];
     private static boolean receiverOn;
@@ -77,42 +79,48 @@ public final class IslandLabels {
             XposedBridge.log("SettingsPlus: остров не хукается");
             XposedBridge.log(t);
         }
-        hookResources(loader);
+        hookDrawStack(loader);
         hookDraw(loader, "android.graphics.Canvas");
         hookDraw(loader, "android.graphics.BaseRecordingCanvas");
         hookDraw(loader, "android.graphics.RecordingCanvas");
     }
 
-    /** Строка из ресурсов, до того как её положили на капсулу. */
-    private static void hookResources(ClassLoader loader) {
+    /** Какой вид сейчас рисуется. Заголовок списка уведомлений сюда не входит. */
+    private static void hookDrawStack(ClassLoader loader) {
         try {
-            Class<?> resources = XposedHelpers.findClass("android.content.res.Resources", loader);
-            XC_MethodHook hook = new XC_MethodHook() {
+            Class<?> viewClass = XposedHelpers.findClass("android.view.View", loader);
+            XposedBridge.hookAllMethods(viewClass, "draw", new XC_MethodHook() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    try {
-                        if (Boolean.TRUE.equals(BUSY.get())) {
-                            return;
-                        }
-                        if (param.args == null || param.args.length != 1) {
-                            return;
-                        }
-                        if (!(param.getResult() instanceof CharSequence)) {
-                            return;
-                        }
-                        String next = swap(param.getResult().toString());
-                        if (next != null) {
-                            param.setResult(next);
-                        }
-                    } catch (Throwable ignored) {
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.thisObject instanceof View && hasCanvas(param)) {
+                        drawing().add((View) param.thisObject);
                     }
                 }
-            };
-            XposedBridge.hookAllMethods(resources, "getText", hook);
-            XposedBridge.hookAllMethods(resources, "getString", hook);
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    ArrayList<View> stack = drawing();
+                    if (!stack.isEmpty() && param.thisObject instanceof View && hasCanvas(param)) {
+                        stack.remove(stack.size() - 1);
+                    }
+                }
+            });
         } catch (Throwable t) {
-            XposedBridge.log("SettingsPlus: ресурсы острова не хукаются");
+            XposedBridge.log("SettingsPlus: стек отрисовки острова не хукается");
         }
+    }
+
+    private static boolean hasCanvas(XC_MethodHook.MethodHookParam param) {
+        return param.args != null && param.args.length > 0 && param.args[0] instanceof android.graphics.Canvas;
+    }
+
+    private static ArrayList<View> drawing() {
+        ArrayList<View> stack = DRAWING.get();
+        if (stack == null) {
+            stack = new ArrayList<View>();
+            DRAWING.set(stack);
+        }
+        return stack;
     }
 
     /** Капсула часто рисует слово напрямую, мимо TextView. */
@@ -135,6 +143,9 @@ public final class IslandLabels {
     }
 
     private static void rewriteDraw(XC_MethodHook.MethodHookParam param) {
+        if (!capsuleNow()) {
+            return;
+        }
         Object[] args = param.args;
         if (args == null || args.length == 0 || args[0] == null) {
             return;
@@ -227,7 +238,7 @@ public final class IslandLabels {
 
     /** Что реально написано на виде, то и меняем. Не важно, каким методом текст положили. */
     private static void paintShown(TextView view) {
-        if (Boolean.TRUE.equals(BUSY.get()) || view == null || qsTile(view)) {
+        if (Boolean.TRUE.equals(BUSY.get()) || view == null || !capsule(view)) {
             return;
         }
         CharSequence now = view.getText();
@@ -282,10 +293,9 @@ public final class IslandLabels {
             tagged = ((Integer) mark).intValue();
         }
         int index = indexOf(raw, tagged);
-        if (index < 0 || qsTile(view)) {
+        if (index < 0 || !capsule(view)) {
             return;
         }
-        // Капсула звонка живёт внутри volume-класса. Раньше из-за этого замена не доходила.
         apply(param, view, index, raw);
         final int found = index;
         view.post(() -> hold(view, found, 0));
@@ -304,7 +314,7 @@ public final class IslandLabels {
 
     private static void hold(TextView view, int index, int attempt) {
         try {
-            if (view == null || qsTile(view)) {
+            if (view == null || !capsule(view)) {
                 return;
             }
             CharSequence now = view.getText();
@@ -329,6 +339,80 @@ public final class IslandLabels {
                 view.post(() -> hold(view, again, attempt + 1));
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** Только капсула сверху. Заголовок «Без звука» в списке уведомлений не трогаем. */
+    private static boolean capsuleNow() {
+        ArrayList<View> stack = DRAWING.get();
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        return capsule(stack.get(stack.size() - 1));
+    }
+
+    private static boolean capsule(View view) {
+        if (view == null || shadeList(view) || tile(view)) {
+            return false;
+        }
+        int height = view.getHeight();
+        if (height <= 0) {
+            return false;
+        }
+        int[] loc = new int[2];
+        view.getLocationOnScreen(loc);
+        if (loc[1] < 0) {
+            return false;
+        }
+        float density = view.getResources().getDisplayMetrics().density;
+        return loc[1] < Math.round(260f * density) && height <= Math.round(140f * density);
+    }
+
+    private static boolean shadeList(View view) {
+        View walk = view;
+        for (int i = 0; i < 14 && walk != null; i++) {
+            String name = walk.getClass().getName().toLowerCase(Locale.ROOT);
+            if (name.contains("sectionheader") || name.contains("notificationsection")
+                    || name.contains("notificationstack") || name.contains("stackscroll")
+                    || name.contains("peoplehub") || name.contains("notificationshelf")
+                    || name.contains("silent")) {
+                return true;
+            }
+            String id = entryId(walk);
+            if (id.contains("section") || id.contains("silent") || id.contains("notification_stack")) {
+                return true;
+            }
+            android.view.ViewParent parent = walk.getParent();
+            if (!(parent instanceof View)) {
+                break;
+            }
+            walk = (View) parent;
+        }
+        return false;
+    }
+
+    private static boolean tile(View view) {
+        android.view.ViewParent parent = view.getParent();
+        for (int i = 0; i < 8 && parent != null; i++) {
+            String name = parent.getClass().getName().toLowerCase(Locale.ROOT);
+            if (name.contains("qstile") || name.contains("qs.tile") || name.contains("oplusqs")
+                    || name.contains("quicksettings") || name.contains(".qs.")) {
+                return true;
+            }
+            parent = parent.getParent();
+        }
+        return false;
+    }
+
+    private static String entryId(View view) {
+        try {
+            int id = view.getId();
+            if (id == View.NO_ID || id == 0) {
+                return "";
+            }
+            return view.getResources().getResourceEntryName(id).toLowerCase(Locale.ROOT);
+        } catch (Throwable ignored) {
+            return "";
         }
     }
 
