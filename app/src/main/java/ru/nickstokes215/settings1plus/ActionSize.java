@@ -1,275 +1,248 @@
 package ru.nickstokes215.settings1plus;
 
-import android.content.res.Resources;
+import android.graphics.Rect;
 import android.util.TypedValue;
+import android.view.MotionEvent;
+import android.view.TouchDelegate;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.TextView;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.ArrayList;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
 /**
- * Высота кнопок действий в шторке. Её задаёт ряд
- * {@code NotificationActionListLayout} размером из ресурсов, а не отступ текста.
- * Поэтому слушаем измерение ряда и сами размеры, а не кнопку после раскладки.
+ * Кнопки действий в шторке. Ряд и так высокий, а серая пилюля внутри меньше
+ * из-за отступов, поэтому прошлые правки высоты ряда на экране не были видны.
+ * Здесь увеличивается сама пилюля: масштаб, без обрезки родителем, и зона нажатия.
  */
 public final class ActionSize {
 
-    private static final Map<Integer, Integer> DIMEN = new HashMap<Integer, Integer>();
+    private static final int TAG = 0x51a71023;
     private static boolean loggedHit = false;
 
     private ActionSize() {
     }
 
     public static void install(ClassLoader loader) {
-        hookDimens(loader);
-        String[] names = new String[] {
-                "com.android.internal.widget.NotificationActionListLayout",
-                "com.oplus.systemui.statusbar.notification.row.OplusNotificationActionListLayout",
-                "com.oplus.systemui.notification.row.OplusNotificationActionListLayout",
-                "com.oplusos.systemui.notification.row.OplusNotificationActionListLayout"
-        };
-        int hooked = 0;
-        for (String name : names) {
-            if (hookList(loader, name)) {
-                hooked++;
-            }
-        }
-        hookById(loader);
-        XposedBridge.log("SettingsPlus: ряды кнопок уведомлений, классов " + hooked);
-    }
-
-    private static void hookDimens(ClassLoader loader) {
         try {
-            Class<?> resources = XposedHelpers.findClass("android.content.res.Resources", loader);
-            XC_MethodHook hook = new XC_MethodHook() {
+            Class<?> text = XposedHelpers.findClass("android.widget.TextView", loader);
+            XposedBridge.hookAllMethods(text, "onLayout", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     try {
-                        if (!(param.thisObject instanceof Resources) || param.args == null || param.args.length < 1) {
-                            return;
-                        }
-                        if (!(param.args[0] instanceof Integer)) {
-                            return;
-                        }
-                        int want = minPx((Resources) param.thisObject);
-                        if (want <= 0) {
-                            return;
-                        }
-                        int kind = kind((Resources) param.thisObject, ((Integer) param.args[0]).intValue());
-                        if (kind == 0) {
-                            return;
-                        }
-                        if (param.getResult() instanceof Integer) {
-                            int now = ((Integer) param.getResult()).intValue();
-                            if (now < want) {
-                                param.setResult(Integer.valueOf(want));
-                                note();
-                            }
-                        } else if (param.getResult() instanceof Float) {
-                            float now = ((Float) param.getResult()).floatValue();
-                            if (now < want) {
-                                param.setResult(Float.valueOf(want));
-                                note();
-                            }
+                        if (param.thisObject instanceof TextView) {
+                            consider((TextView) param.thisObject);
                         }
                     } catch (Throwable ignored) {
                     }
                 }
-            };
-            XposedBridge.hookAllMethods(resources, "getDimensionPixelSize", hook);
-            XposedBridge.hookAllMethods(resources, "getDimension", hook);
-            XposedBridge.hookAllMethods(resources, "getDimensionPixelOffset", hook);
+            });
+            XposedBridge.log("SettingsPlus: пилюли кнопок уведомлений слушаются");
         } catch (Throwable t) {
-            XposedBridge.log("SettingsPlus: размеры кнопок уведомлений не хукаются");
+            XposedBridge.log("SettingsPlus: пилюли кнопок уведомлений не хукаются");
             XposedBridge.log(t);
         }
     }
 
-    private static boolean hookList(ClassLoader loader, String name) {
-        try {
-            Class<?> clazz = XposedHelpers.findClass(name, loader);
-            XposedBridge.hookAllMethods(clazz, "onMeasure", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    forceSpec(param);
-                }
-
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    if (param.thisObject instanceof ViewGroup) {
-                        liftChildren((ViewGroup) param.thisObject);
-                    }
-                }
-            });
-            XposedBridge.log("SettingsPlus: ряд кнопок «" + name + "»");
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    /** Если ряд называется иначе, ловим его по id actions. */
-    private static void hookById(ClassLoader loader) {
-        try {
-            Class<?> group = XposedHelpers.findClass("android.widget.LinearLayout", loader);
-            XposedBridge.hookAllMethods(group, "onMeasure", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof View)) {
-                        return;
-                    }
-                    if (!actionId((View) param.thisObject)) {
-                        return;
-                    }
-                    forceSpec(param);
-                }
-
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    if (param.thisObject instanceof ViewGroup && actionId((View) param.thisObject)) {
-                        liftChildren((ViewGroup) param.thisObject);
-                    }
-                }
-            });
-        } catch (Throwable t) {
-            XposedBridge.log("SettingsPlus: ряд кнопок по id не хукается");
-            XposedBridge.log(t);
-        }
-    }
-
-    private static void forceSpec(XC_MethodHook.MethodHookParam param) {
-        if (!(param.thisObject instanceof View) || param.args == null || param.args.length < 2) {
+    private static void consider(TextView text) {
+        float scale = scaleOf(minDp());
+        View pill = pillOf(text);
+        if (pill == null) {
             return;
         }
-        View view = (View) param.thisObject;
-        int want = minPx(view.getResources());
-        if (want <= 0 || !(param.args[1] instanceof Integer)) {
+        if (scale <= 1f) {
+            if (pill.getTag(TAG) != null) {
+                pill.setScaleX(1f);
+                pill.setScaleY(1f);
+                pill.setTag(TAG, null);
+            }
             return;
         }
-        raise(view, "mRegularHeight", want);
-        raise(view, "mEmphasizedHeight", want);
-        int spec = ((Integer) param.args[1]).intValue();
-        int size = View.MeasureSpec.getSize(spec);
-        int mode = View.MeasureSpec.getMode(spec);
-        if (mode == View.MeasureSpec.UNSPECIFIED || size < want) {
-            param.args[1] = Integer.valueOf(View.MeasureSpec.makeMeasureSpec(want, View.MeasureSpec.EXACTLY));
-            view.setMinimumHeight(want);
+        if (!isAction(text, pill)) {
+            return;
+        }
+        pill.setPivotX(pill.getWidth() / 2f);
+        pill.setPivotY(pill.getHeight() / 2f);
+        if (pill.getScaleX() != scale || pill.getScaleY() != scale) {
+            pill.setScaleX(scale);
+            pill.setScaleY(scale);
+            pill.setTag(TAG, Float.valueOf(scale));
             note();
         }
+        unclip(pill);
+        expandTouch(pill, scale);
     }
 
-    private static void raise(View view, String field, int want) {
-        try {
-            java.lang.reflect.Field found = null;
-            Class<?> type = view.getClass();
-            while (type != null && found == null) {
-                try {
-                    found = type.getDeclaredField(field);
-                } catch (Throwable ignored) {
-                    type = type.getSuperclass();
+    /** Короткая надпись в нижней пилюле уведомления, не заголовок и не плитка. */
+    private static boolean isAction(TextView text, View pill) {
+        CharSequence raw = text.getText();
+        if (raw == null) {
+            return false;
+        }
+        String word = raw.toString().trim();
+        if (word.length() == 0 || word.length() > 36 || word.indexOf('\n') >= 0) {
+            return false;
+        }
+        float density = text.getResources().getDisplayMetrics().density;
+        if (density <= 0f) {
+            density = 3f;
+        }
+        int height = pill.getHeight();
+        if (height < Math.round(16f * density) || height > Math.round(64f * density)) {
+            return false;
+        }
+        if (text.getTextSize() >= 16f * density && text.getWidth() > Math.round(120f * density)) {
+            return false;
+        }
+        if (blocked(pill)) {
+            return false;
+        }
+        if (siblings(pill) >= 2) {
+            return true;
+        }
+        View row = notificationRow(pill);
+        if (row == null || row.getHeight() < Math.round(70f * density)) {
+            return false;
+        }
+        int[] at = new int[2];
+        int[] rowAt = new int[2];
+        text.getLocationOnScreen(at);
+        row.getLocationOnScreen(rowAt);
+        int rel = at[1] - rowAt[1];
+        return rel > row.getHeight() * 0.40f;
+    }
+
+    private static View pillOf(TextView text) {
+        float density = text.getResources().getDisplayMetrics().density;
+        int limit = Math.round(72f * density);
+        if (text.isClickable() && text.getHeight() > 0 && text.getHeight() <= limit) {
+            return text;
+        }
+        ViewParent parent = text.getParent();
+        if (parent instanceof View) {
+            View view = (View) parent;
+            if (view.getHeight() > 0 && view.getHeight() <= limit && (view.isClickable() || view.getBackground() != null)) {
+                return view;
+            }
+            ViewParent grand = view.getParent();
+            if (grand instanceof View) {
+                View outer = (View) grand;
+                if (outer.getHeight() > 0 && outer.getHeight() <= limit && outer.isClickable()) {
+                    return outer;
                 }
             }
-            if (found == null) {
-                return;
-            }
-            found.setAccessible(true);
-            int now = found.getInt(view);
-            if (now < want) {
-                found.setInt(view, want);
-            }
-        } catch (Throwable ignored) {
         }
+        return null;
     }
 
-    private static void liftChildren(ViewGroup group) {
-        int want = minPx(group.getResources());
-        if (want <= 0) {
-            return;
+    private static int siblings(View pill) {
+        if (!(pill.getParent() instanceof ViewGroup)) {
+            return 0;
         }
-        if (group.getMinimumHeight() < want) {
-            group.setMinimumHeight(want);
-        }
-        ViewGroup.LayoutParams own = group.getLayoutParams();
-        if (own != null && own.height > 0 && own.height < want) {
-            own.height = want;
-        }
+        ViewGroup group = (ViewGroup) pill.getParent();
+        float density = pill.getResources().getDisplayMetrics().density;
+        int limit = Math.round(72f * density);
+        int count = 0;
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
-            if (child == null) {
+            if (child.getVisibility() != View.VISIBLE) {
                 continue;
             }
-            if (child.getMinimumHeight() < want) {
-                child.setMinimumHeight(want);
+            if (child.getHeight() > 0 && child.getHeight() <= limit && (child.isClickable() || child.getBackground() != null)) {
+                count++;
             }
-            if (child instanceof TextView) {
-                TextView text = (TextView) child;
-                if (text.getMinHeight() < want) {
-                    text.setMinHeight(want);
+        }
+        return count;
+    }
+
+    private static boolean blocked(View view) {
+        View walk = view;
+        for (int i = 0; i < 12 && walk != null; i++) {
+            String name = walk.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("qstile") || name.contains("quicksettings") || name.contains(".qs.")
+                    || name.contains("volume") || name.contains("island") || name.contains("seedling")
+                    || name.contains("capsule") || name.contains("fluid")) {
+                return true;
+            }
+            if (!(walk.getParent() instanceof View)) {
+                break;
+            }
+            walk = (View) walk.getParent();
+        }
+        return false;
+    }
+
+    private static View notificationRow(View view) {
+        View walk = view;
+        View found = null;
+        for (int i = 0; i < 14 && walk != null; i++) {
+            String name = walk.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("notification") || name.contains("expandable")) {
+                found = walk;
+                if (walk.getHeight() > Math.round(70f * view.getResources().getDisplayMetrics().density)) {
+                    return walk;
                 }
             }
-            ViewGroup.LayoutParams lp = child.getLayoutParams();
-            if (lp != null && lp.height > 0 && lp.height < want) {
-                lp.height = want;
+            if (!(walk.getParent() instanceof View)) {
+                break;
             }
+            walk = (View) walk.getParent();
         }
+        return found;
     }
 
-    private static boolean actionId(View view) {
-        String id = entry(view);
-        return "actions".equals(id) || "actions_container".equals(id) || "actions_container_layout".equals(id);
-    }
-
-    private static int kind(Resources resources, int id) {
-        if (id == 0) {
-            return 0;
-        }
-        Integer cached = DIMEN.get(Integer.valueOf(id));
-        if (cached != null) {
-            return cached.intValue();
-        }
-        int kind = 0;
-        try {
-            String name = resources.getResourceEntryName(id);
-            if (name != null) {
-                String plain = name.toLowerCase(java.util.Locale.ROOT);
-                if (plain.contains("notification_action") && plain.contains("height")) {
-                    kind = 1;
-                }
+    private static void unclip(View pill) {
+        View walk = pill;
+        for (int i = 0; i < 8 && walk != null; i++) {
+            if (walk instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) walk;
+                group.setClipChildren(false);
+                group.setClipToPadding(false);
             }
-        } catch (Throwable ignored) {
-        }
-        if (DIMEN.size() > 256) {
-            DIMEN.clear();
-        }
-        DIMEN.put(Integer.valueOf(id), Integer.valueOf(kind));
-        return kind;
-    }
-
-    private static String entry(View view) {
-        try {
-            int id = view.getId();
-            if (id == View.NO_ID || id == 0) {
-                return "";
+            if (!(walk.getParent() instanceof View)) {
+                break;
             }
-            return view.getResources().getResourceEntryName(id);
-        } catch (Throwable ignored) {
-            return "";
+            walk = (View) walk.getParent();
         }
     }
 
-    private static int minPx(Resources resources) {
-        int dp = minDp();
-        if (dp <= 0 || resources == null) {
-            return 0;
+    private static void expandTouch(View pill, float scale) {
+        if (!(pill.getParent() instanceof ViewGroup)) {
+            return;
         }
-        return Math.round(TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, dp, resources.getDisplayMetrics()));
+        ViewGroup parent = (ViewGroup) pill.getParent();
+        Rect rect = new Rect();
+        pill.getHitRect(rect);
+        int extraX = Math.round(pill.getWidth() * (scale - 1f) / 2f);
+        int extraY = Math.round(pill.getHeight() * (scale - 1f) / 2f);
+        rect.inset(-extraX, -extraY);
+        TouchDelegate current = parent.getTouchDelegate();
+        Hits hits;
+        if (current instanceof Hits) {
+            hits = (Hits) current;
+        } else {
+            hits = new Hits(pill);
+            parent.setTouchDelegate(hits);
+        }
+        hits.put(pill, rect);
+    }
+
+    private static float scaleOf(int dp) {
+        if (dp >= 64) {
+            return 2.15f;
+        }
+        if (dp >= 56) {
+            return 1.9f;
+        }
+        if (dp >= 48) {
+            return 1.6f;
+        }
+        return 1f;
     }
 
     private static int minDp() {
@@ -286,7 +259,7 @@ public final class ActionSize {
             return;
         }
         loggedHit = true;
-        XposedBridge.log("SettingsPlus: высота кнопок уведомлений применена");
+        XposedBridge.log("SettingsPlus: пилюля кнопки уведомления увеличена");
     }
 
     private static String flag(String key, String fallback) {
@@ -309,5 +282,45 @@ public final class ActionSize {
         } catch (Throwable ignored) {
         }
         return fallback;
+    }
+
+    /** Несколько кнопок в одном ряду. У родителя может быть только один TouchDelegate. */
+    public static final class Hits extends TouchDelegate {
+
+        private final ArrayList<View> views = new ArrayList<View>();
+        private final ArrayList<Rect> rects = new ArrayList<Rect>();
+
+        Hits(View anchor) {
+            super(new Rect(0, 0, 1, 1), anchor);
+        }
+
+        void put(View view, Rect rect) {
+            for (int i = 0; i < views.size(); i++) {
+                if (views.get(i) == view) {
+                    rects.set(i, rect);
+                    return;
+                }
+            }
+            views.add(view);
+            rects.add(rect);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            int x = (int) event.getX();
+            int y = (int) event.getY();
+            for (int i = 0; i < rects.size(); i++) {
+                if (!rects.get(i).contains(x, y)) {
+                    continue;
+                }
+                View view = views.get(i);
+                MotionEvent copy = MotionEvent.obtain(event);
+                copy.offsetLocation(-view.getLeft(), -view.getTop());
+                boolean handled = view.dispatchTouchEvent(copy);
+                copy.recycle();
+                return handled;
+            }
+            return false;
+        }
     }
 }
