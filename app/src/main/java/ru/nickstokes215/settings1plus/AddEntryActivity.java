@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.View;
@@ -110,7 +111,7 @@ public class AddEntryActivity extends Activity {
         pick.setAllCaps(false);
         pick.setText("Выбрать приложение");
         pick.setTextColor(Look.onAccent);
-        pick.setBackgroundColor(Look.accent);
+        pick.setBackground(roundFill(Look.accent));
         LinearLayout.LayoutParams pickLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         pickLp.topMargin = dp(12);
@@ -189,7 +190,7 @@ public class AddEntryActivity extends Activity {
         save.setAllCaps(false);
         save.setText("Добавить");
         save.setTextColor(Look.onAccent);
-        save.setBackgroundColor(Look.accent);
+        save.setBackground(roundFill(Look.accent));
         save.setOnClickListener(v -> saveEntry());
         LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -306,7 +307,7 @@ public class AddEntryActivity extends Activity {
             return;
         }
         boolean on = value.equals(mode);
-        button.setBackgroundColor(on ? Look.accent : Look.card);
+        button.setBackground(roundFill(on ? Look.accent : Look.card));
         button.setTextColor(on ? Look.onAccent : Look.text);
     }
 
@@ -340,8 +341,15 @@ public class AddEntryActivity extends Activity {
         button.setAllCaps(false);
         button.setText(label);
         button.setTextColor(Look.text);
-        button.setBackgroundColor(Look.card);
+        button.setBackground(roundFill(Look.card));
         return button;
+    }
+
+    private GradientDrawable roundFill(int color) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(24));
+        return bg;
     }
 
     private int dp(int value) {

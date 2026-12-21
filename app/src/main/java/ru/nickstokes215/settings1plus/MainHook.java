@@ -1293,6 +1293,7 @@ IXposedHookZygoteInit {
      * WARNING - Removed try catching itself - possible behaviour change.
      */
     private static void applyHomeOrder(Object object, Context context) {
+        MainHook.concealOtaBanner(object, context);
         if (sApplyingOrder) {
             return;
         }
@@ -1652,6 +1653,104 @@ IXposedHookZygoteInit {
             }
         }
         return bl;
+    }
+
+    /** Карточка «Обновление программного обеспечения» над аккаунтом. Пункт «Система и обновления» не трогаем. */
+    private static void concealOtaBanner(Object object, Context context) {
+        if (object == null || context == null) {
+            return;
+        }
+        boolean hide = "1".equals(MainHook.cachedText(context, "hide_home_ota", ""));
+        boolean never = "1".equals(MainHook.cachedText(context, "home_ota_never", ""));
+        if (!hide && !never) {
+            return;
+        }
+        if (!MainHook.homeScreen(object, 0)) {
+            return;
+        }
+        MainHook.hideOtaNodes(object, 0);
+    }
+
+    private static boolean homeScreen(Object object, int depth) {
+        if (object == null || depth > 6) {
+            return false;
+        }
+        String title = MainHook.titleOf(object).toLowerCase(java.util.Locale.ROOT);
+        if (title.startsWith("система и обнов")) {
+            return true;
+        }
+        if (!MainHook.isGroup(object)) {
+            return false;
+        }
+        int count;
+        try {
+            count = (Integer) XposedHelpers.callMethod(object, "getPreferenceCount", new Object[0]);
+        } catch (Throwable throwable) {
+            return false;
+        }
+        for (int i = 0; i < count; i++) {
+            if (MainHook.homeScreen(MainHook.callObject(object, "getPreference", i), depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void hideOtaNodes(Object object, int depth) {
+        if (object == null || depth > 6 || !MainHook.isGroup(object)) {
+            return;
+        }
+        int count;
+        try {
+            count = (Integer) XposedHelpers.callMethod(object, "getPreferenceCount", new Object[0]);
+        } catch (Throwable throwable) {
+            return;
+        }
+        for (int i = count - 1; i >= 0; i--) {
+            Object child = MainHook.callObject(object, "getPreference", i);
+            if (child == null) {
+                continue;
+            }
+            if (MainHook.isGroup(child)) {
+                MainHook.hideOtaNodes(child, depth + 1);
+                continue;
+            }
+            if (MainHook.otaBanner(child)) {
+                MainHook.conceal(child);
+            }
+        }
+    }
+
+    private static boolean otaBanner(Object object) {
+        String title = MainHook.titleOf(object).toLowerCase(java.util.Locale.ROOT);
+        if (title.startsWith("система и обнов")) {
+            return false;
+        }
+        if (title.startsWith("обновление программного") || title.startsWith("software update")
+                || title.startsWith("system update") || title.equals("обновление системы")) {
+            return true;
+        }
+        String key = MainHook.callString(object, "getKey");
+        if (key != null) {
+            String lower = key.toLowerCase(java.util.Locale.ROOT);
+            if (lower.contains("ota") || lower.contains("software_update") || lower.contains("rom_update")) {
+                return true;
+            }
+        }
+        try {
+            Intent intent = (Intent) MainHook.callObject(object, "getIntent", new Object[0]);
+            if (intent != null) {
+                String pkg = intent.getPackage();
+                if (pkg == null && intent.getComponent() != null) {
+                    pkg = intent.getComponent().getPackageName();
+                }
+                if ("com.oplus.ota".equals(pkg) || "com.oplus.sau".equals(pkg)) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private static void stickToTop(Context context) {

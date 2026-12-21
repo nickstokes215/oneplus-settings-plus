@@ -58,7 +58,11 @@ public final class IslandActivity extends Activity {
         restart.setAllCaps(false);
         restart.setText("Перезапустить остров");
         restart.setTextColor(Look.onAccent);
-        restart.setBackgroundColor(Look.accent);
+        restart.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        GradientDrawable restartBg = new GradientDrawable();
+        restartBg.setColor(Look.accent);
+        restartBg.setCornerRadius(Math.round(24 * getResources().getDisplayMetrics().density));
+        restart.setBackground(restartBg);
         restart.setOnClickListener(v -> restartIsland());
         LinearLayout.LayoutParams restartLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

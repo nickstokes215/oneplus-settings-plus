@@ -482,6 +482,7 @@ public class SettingsActivity extends Activity {
         homeRows.clear();
         homeRows.addAll(HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, "")));
         homeRows.remove("account");
+        card.addView(updateBannerBlock());
         card.addView(accountBlock());
         card.addView(firstGapBlock());
         orderList = new LinearLayout(this);
@@ -565,6 +566,64 @@ public class SettingsActivity extends Activity {
             TargetStore.put(this, "title_account_size", String.valueOf(size));
             TargetStore.put(this, HomeOrder.CUSTOM, "1");
         }));
+        return box;
+    }
+
+    /** Карточка обновления может встать над аккаунтом. Её можно убрать и запретить насовсем. */
+    private LinearLayout updateBannerBlock() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(4), 0, dp(6));
+        box.addView(caption("Обновление системы"));
+        box.addView(body("Карточка «Обновление программного обеспечения» иногда появляется над аккаунтом OnePlus. Скрыть убирает её. Никогда не даёт ей показаться снова, даже если система захочет."));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        final boolean[] hidden = new boolean[] {"1".equals(TargetStore.get(this, "hide_home_ota", ""))};
+        final boolean[] never = new boolean[] {"1".equals(TargetStore.get(this, "home_ota_never", ""))};
+        final Button hide = tiny(hidden[0] || never[0] ? "Показать" : "Скрыть");
+        final Button ban = tiny(never[0] ? "Можно показывать" : "Никогда");
+        if (hidden[0] || never[0]) {
+            row.setAlpha(0.45f);
+        }
+        hide.setOnClickListener(v -> {
+            if (never[0]) {
+                never[0] = false;
+                TargetStore.clear(this, "home_ota_never");
+                ban.setText("Никогда");
+            }
+            hidden[0] = !hidden[0];
+            if (hidden[0]) {
+                TargetStore.put(this, "hide_home_ota", "1");
+                hide.setText("Показать");
+                row.setAlpha(0.45f);
+            } else {
+                TargetStore.clear(this, "hide_home_ota");
+                hide.setText("Скрыть");
+                row.setAlpha(1f);
+            }
+            TargetStore.put(this, HomeOrder.CUSTOM, "1");
+        });
+        ban.setOnClickListener(v -> {
+            never[0] = !never[0];
+            if (never[0]) {
+                hidden[0] = true;
+                TargetStore.put(this, "home_ota_never", "1");
+                TargetStore.put(this, "hide_home_ota", "1");
+                hide.setText("Показать");
+                ban.setText("Можно показывать");
+                row.setAlpha(0.45f);
+            } else {
+                TargetStore.clear(this, "home_ota_never");
+                ban.setText("Никогда");
+            }
+            TargetStore.put(this, HomeOrder.CUSTOM, "1");
+        });
+        row.addView(hide);
+        LinearLayout.LayoutParams banLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        banLp.leftMargin = dp(8);
+        row.addView(ban, banLp);
+        box.addView(row);
         return box;
     }
 
@@ -1688,7 +1747,7 @@ public class SettingsActivity extends Activity {
         button.setPadding(dp(8), 0, dp(8), 0);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Look.chip);
-        bg.setCornerRadius(dp(10));
+        bg.setCornerRadius(dp(18));
         button.setBackground(bg);
         return button;
     }
@@ -2129,8 +2188,7 @@ public class SettingsActivity extends Activity {
 
     private LinearLayout islandEntry() {
         LinearLayout card = card();
-        card.addView(label("Шторка"));
-        card.addView(title("Динамический остров", 20, true));
+        card.addView(label("Капсула"));
         card.addView(body("Короткие слова капсулы сверху: звонок, вибрация, тишина и низкий заряд. Каждое можно назвать самому. Кнопка внутри перезапускает SystemUI."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, IslandActivity.class)));
@@ -2209,7 +2267,7 @@ public class SettingsActivity extends Activity {
                         boolean on = child == v;
                         GradientDrawable bg = new GradientDrawable();
                         bg.setColor(on ? Look.accent : Look.chip);
-                        bg.setCornerRadius(dp(12));
+                        bg.setCornerRadius(dp(24));
                         child.setBackground(bg);
                         ((Button) child).setTextColor(on ? Look.onAccent : Look.text);
                     }
@@ -2341,7 +2399,7 @@ public class SettingsActivity extends Activity {
         button.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(fill);
-        bg.setCornerRadius(dp(12));
+        bg.setCornerRadius(dp(24));
         bg.setStroke(dp(1), Look.stroke);
         button.setBackground(bg);
         return button;

@@ -256,7 +256,7 @@ public final class StickyActivity extends Activity {
         button.setTextColor(text);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(fill);
-        bg.setCornerRadius(dp(12));
+        bg.setCornerRadius(dp(24));
         button.setBackground(bg);
         return button;
     }

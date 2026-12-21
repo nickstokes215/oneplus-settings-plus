@@ -14,6 +14,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /**
  * Список подписей плиток шторки. Дерево SystemUI отсюда не трогается.
@@ -58,6 +59,21 @@ public final class QsNamesActivity extends Activity {
             addRow(card, ROWS[i]);
         }
         root.addView(card);
+        Button restart = new Button(this);
+        restart.setAllCaps(false);
+        restart.setText("Перезапустить SystemUI");
+        restart.setTextColor(Look.onAccent);
+        restart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        GradientDrawable restartBg = new GradientDrawable();
+        restartBg.setColor(Look.accent);
+        restartBg.setCornerRadius(dp(24));
+        restart.setBackground(restartBg);
+        restart.setOnClickListener(v -> restartSystemUi());
+        LinearLayout.LayoutParams restartLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        restartLp.topMargin = dp(16);
+        root.addView(restart, restartLp);
+        root.addView(text("Кнопка гасит SystemUI от root. Подписи плиток читаются заново. Шторка на секунду пропадёт.", 13, false, Look.muted));
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);
@@ -138,6 +154,53 @@ public final class QsNamesActivity extends Activity {
             PrefsBus.send(this);
         } catch (Throwable ignored) {
         }
+    }
+
+    private void restartSystemUi() {
+        Toast.makeText(this, "Перезапуск SystemUI от root…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String error = execRoot("killall com.android.systemui || am crash com.android.systemui\n");
+            runOnUiThread(() -> {
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
+    private String execRoot(String script) {
+        String[] bins = {
+                "su",
+                "/system/bin/su",
+                "/debug_ramdisk/su",
+                "/data/adb/ksu/bin/su",
+                "/data/adb/magisk/su"
+        };
+        StringBuilder details = new StringBuilder();
+        for (int i = 0; i < bins.length; i++) {
+            String bin = bins[i];
+            try {
+                Process process = new ProcessBuilder(bin).redirectErrorStream(true).start();
+                java.io.OutputStream raw = process.getOutputStream();
+                raw.write(script.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                raw.write("exit\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                raw.flush();
+                raw.close();
+                boolean finished = process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS);
+                if (!finished) {
+                    process.destroyForcibly();
+                    details.append(bin).append(": таймаут\n");
+                    continue;
+                }
+                if (process.exitValue() == 0) {
+                    return null;
+                }
+                details.append(bin).append(" код ").append(process.exitValue()).append('\n');
+            } catch (Throwable t) {
+                details.append(bin).append(": нет\n");
+            }
+        }
+        return "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details;
     }
 
     private TextView text(String value, int sp, boolean bold, int color) {

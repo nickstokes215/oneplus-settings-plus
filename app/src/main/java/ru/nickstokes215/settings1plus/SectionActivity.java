@@ -846,7 +846,7 @@ public class SectionActivity extends Activity {
         button.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(fill);
-        bg.setCornerRadius(dp(12));
+        bg.setCornerRadius(dp(24));
         bg.setStroke(dp(1), Look.stroke);
         button.setBackground(bg);
         return button;
@@ -862,7 +862,7 @@ public class SectionActivity extends Activity {
         button.setMinimumHeight(dp(36));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Look.chip);
-        bg.setCornerRadius(dp(10));
+        bg.setCornerRadius(dp(18));
         button.setBackground(bg);
         return button;
     }
@@ -1117,7 +1117,7 @@ public class SectionActivity extends Activity {
         button.setTextColor(on ? Look.bg : Look.text);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(on ? Look.accent : Look.chip);
-        bg.setCornerRadius(dp(12));
+        bg.setCornerRadius(dp(24));
         button.setBackground(bg);
     }
 
