@@ -80,9 +80,43 @@ public final class IslandLabels {
             XposedBridge.log(t);
         }
         hookDrawStack(loader);
+        hookResources(loader);
         hookDraw(loader, "android.graphics.Canvas");
         hookDraw(loader, "android.graphics.BaseRecordingCanvas");
         hookDraw(loader, "android.graphics.RecordingCanvas");
+    }
+
+    /** Строку из ресурсов меняем, кроме заголовка списка уведомлений. */
+    private static void hookResources(ClassLoader loader) {
+        try {
+            Class<?> resources = XposedHelpers.findClass("android.content.res.Resources", loader);
+            XC_MethodHook hook = new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (Boolean.TRUE.equals(BUSY.get())) {
+                            return;
+                        }
+                        if (param.args == null || param.args.length != 1) {
+                            return;
+                        }
+                        if (!(param.getResult() instanceof CharSequence)) {
+                            return;
+                        }
+                        String next = swap(param.getResult().toString());
+                        if (next == null || callerIsShade() || drawingShade()) {
+                            return;
+                        }
+                        param.setResult(next);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            };
+            XposedBridge.hookAllMethods(resources, "getText", hook);
+            XposedBridge.hookAllMethods(resources, "getString", hook);
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: ресурсы острова не хукаются");
+        }
     }
 
     /** Какой вид сейчас рисуется. Заголовок списка уведомлений сюда не входит. */
@@ -143,7 +177,7 @@ public final class IslandLabels {
     }
 
     private static void rewriteDraw(XC_MethodHook.MethodHookParam param) {
-        if (!capsuleNow()) {
+        if (drawingShade()) {
             return;
         }
         Object[] args = param.args;
@@ -238,7 +272,11 @@ public final class IslandLabels {
 
     /** Что реально написано на виде, то и меняем. Не важно, каким методом текст положили. */
     private static void paintShown(TextView view) {
-        if (Boolean.TRUE.equals(BUSY.get()) || view == null || !capsule(view)) {
+        if (Boolean.TRUE.equals(BUSY.get()) || view == null || tile(view)) {
+            return;
+        }
+        if (shadeList(view)) {
+            revertShade(view);
             return;
         }
         CharSequence now = view.getText();
@@ -293,7 +331,7 @@ public final class IslandLabels {
             tagged = ((Integer) mark).intValue();
         }
         int index = indexOf(raw, tagged);
-        if (index < 0 || !capsule(view)) {
+        if (index < 0 || shadeList(view) || tile(view)) {
             return;
         }
         apply(param, view, index, raw);
@@ -314,7 +352,7 @@ public final class IslandLabels {
 
     private static void hold(TextView view, int index, int attempt) {
         try {
-            if (view == null || !capsule(view)) {
+            if (view == null || shadeList(view) || tile(view)) {
                 return;
             }
             CharSequence now = view.getText();
@@ -342,30 +380,61 @@ public final class IslandLabels {
         }
     }
 
-    /** Только капсула сверху. Заголовок «Без звука» в списке уведомлений не трогаем. */
-    private static boolean capsuleNow() {
+    /** Заголовок «Без звука» в списке уведомлений. Капсулу сверху не считаем этим списком. */
+    private static boolean drawingShade() {
         ArrayList<View> stack = DRAWING.get();
         if (stack == null || stack.isEmpty()) {
             return false;
         }
-        return capsule(stack.get(stack.size() - 1));
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            if (shadeList(stack.get(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean callerIsShade() {
+        StackTraceElement[] trace = Thread.currentThread().getStackTrace();
+        int limit = Math.min(trace.length, 36);
+        for (int i = 0; i < limit; i++) {
+            String name = trace[i].getClassName().toLowerCase(Locale.ROOT);
+            if (name.contains("sectionheader") || name.contains("notificationsection")
+                    || name.contains("notificationstack") || name.contains("stackscroll")
+                    || name.contains("notificationlist") || name.contains("sectioner")
+                    || name.contains("peoplehub") || name.contains("notificationshelf")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void revertShade(TextView view) {
+        CharSequence now = view.getText();
+        if (now == null) {
+            return;
+        }
+        String raw = now.toString();
+        for (int i = 0; i < ROWS.length; i++) {
+            Row row = ROWS[i];
+            if (raw.equals(row.original)) {
+                return;
+            }
+            String replaced = paint(row, row.original);
+            if (raw.equals(replaced)) {
+                BUSY.set(Boolean.TRUE);
+                try {
+                    view.setText(row.original);
+                } finally {
+                    BUSY.set(Boolean.FALSE);
+                }
+                return;
+            }
+        }
     }
 
     private static boolean capsule(View view) {
-        if (view == null || shadeList(view) || tile(view)) {
-            return false;
-        }
-        int height = view.getHeight();
-        if (height <= 0) {
-            return false;
-        }
-        int[] loc = new int[2];
-        view.getLocationOnScreen(loc);
-        if (loc[1] < 0) {
-            return false;
-        }
-        float density = view.getResources().getDisplayMetrics().density;
-        return loc[1] < Math.round(260f * density) && height <= Math.round(140f * density);
+        return view != null && !shadeList(view) && !tile(view);
     }
 
     private static boolean shadeList(View view) {
@@ -374,8 +443,8 @@ public final class IslandLabels {
             String name = walk.getClass().getName().toLowerCase(Locale.ROOT);
             if (name.contains("sectionheader") || name.contains("notificationsection")
                     || name.contains("notificationstack") || name.contains("stackscroll")
-                    || name.contains("peoplehub") || name.contains("notificationshelf")
-                    || name.contains("silent")) {
+                    || name.contains("notificationlist") || name.contains("sectioner")
+                    || name.contains("peoplehub") || name.contains("notificationshelf")) {
                 return true;
             }
             String id = entryId(walk);
