@@ -192,7 +192,7 @@ public final class IslandLabels {
         if (args == null || args.length == 0 || args[0] == null) {
             return;
         }
-        if (chargeFamily(drawnPiece(args)) && (drawingTop() || !drawingShade())) {
+        if (chargeFamily(drawnPiece(args))) {
             applyDrawn(param);
             return;
         }
@@ -338,7 +338,12 @@ public final class IslandLabels {
 
     /** Что реально написано на виде, то и меняем. Не важно, каким методом текст положили. */
     private static void paintShown(TextView view) {
-        if (Boolean.TRUE.equals(BUSY.get()) || view == null || tile(view)) {
+        if (Boolean.TRUE.equals(BUSY.get()) || view == null) {
+            return;
+        }
+        CharSequence early = view.getText();
+        boolean charge = early != null && chargeFamily(early.toString());
+        if (!charge && tile(view)) {
             return;
         }
         if (muteFamily(view)) {
@@ -404,7 +409,10 @@ public final class IslandLabels {
             tagged = ((Integer) mark).intValue();
         }
         int index = indexOf(raw, tagged);
-        if (index < 0 || tile(view)) {
+        if (index < 0) {
+            return;
+        }
+        if (tile(view) && index != 3 && index != 4) {
             return;
         }
         if (!topCapsule(view) && shadeHeader(view)) {
