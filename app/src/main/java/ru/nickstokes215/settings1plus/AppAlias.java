@@ -1,7 +1,10 @@
 package ru.nickstokes215.settings1plus;
 
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageItemInfo;
+import android.content.pm.ResolveInfo;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -26,6 +29,7 @@ public final class AppAlias {
 
     private static final ThreadLocal<Boolean> IN = new ThreadLocal<Boolean>();
     private static boolean hooked;
+    private static boolean watching;
     private static long readAt;
     private static String blob = "";
     private static final HashMap<String, Rule> RULES = new HashMap<String, Rule>();
@@ -73,7 +77,130 @@ public final class AppAlias {
         });
         hook("android.app.ApplicationPackageManager", "getApplicationIcon", iconsForPm());
         hook("android.app.ApplicationPackageManager", "getActivityIcon", iconsForPm());
+        XC_MethodHook stamp = new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                stampAny(param.getResult());
+            }
+        };
+        String[] delivered = {
+                "getApplicationInfo", "getApplicationInfoAsUser",
+                "getPackageInfo", "getPackageInfoAsUser",
+                "getInstalledApplications", "getInstalledApplicationsAsUser",
+                "getInstalledPackages", "getInstalledPackagesAsUser",
+                "queryIntentActivities", "queryIntentActivitiesAsUser",
+                "resolveActivity", "resolveActivityAsUser",
+                "getActivityInfo", "getActivityInfoAsUser"
+        };
+        for (int i = 0; i < delivered.length; i++) {
+            hook("android.app.ApplicationPackageManager", delivered[i], stamp);
+        }
+        hook("android.app.ApplicationPackageManager", "getText", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                replaceOriginalText(param);
+            }
+        });
         XposedBridge.log((String) "SettingsPlus: имена приложений слушаются");
+    }
+
+    /** Настройки и лаунчер часто рисуют уже готовую строку и не спрашивают PackageManager. */
+    public static void watchLabels() {
+        if (watching) {
+            return;
+        }
+        watching = true;
+        try {
+            XposedBridge.hookAllMethods(android.widget.TextView.class, "setText", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof CharSequence)) {
+                            return;
+                        }
+                        String raw = param.args[0].toString();
+                        if (raw.length() == 0 || raw.length() > 80) {
+                            return;
+                        }
+                        String next = nameForOriginal(raw);
+                        if (next != null) {
+                            param.args[0] = next;
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void stampAny(Object value) {
+        try {
+            if (value instanceof ApplicationInfo) {
+                stamp((ApplicationInfo) value);
+            } else if (value instanceof ActivityInfo) {
+                ActivityInfo activity = (ActivityInfo) value;
+                stamp(activity.applicationInfo);
+                Rule found = rule(activity.packageName);
+                if (found != null && found.name.length() > 0 && activity.applicationInfo != null) {
+                    int appRes = activity.applicationInfo.labelRes;
+                    if (activity.labelRes == 0 || activity.labelRes == appRes) {
+                        activity.nonLocalizedLabel = found.name;
+                    }
+                }
+            } else if (value instanceof PackageInfo) {
+                stamp(((PackageInfo) value).applicationInfo);
+            } else if (value instanceof ResolveInfo) {
+                ResolveInfo info = (ResolveInfo) value;
+                if (info.activityInfo != null) {
+                    stampAny(info.activityInfo);
+                }
+            } else if (value instanceof java.util.List) {
+                java.util.List list = (java.util.List) value;
+                for (int i = 0; i < list.size(); i++) {
+                    stampAny(list.get(i));
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void stamp(ApplicationInfo info) {
+        if (info == null) {
+            return;
+        }
+        Rule found = rule(info.packageName);
+        if (found == null || found.name.length() == 0) {
+            return;
+        }
+        info.nonLocalizedLabel = found.name;
+    }
+
+    private static void replaceOriginalText(XC_MethodHook.MethodHookParam param) {
+        try {
+            if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof String)) {
+                return;
+            }
+            Rule found = rule((String) param.args[0]);
+            if (found == null || found.name.length() == 0) {
+                return;
+            }
+            Object result = param.getResult();
+            if (result instanceof CharSequence && same(result.toString(), found.original)) {
+                param.setResult(found.name);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String nameForOriginal(String raw) {
+        rule("android");
+        for (Rule found : RULES.values()) {
+            if (found.name.length() > 0 && same(raw, found.original) && !same(raw, found.name)) {
+                return found.name;
+            }
+        }
+        return null;
     }
 
     private static void hook(String className, String method, XC_MethodHook callback) {

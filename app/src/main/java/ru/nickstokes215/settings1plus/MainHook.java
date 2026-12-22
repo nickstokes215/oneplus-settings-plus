@@ -173,6 +173,14 @@ IXposedHookZygoteInit {
         boolean bl4 = bl = "com.android.launcher".equals(string)
                 || "com.oplus.launcher".equals(string)
                 || "com.oplus.uxdesign".equals(string);
+        if (bl2 || bl3 || bl || systemui
+                || "com.coloros.smartsidebar".equals(string)
+                || "com.oplus.smartsidebar".equals(string)) {
+            try {
+                AppAlias.watchLabels();
+            } catch (Throwable ignored) {
+            }
+        }
         if (island) {
             XposedBridge.log((String)("SettingsPlus: \u043e\u0441\u0442\u0440\u043e\u0432 \u0432 " + string));
             IslandLabels.install(loadPackageParam.classLoader);

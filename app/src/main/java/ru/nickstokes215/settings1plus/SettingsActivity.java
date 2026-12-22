@@ -2971,7 +2971,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Приложения"));
         card.addView(title("Имена и значки", 20, true));
-        card.addView(body("Имя, которое ставишь в лаунчере, остаётся только на рабочем столе. Здесь имя и значок получают боковая панель, настройки и остальные, кто спрашивает систему. После этого обновления один раз перезагрузи телефон."));
+        card.addView(body("Имя и значок для Настроек, боковой панели, недавних и рабочего стола. После обновления смахни Настройки и перезапусти лаунчер кнопкой внизу. Остальным программам нужна одна перезагрузка телефона."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, AppAliasActivity.class)));
         card.addView(open, topGap());
