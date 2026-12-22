@@ -35,6 +35,8 @@ public final class ActionSize {
         }
         hookRowHeight(loader, "com.android.systemui.statusbar.notification.row.ExpandableNotificationRow");
         hookRowHeight(loader, "com.oplus.systemui.statusbar.notification.row.OplusExpandableNotificationRow");
+        hookActual(loader, "com.android.systemui.statusbar.notification.row.ExpandableNotificationRow");
+        hookActual(loader, "com.oplus.systemui.statusbar.notification.row.OplusExpandableNotificationRow");
         XposedBridge.log("SettingsPlus: ряды кнопок уведомлений, классов " + hooked);
     }
 
@@ -114,19 +116,16 @@ public final class ActionSize {
         if (each < px(row, 36)) {
             return;
         }
-        int inset = px(row, 14);
+        int inset = px(row, 20);
         int top = row.getPaddingTop();
-        int maxBottom = row.getHeight() - inset;
-        if (maxBottom - top < px(row, 32)) {
-            inset = px(row, 6);
-            maxBottom = row.getHeight() - inset;
+        int room = row.getHeight() - inset - top;
+        if (room < px(row, 32)) {
+            inset = px(row, 8);
+            room = row.getHeight() - inset - top;
         }
         int wantH = px(row, modeDp);
-        int buttonH = Math.min(wantH, maxBottom - top);
-        int extra = Math.max(0, wantH + inset - (row.getHeight() - top));
-        if (extra > 0) {
-            growCard(row, extra);
-        }
+        int buttonH = Math.min(wantH, Math.max(px(row, 28), room));
+        markCard(row);
         boolean rtl = row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         int x = rtl ? row.getWidth() - row.getPaddingRight() : row.getPaddingLeft();
         int bottom = top + buttonH;
@@ -169,7 +168,6 @@ public final class ActionSize {
                         View.MeasureSpec.makeMeasureSpec(Math.max(1, bottom - top), View.MeasureSpec.EXACTLY));
                 child.layout(left, top, right, bottom);
             }
-            reveal(row);
         } finally {
             BUSY.set(Boolean.FALSE);
         }
@@ -326,6 +324,61 @@ public final class ActionSize {
         }
     }
 
+    private static void markCard(View row) {
+        View card = findCard(row);
+        if (card == null) {
+            return;
+        }
+        int extra = cardExtra(card);
+        if (extra <= 0) {
+            card.setTag(CARD, null);
+            return;
+        }
+        card.setTag(CARD, Integer.valueOf(extra));
+    }
+
+    private static int need(View view) {
+        Object tag = view.getTag(CARD);
+        if (!(tag instanceof Integer)) {
+            return 0;
+        }
+        return Math.max(0, ((Integer) tag).intValue());
+    }
+
+    private static void hookActual(ClassLoader loader, String name) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass(name, loader);
+            XposedBridge.hookAllMethods(clazz, "setActualHeight", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof View) || param.args == null || param.args.length == 0) {
+                            return;
+                        }
+                        if (!(param.args[0] instanceof Integer)) {
+                            return;
+                        }
+                        View view = (View) param.thisObject;
+                        int extra = need(view);
+                        if (extra <= 0) {
+                            return;
+                        }
+                        if (view == JUST.get()) {
+                            JUST.set(null);
+                            return;
+                        }
+                        int incoming = ((Integer) param.args[0]).intValue();
+                        param.args[0] = Integer.valueOf(incoming + extra);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static final ThreadLocal<View> JUST = new ThreadLocal<View>();
+
     /** Раскрытая карточка выше, чтобы низ кнопок оставался внутри скругления. */
     private static void hookRowHeight(ClassLoader loader, String name) {
         try {
@@ -338,17 +391,11 @@ public final class ActionSize {
                             return;
                         }
                         View view = (View) param.thisObject;
-                        int extra = 0;
-                        Object tag = view.getTag(CARD);
-                        if (tag instanceof Integer) {
-                            extra = ((Integer) tag).intValue();
-                        }
-                        if (expanded(view)) {
-                            extra = Math.max(extra, cardExtra(view));
-                        }
+                        int extra = need(view);
                         if (extra <= 0) {
                             return;
                         }
+                        JUST.set(view);
                         param.setResult(Integer.valueOf(((Integer) param.getResult()).intValue() + extra));
                     } catch (Throwable ignored) {
                     }
@@ -375,13 +422,13 @@ public final class ActionSize {
     private static int cardExtra(View view) {
         int mode = minDp();
         if (mode >= 64) {
-            return px(view, 36);
+            return px(view, 48);
         }
         if (mode >= 56) {
-            return px(view, 24);
+            return px(view, 36);
         }
         if (mode >= 48) {
-            return px(view, 16);
+            return px(view, 28);
         }
         return 0;
     }

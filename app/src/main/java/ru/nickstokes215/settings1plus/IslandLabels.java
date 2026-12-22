@@ -27,8 +27,8 @@ public final class IslandLabels {
             new Row(0, "island_call_on", "island_call", "Звонок", "Звонок", "звонок"),
             new Row(1, "island_vib_on", "island_vib", "Вибрировать", "Вибрация", "вибрировать"),
             new Row(2, "island_mute_on", "island_mute", "Без звука", "Тишина", "без звука"),
-            new Row(3, "island_bat_on", "island_bat", "Низкий заряд", "Батарея", "низкий заряд"),
-            new Row(4, "island_chg_on", "island_chg", "Идёт зарядка", "Зарядка", "идёт зарядка", "идет зарядка")
+            new Row(3, "island_bat_on", "island_bat", "Низкий заряд", "Батарея", "низкий заряд", "низкий заряд батареи"),
+            new Row(4, "island_chg_on", "island_chg", "Идёт зарядка", "Зарядка", "идёт зарядка", "идет зарядка", "идет зарядку", "идёт зарядку")
     };
 
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
@@ -188,10 +188,70 @@ public final class IslandLabels {
     }
 
     private static void rewriteDraw(XC_MethodHook.MethodHookParam param) {
+        Object[] args = param.args;
+        if (args == null || args.length == 0 || args[0] == null) {
+            return;
+        }
+        if (chargeFamily(drawnPiece(args)) && (drawingTop() || !drawingShade())) {
+            applyDrawn(param);
+            return;
+        }
         if (drawingShade() || drawingMuteShade()) {
             forceMuteOriginal(param);
             return;
         }
+        applyDrawn(param);
+    }
+
+    /** Кусок, который сейчас рисуют. Нужен, чтобы «Идет Зарядка» не терялась. */
+    private static String drawnPiece(Object[] args) {
+        if (args[0] instanceof String || (args[0] instanceof CharSequence && !(args[0] instanceof char[]))) {
+            if (args[0] instanceof CharSequence && args.length >= 3
+                    && args[1] instanceof Integer && args[2] instanceof Integer) {
+                CharSequence cs = (CharSequence) args[0];
+                int start = ((Integer) args[1]).intValue();
+                int end = ((Integer) args[2]).intValue();
+                if (start >= 0 && end > start && end <= cs.length()) {
+                    return cs.subSequence(start, end).toString();
+                }
+            }
+            return args[0].toString();
+        }
+        if (args[0] instanceof char[] && args.length >= 3
+                && args[1] instanceof Integer && args[2] instanceof Integer) {
+            int start = ((Integer) args[1]).intValue();
+            int count = ((Integer) args[2]).intValue();
+            char[] text = (char[]) args[0];
+            if (count > 0 && start >= 0 && start + count <= text.length && count <= 64) {
+                return new String(text, start, count);
+            }
+        }
+        return null;
+    }
+
+    private static boolean chargeFamily(String raw) {
+        if (raw == null) {
+            return false;
+        }
+        int index = indexOf(raw, -1);
+        return index == 3 || index == 4;
+    }
+
+    private static boolean drawingTop() {
+        ArrayList<View> stack = DRAWING.get();
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            View view = stack.get(i);
+            if (view != null && (topCapsule(view) || islandNamed(view))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void applyDrawn(XC_MethodHook.MethodHookParam param) {
         Object[] args = param.args;
         if (args == null || args.length == 0 || args[0] == null) {
             return;
@@ -210,7 +270,7 @@ public final class IslandLabels {
             int start = ((Integer) args[1]).intValue();
             int count = ((Integer) args[2]).intValue();
             char[] text = (char[]) args[0];
-            if (count <= 0 || count > 24 || start < 0 || start + count > text.length) {
+            if (count <= 0 || count > 64 || start < 0 || start + count > text.length) {
                 return;
             }
             String next = swap(new String(text, start, count));
@@ -231,7 +291,7 @@ public final class IslandLabels {
             if (args.length >= 3 && args[1] instanceof Integer && args[2] instanceof Integer) {
                 int start = ((Integer) args[1]).intValue();
                 int end = ((Integer) args[2]).intValue();
-                if (start != 0 || end != cs.length() || end <= 0 || end > 24) {
+                if (start < 0 || end > cs.length() || end <= start || end - start > 64) {
                     return;
                 }
                 String next = swap(cs.toString());
@@ -258,13 +318,7 @@ public final class IslandLabels {
             return null;
         }
         int n = raw.length();
-        if (n == 0 || n > 24) {
-            return null;
-        }
-        char c = raw.charAt(0);
-        if (c != 'З' && c != 'В' && c != 'Б' && c != 'Н' && c != 'И'
-                && c != 'з' && c != 'в' && c != 'б' && c != 'н' && c != 'и'
-                && c != 'Т' && c != 'т') {
+        if (n == 0 || n > 64) {
             return null;
         }
         int index = indexOf(raw, -1);
@@ -303,7 +357,7 @@ public final class IslandLabels {
             return;
         }
         String raw = now.toString();
-        if (raw.length() == 0 || raw.length() > 40) {
+        if (raw.length() == 0 || raw.length() > 64) {
             return;
         }
         int index = indexOf(raw, -1);
@@ -341,7 +395,7 @@ public final class IslandLabels {
         }
         TextView view = (TextView) param.thisObject;
         String raw = param.args[0].toString();
-        if (raw.length() == 0 || raw.length() > 40) {
+        if (raw.length() == 0 || raw.length() > 64) {
             return;
         }
         int tagged = -1;
@@ -698,7 +752,9 @@ public final class IslandLabels {
     }
 
     private static String norm(String raw) {
-        return raw.replace('\u00a0', ' ').replace('\n', ' ').trim().toLowerCase(Locale.ROOT);
+        String plain = raw.replace('\u00a0', ' ').replace('\u202f', ' ').replace('\n', ' ')
+                .replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
+        return plain;
     }
 
     private static String flag(String key, String fallback) {
@@ -821,15 +877,24 @@ public final class IslandLabels {
 
         boolean hit(String raw) {
             String plain = norm(raw);
-            if (plain.equals(key) || plain.equals(norm(original)) || plain.equals(norm(fallback))) {
-                return true;
-            }
-            if (extra != null) {
+            boolean hit = plain.equals(key) || plain.equals(norm(original)) || plain.equals(norm(fallback));
+            if (!hit && extra != null) {
                 for (int i = 0; i < extra.length; i++) {
-                    if (plain.equals(extra[i])) {
-                        return true;
+                    if (plain.equals(norm(extra[i]))) {
+                        hit = true;
+                        break;
                     }
                 }
+            }
+            if (!hit && index == 3 && plain.contains("низк") && plain.contains("заряд")) {
+                hit = true;
+            }
+            if (!hit && index == 4 && plain.contains("заряд")
+                    && (plain.contains("идет") || plain.contains("идёт") || plain.equals("зарядка"))) {
+                hit = true;
+            }
+            if (hit) {
+                return true;
             }
             String custom = flag(textKey, "");
             if (custom.length() > 0 && plain.equals(norm(custom))) {
