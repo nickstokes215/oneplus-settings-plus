@@ -30,7 +30,7 @@ public final class SideAll {
                     if (param.thisObject instanceof TextView) {
                         TextView view = (TextView) param.thisObject;
                         hideIfAll(view);
-                        scaleLabel(view);
+                        schedule(view);
                     }
                 }
             });
@@ -43,13 +43,43 @@ public final class SideAll {
                     if (param.thisObject instanceof TextView) {
                         TextView view = (TextView) param.thisObject;
                         hideIfAll(view);
-                        scaleLabel(view);
+                        schedule(view);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        try {
+            Class<?> viewClass = XposedHelpers.findClass("android.view.View", loader);
+            XposedBridge.hookAllMethods(viewClass, "onLayout", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.thisObject instanceof TextView) {
+                        scaleLabel((TextView) param.thisObject);
                     }
                 }
             });
         } catch (Throwable ignored) {
         }
         XposedBridge.log((String) "SettingsPlus: боковая панель");
+    }
+
+    /** Текст часто ставят раньше, чем у ячейки есть ширина. Повтор после раскладки ловит все кнопки, не только первую. */
+    private static void schedule(TextView view) {
+        view.post(new Runnable() {
+            @Override
+            public void run() {
+                scaleLabel(view);
+                if (view.getWidth() == 0) {
+                    view.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            scaleLabel(view);
+                        }
+                    });
+                }
+            }
+        });
     }
 
     /** Подпись рядом со значком. Исходный размер запоминается, чтобы шкала не сжималась повторно. */
@@ -82,13 +112,25 @@ public final class SideAll {
         if (value.length() == 0 || value.length() > 48) {
             return false;
         }
+        String lower = value.toLowerCase(java.util.Locale.ROOT);
+        if ("изменить".equals(lower) || "edit".equals(lower) || "готово".equals(lower) || "done".equals(lower)) {
+            return false;
+        }
+        int width = view.getWidth();
+        if (width <= 0 && view.getParent() instanceof View) {
+            width = ((View) view.getParent()).getWidth();
+        }
+        if (width > 0) {
+            int screen = view.getResources().getDisplayMetrics().widthPixels;
+            return width < screen / 2;
+        }
         ViewParent parent = view.getParent();
         if (parent instanceof ViewGroup && hasIcon((ViewGroup) parent, 0)) {
             return true;
         }
         if (parent != null && parent.getParent() instanceof ViewGroup) {
             ViewGroup up = (ViewGroup) parent.getParent();
-            if (up.getChildCount() <= 4 && hasIcon(up, 0)) {
+            if (up.getChildCount() <= 6 && hasIcon(up, 0)) {
                 return true;
             }
         }
