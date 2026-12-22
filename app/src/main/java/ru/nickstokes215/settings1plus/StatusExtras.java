@@ -41,6 +41,9 @@ public final class StatusExtras {
     private static final int LABEL = 0x51a71023;
     private static final int NOTICE = 0x51a71027;
     private static final int SONG = 0x51a71028;
+    private static final int NICON = 0x51a71029;
+    private static final int NROW = 0x51a7102a;
+    private static final int SONG_TEXT = 0x51a7102b;
 
     private static View chip;
     private static View barChip;
@@ -50,8 +53,9 @@ public final class StatusExtras {
     private static String lastPkg = "";
     private static long lastPkgAt;
     private static String flashPkg = "";
+    private static String flashKey = "";
     private static String flashTitle;
-    private static long flashUntil;
+    private static Object listener;
     private static boolean loopOn;
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static final int MARGIN = 0x51a71024;
@@ -276,7 +280,7 @@ public final class StatusExtras {
             if (!(saved instanceof Integer)) {
                 child.setTag(MARGIN, Integer.valueOf(lp.topMargin));
             }
-            if (lp.topMargin < base + extra) {
+            if (lp.topMargin != base + extra) {
                 lp.topMargin = base + extra;
                 child.setLayoutParams(lp);
             }
@@ -304,7 +308,28 @@ public final class StatusExtras {
                             @Override
                             protected void afterHookedMethod(MethodHookParam param) {
                                 try {
-                                    note(param.args);
+                                    note(param.thisObject, param.args);
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        String[] gone = new String[] { "onNotificationRemoved", "removeNotification" };
+        for (int i = 0; i < names.length; i++) {
+            try {
+                Class<?> clazz = XposedHelpers.findClass(names[i], loader);
+                for (int m = 0; m < gone.length; m++) {
+                    try {
+                        XposedBridge.hookAllMethods(clazz, gone[m], new XC_MethodHook() {
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam param) {
+                                try {
+                                    gone(param.args);
                                 } catch (Throwable ignored) {
                                 }
                             }
@@ -317,7 +342,14 @@ public final class StatusExtras {
         }
     }
 
-    private static void note(Object[] args) {
+    private static void note(Object host, Object[] args) {
+        if (host != null) {
+            try {
+                host.getClass().getMethod("getActiveNotifications");
+                listener = host;
+            } catch (Throwable ignored) {
+            }
+        }
         if (args == null || !"1".equals(flag("ticker_app", "0"))) {
             return;
         }
@@ -361,9 +393,52 @@ public final class StatusExtras {
             return;
         }
         flashPkg = sbn.getPackageName();
+        flashKey = sbn.getKey();
         flashTitle = title.toString();
-        flashUntil = SystemClock.uptimeMillis() + 120000L;
         MAIN.post(TICK);
+    }
+
+    private static void gone(Object[] args) {
+        if (args == null || flashKey == null || flashKey.length() == 0) {
+            return;
+        }
+        for (int i = 0; i < args.length; i++) {
+            Object arg = args[i];
+            if (!(arg instanceof android.service.notification.StatusBarNotification)) {
+                continue;
+            }
+            android.service.notification.StatusBarNotification sbn =
+                    (android.service.notification.StatusBarNotification) arg;
+            if (flashKey.equals(sbn.getKey())) {
+                flashTitle = null;
+                flashPkg = "";
+                flashKey = "";
+                MAIN.post(TICK);
+                return;
+            }
+        }
+    }
+
+    private static boolean alive(String key) {
+        if (listener == null || key == null || key.length() == 0) {
+            return true;
+        }
+        try {
+            Object got = XposedHelpers.callMethod(listener, "getActiveNotifications");
+            if (!(got instanceof android.service.notification.StatusBarNotification[])) {
+                return true;
+            }
+            android.service.notification.StatusBarNotification[] all =
+                    (android.service.notification.StatusBarNotification[]) got;
+            for (int i = 0; i < all.length; i++) {
+                if (all[i] != null && key.equals(all[i].getKey())) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Throwable ignored) {
+            return true;
+        }
     }
 
     private static boolean isMedia(android.app.Notification notification) {
@@ -425,9 +500,18 @@ public final class StatusExtras {
                     continue;
                 }
                 CharSequence title = meta.getText(android.media.MediaMetadata.METADATA_KEY_TITLE);
-                if (title != null && title.length() > 0) {
-                    return title.toString();
+                if (title == null || title.length() == 0) {
+                    continue;
                 }
+                String line = title.toString();
+                CharSequence artist = meta.getText(android.media.MediaMetadata.METADATA_KEY_ARTIST);
+                if (artist == null || artist.length() == 0) {
+                    artist = meta.getText(android.media.MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
+                }
+                if (artist != null && artist.length() > 0 && !line.equals(artist.toString())) {
+                    line = line + " | " + artist.toString();
+                }
+                return line;
             }
         } catch (Throwable ignored) {
         }
@@ -459,7 +543,17 @@ public final class StatusExtras {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         textLp.leftMargin = Math.round(6f * density);
         row.addView(label, textLp);
+        row.setPadding(0, 3, 0, 0);
         box.addView(row);
+        LinearLayout noticeRow = new LinearLayout(context);
+        noticeRow.setId(NROW);
+        noticeRow.setOrientation(LinearLayout.HORIZONTAL);
+        noticeRow.setGravity(Gravity.CENTER_VERTICAL);
+        noticeRow.setVisibility(View.GONE);
+        ImageView noticeIcon = new ImageView(context);
+        noticeIcon.setId(NICON);
+        int small = Math.round(14f * density);
+        noticeRow.addView(noticeIcon, new LinearLayout.LayoutParams(small, small));
         TextView notice = new TextView(context);
         notice.setId(NOTICE);
         notice.setSingleLine(true);
@@ -467,23 +561,47 @@ public final class StatusExtras {
         notice.setTextColor(0xE6FFFFFF);
         notice.setTextSize(TypedValue.COMPLEX_UNIT_PX, 12f * density);
         notice.setMaxWidth(Math.round(maxDp * density));
-        notice.setVisibility(View.GONE);
         LinearLayout.LayoutParams noticeLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        noticeLp.topMargin = Math.round(1f * density);
-        box.addView(notice, noticeLp);
+        noticeLp.leftMargin = Math.round(6f * density);
+        noticeRow.addView(notice, noticeLp);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = Math.round(2f * density);
+        box.addView(noticeRow, rowLp);
+        LinearLayout songRow = new LinearLayout(context);
+        songRow.setId(SONG);
+        songRow.setOrientation(LinearLayout.HORIZONTAL);
+        songRow.setGravity(Gravity.CENTER_VERTICAL);
+        songRow.setVisibility(View.GONE);
+        TextView badge = new TextView(context);
+        badge.setText("\uD83C\uDFBC");
+        badge.setTextColor(Color.WHITE);
+        badge.setGravity(Gravity.CENTER);
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_PX, 11f * density);
+        int frame = Math.round(16f * density);
+        android.graphics.drawable.GradientDrawable stroke = new android.graphics.drawable.GradientDrawable();
+        stroke.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        stroke.setCornerRadius(4f * density);
+        stroke.setColor(0x00000000);
+        stroke.setStroke(Math.max(1, Math.round(density)), 0xE6FFFFFF);
+        badge.setBackground(stroke);
+        songRow.addView(badge, new LinearLayout.LayoutParams(frame, frame));
         TextView song = new TextView(context);
-        song.setId(SONG);
+        song.setId(SONG_TEXT);
         song.setSingleLine(true);
         song.setEllipsize(TextUtils.TruncateAt.END);
         song.setTextColor(0xE6FFFFFF);
         song.setTextSize(TypedValue.COMPLEX_UNIT_PX, 12f * density);
         song.setMaxWidth(Math.round(maxDp * density));
-        song.setVisibility(View.GONE);
+        LinearLayout.LayoutParams songTextLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        songTextLp.leftMargin = Math.round(6f * density);
+        songRow.addView(song, songTextLp);
         LinearLayout.LayoutParams songLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        songLp.topMargin = Math.round(1f * density);
-        box.addView(song, songLp);
+        songLp.topMargin = Math.round(2f * density);
+        box.addView(songRow, songLp);
         return box;
     }
 
@@ -522,26 +640,39 @@ public final class StatusExtras {
             hide(chip);
             return;
         }
-        if (flashTitle != null && SystemClock.uptimeMillis() < flashUntil) {
-            TextView notice = chip.findViewById(NOTICE);
-            if (notice != null) {
+        if (flashTitle != null && !alive(flashKey)) {
+            flashTitle = null;
+            flashPkg = "";
+            flashKey = "";
+        }
+        View noticeRow = chip.findViewById(NROW);
+        TextView notice = chip.findViewById(NOTICE);
+        ImageView noticeIcon = chip.findViewById(NICON);
+        if (noticeRow != null && notice != null) {
+            if (flashTitle != null && flashTitle.length() > 0) {
                 notice.setText(flashTitle);
-                notice.setVisibility(View.VISIBLE);
-            }
-        } else {
-            TextView notice = chip.findViewById(NOTICE);
-            if (notice != null) {
-                notice.setVisibility(View.GONE);
+                if (noticeIcon != null && flashPkg.length() > 0) {
+                    try {
+                        android.content.pm.PackageManager pm = context.getPackageManager();
+                        noticeIcon.setImageDrawable(pm.getApplicationIcon(flashPkg));
+                    } catch (Throwable ignored) {
+                        noticeIcon.setImageDrawable(null);
+                    }
+                }
+                noticeRow.setVisibility(View.VISIBLE);
+            } else {
+                noticeRow.setVisibility(View.GONE);
             }
         }
-        TextView songView = chip.findViewById(SONG);
+        View songRow = chip.findViewById(SONG);
+        TextView songText = chip.findViewById(SONG_TEXT);
         String song = playing(context);
-        if (songView != null) {
+        if (songRow != null && songText != null) {
             if (song != null && song.length() > 0) {
-                songView.setText("\uD83C\uDFBC " + song);
-                songView.setVisibility(View.VISIBLE);
+                songText.setText(song);
+                songRow.setVisibility(View.VISIBLE);
             } else {
-                songView.setVisibility(View.GONE);
+                songRow.setVisibility(View.GONE);
             }
         }
         String pkg = foreground(context);
@@ -563,6 +694,26 @@ public final class StatusExtras {
             }
         }
         chip.setVisibility(View.VISIBLE);
+        fitBelow();
+    }
+
+    private static void fitBelow() {
+        if (chip == null || !(chip.getParent() instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup group = (ViewGroup) chip.getParent();
+        if (group instanceof LinearLayout
+                && ((LinearLayout) group).getOrientation() == LinearLayout.VERTICAL) {
+            return;
+        }
+        chip.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int height = chip.getMeasuredHeight();
+        if (height <= 0) {
+            return;
+        }
+        pushContent(group, height + Math.round(4f * density(chip)));
     }
 
     private static String foreground(Context context) {
@@ -585,12 +736,14 @@ public final class StatusExtras {
         ViewGroup group = (ViewGroup) row;
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
+            int childId = child.getId();
+            if (childId == NOTICE || childId == SONG || childId == NROW
+                    || childId == SONG_TEXT || childId == NICON) {
+                continue;
+            }
             if (child instanceof ImageView) {
                 ((ImageView) child).setImageDrawable(drawable);
             } else if (child instanceof TextView) {
-                if (child.getId() == NOTICE || child.getId() == SONG) {
-                    continue;
-                }
                 ((TextView) child).setText(name == null ? "" : name.toString());
             } else if (child instanceof ViewGroup) {
                 fill(child, name, drawable);
