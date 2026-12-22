@@ -5,6 +5,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.TextView;
 
 import de.robv.android.xposed.XC_MethodHook;
@@ -12,12 +13,14 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
 /**
- * Кнопки действий в шторке делят ширину карточки поровну.
- * Две кнопки — по половине, три — по трети. Чуть выше, без масштаба и без обрезки текста.
+ * Кнопки действий делят ширину карточки поровну и растут по высоте выбранного режима.
+ * Карточка уведомления подрастает на ту же величину, чтобы кнопки не наезжали и не обрезались.
  */
 public final class ActionSize {
 
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
+    private static final int ROW = 0x51a71026;
+    private static final int CARD = 0x51a71027;
 
     private ActionSize() {
     }
@@ -36,7 +39,35 @@ public final class ActionSize {
     private static boolean hookList(ClassLoader loader, String name) {
         try {
             Class<?> clazz = XposedHelpers.findClass(name, loader);
-            XC_MethodHook spread = new XC_MethodHook() {
+            XposedBridge.hookAllMethods(clazz, "onMeasure", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof View) || param.args == null || param.args.length < 2) {
+                            return;
+                        }
+                        if (!(param.args[1] instanceof Integer)) {
+                            return;
+                        }
+                        View view = (View) param.thisObject;
+                        int want = px(view, minDp());
+                        if (want <= 0) {
+                            return;
+                        }
+                        raise(view, "mRegularHeight", want);
+                        raise(view, "mEmphasizedHeight", want);
+                        int spec = ((Integer) param.args[1]).intValue();
+                        int size = View.MeasureSpec.getSize(spec);
+                        int mode = View.MeasureSpec.getMode(spec);
+                        if (mode == View.MeasureSpec.UNSPECIFIED || size < want) {
+                            param.args[1] = Integer.valueOf(
+                                    View.MeasureSpec.makeMeasureSpec(want, View.MeasureSpec.EXACTLY));
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            XposedBridge.hookAllMethods(clazz, "onLayout", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     try {
@@ -46,8 +77,7 @@ public final class ActionSize {
                     } catch (Throwable ignored) {
                     }
                 }
-            };
-            XposedBridge.hookAllMethods(clazz, "onLayout", spread);
+            });
             return true;
         } catch (Throwable ignored) {
             return false;
@@ -58,7 +88,8 @@ public final class ActionSize {
         if (Boolean.TRUE.equals(BUSY.get())) {
             return;
         }
-        if (minDp() <= 0 || row.getWidth() <= 0 || row.getHeight() <= 0) {
+        int modeDp = minDp();
+        if (modeDp <= 0 || row.getWidth() <= 0 || row.getHeight() <= 0) {
             return;
         }
         int count = 0;
@@ -74,12 +105,28 @@ public final class ActionSize {
         int gap = px(row, 8);
         int innerW = row.getWidth() - row.getPaddingLeft() - row.getPaddingRight();
         int innerH = row.getHeight() - row.getPaddingTop() - row.getPaddingBottom();
-        if (innerW < px(row, 48) || innerH < px(row, 24)) {
+        if (innerW < px(row, 48) || innerH < px(row, 16)) {
             return;
         }
         int each = (innerW - gap * Math.max(0, count - 1)) / count;
         if (each < px(row, 36)) {
             return;
+        }
+        int wantH = Math.max(innerH, px(row, modeDp));
+        int extra = wantH - innerH;
+        if (extra > 0) {
+            Integer marked = row.getTag(ROW) instanceof Integer ? (Integer) row.getTag(ROW) : 0;
+            if (marked != extra) {
+                row.setTag(ROW, Integer.valueOf(extra));
+                row.setClipChildren(false);
+                row.setBottom(row.getBottom() + extra);
+                growCard(row, extra);
+                innerH = wantH;
+            } else if (row.getHeight() >= wantH) {
+                innerH = row.getHeight() - row.getPaddingTop() - row.getPaddingBottom();
+            } else {
+                innerH = wantH;
+            }
         }
         boolean rtl = row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         int x = rtl ? row.getWidth() - row.getPaddingRight() : row.getPaddingLeft();
@@ -113,17 +160,98 @@ public final class ActionSize {
                     text.setSingleLine(true);
                     text.setEllipsize(TextUtils.TruncateAt.END);
                     int side = px(row, 10);
-                    if (text.getPaddingLeft() != side || text.getPaddingTop() != 0) {
-                        text.setPadding(side, 0, side, 0);
-                    }
+                    text.setPadding(side, 0, side, 0);
                 }
                 child.measure(
-                        View.MeasureSpec.makeMeasureSpec(each, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(innerH, View.MeasureSpec.EXACTLY));
+                        View.MeasureSpec.makeMeasureSpec(Math.max(1, right - left), View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(Math.max(1, bottom - top), View.MeasureSpec.EXACTLY));
                 child.layout(left, top, right, bottom);
             }
         } finally {
             BUSY.set(Boolean.FALSE);
+        }
+    }
+
+    /** Карточка уведомления становится выше на ту же величину, что и кнопки. */
+    private static void growCard(View row, int extra) {
+        if (extra <= 0) {
+            return;
+        }
+        View host = row;
+        ViewParent parent = row.getParent();
+        int guard = 0;
+        while (parent instanceof View && guard < 10) {
+            View view = (View) parent;
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                group.setClipChildren(false);
+                group.setClipToPadding(false);
+            }
+            String name = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            host = view;
+            if (name.contains("expandable") || name.contains("notificationrow")) {
+                break;
+            }
+            if (name.contains("stackscroll") || name.contains("notificationscroll")) {
+                break;
+            }
+            parent = view.getParent();
+            guard++;
+        }
+        Integer marked = host.getTag(CARD) instanceof Integer ? (Integer) host.getTag(CARD) : 0;
+        if (marked >= extra) {
+            return;
+        }
+        int add = extra - marked;
+        host.setTag(CARD, Integer.valueOf(extra));
+        boolean raised = false;
+        try {
+            Object actual = XposedHelpers.callMethod(host, "getActualHeight");
+            if (actual instanceof Integer) {
+                int next = ((Integer) actual).intValue() + add;
+                try {
+                    XposedHelpers.callMethod(host, "setActualHeight", Integer.valueOf(next), Boolean.TRUE);
+                } catch (Throwable ignored) {
+                    XposedHelpers.callMethod(host, "setActualHeight", Integer.valueOf(next));
+                }
+                raised = true;
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!raised) {
+            int next = Math.max(host.getHeight(), 0) + add;
+            host.setMinimumHeight(next);
+            ViewGroup.LayoutParams lp = host.getLayoutParams();
+            if (lp != null && lp.height > 0) {
+                lp.height = lp.height + add;
+                host.setLayoutParams(lp);
+            }
+        }
+        try {
+            XposedHelpers.callMethod(host, "notifyHeightChanged", Boolean.FALSE);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void raise(View view, String field, int want) {
+        try {
+            java.lang.reflect.Field found = null;
+            Class<?> type = view.getClass();
+            while (type != null && found == null) {
+                try {
+                    found = type.getDeclaredField(field);
+                } catch (Throwable ignored) {
+                    type = type.getSuperclass();
+                }
+            }
+            if (found == null) {
+                return;
+            }
+            found.setAccessible(true);
+            if (found.getInt(view) != want) {
+                found.setInt(view, want);
+            }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -137,6 +265,9 @@ public final class ActionSize {
     }
 
     private static int px(View view, int dp) {
+        if (dp <= 0) {
+            return 0;
+        }
         return Math.round(TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, dp, view.getResources().getDisplayMetrics()));
     }
