@@ -122,6 +122,12 @@ public final class ActionSize {
             }
         }
         int innerW = rightEdge - leftEdge;
+        if (row.getResources().getConfiguration().screenWidthDp >= 600 && innerW > px(row, 480)) {
+            int extra = innerW - px(row, 480);
+            leftEdge += extra / 2;
+            rightEdge -= extra / 2;
+            innerW = rightEdge - leftEdge;
+        }
         int gap = px(row, 8);
         if (innerW < px(row, 48)) {
             return;

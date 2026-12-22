@@ -58,7 +58,6 @@ public final class StatusExtras {
     private static Object listener;
     private static boolean loopOn;
     private static boolean panelOpen;
-    private static final int CLOCK_BASE = 0x51a71030;
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static final int MARGIN = 0x51a71024;
     private static long prefsAt;
@@ -96,6 +95,7 @@ public final class StatusExtras {
         hookNotices(loader);
         hookQs(loader);
         hookDate(loader);
+        hookTiles(loader);
         hookCast(loader);
         XposedBridge.log("SettingsPlus: тикер и трансляция слушаются");
     }
@@ -246,11 +246,12 @@ public final class StatusExtras {
             return;
         }
         float density = density(host);
-        chip = buildChip(host.getContext(), density, CHIP, 16f, 13f, 240f);
+        boolean wide = wide(host);
+        chip = buildChip(host.getContext(), density, CHIP, 16f, 13f, wide ? 460f : 240f);
         try {
             ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.leftMargin = Math.round(16f * density);
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = Math.round((wide ? 8f : 16f) * density);
             lp.topMargin = Math.round(6f * density);
             lp.bottomMargin = Math.round(2f * density);
             group.addView(chip, 0, lp);
@@ -527,7 +528,7 @@ public final class StatusExtras {
         box.setId(id);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setVisibility(View.GONE);
-        box.setPadding(Math.round(22f * density), 0, Math.round(8f * density), 0);
+        box.setPadding(Math.round((widePad(context) ? 28f : 22f) * density), 3, Math.round(8f * density), 0);
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -547,7 +548,7 @@ public final class StatusExtras {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         textLp.leftMargin = Math.round(6f * density);
         row.addView(label, textLp);
-        row.setPadding(0, 3, 0, 0);
+        row.setPadding(0, 0, 0, 0);
         box.addView(row);
         LinearLayout noticeRow = new LinearLayout(context);
         noticeRow.setId(NROW);
@@ -784,13 +785,9 @@ public final class StatusExtras {
             TextView text = (TextView) node;
             CharSequence raw = text.getText();
             String value = raw == null ? "" : raw.toString().trim();
-            if (value.matches("\\d{1,2}:\\d{2}:\\d{2}")) {
-                scaleClock(text);
-            } else {
-                writeFullDate(text);
-                if (paintTraffic(text, value)) {
-                    panelOpen = true;
-                }
+            writeFullDate(text);
+            if (paintTraffic(text, value)) {
+                panelOpen = true;
             }
         }
         if (!(node instanceof ViewGroup) || !node.isShown()) {
@@ -817,31 +814,69 @@ public final class StatusExtras {
         return false;
     }
 
-    private static void scaleClock(TextView view) {
-        String mode = flag("shade_clock", "100");
-        float factor = 1f;
-        if ("106".equals(mode)) {
-            factor = 1.06f;
-        } else if ("112".equals(mode)) {
-            factor = 1.12f;
-        } else if ("118".equals(mode)) {
-            factor = 1.18f;
-        }
-        float density = density(view);
-        Object saved = view.getTag(CLOCK_BASE);
-        float base;
-        if (saved instanceof Float) {
-            base = ((Float) saved).floatValue();
-        } else {
-            base = view.getTextSize();
-            if (base < 15f * density) {
-                return;
+    private static boolean wide(View view) {
+        android.content.res.Configuration configuration = view.getResources().getConfiguration();
+        return configuration.screenWidthDp >= 600 && configuration.screenHeightDp >= 500;
+    }
+
+    private static boolean widePad(Context context) {
+        android.content.res.Configuration configuration = context.getResources().getConfiguration();
+        return configuration.screenWidthDp >= 600 && configuration.screenHeightDp >= 500;
+    }
+
+    private static void hookTiles(ClassLoader loader) {
+        String[] names = new String[] {
+                "com.android.systemui.qs.TileLayout",
+                "com.android.systemui.qs.PagedTileLayout",
+                "com.oplus.systemui.qs.OplusTileLayout",
+                "com.oplus.systemui.qs.OplusQSTileLayout"
+        };
+        String[] methods = new String[] {"updateResources", "onConfigurationChanged", "onFinishInflate"};
+        for (int i = 0; i < names.length; i++) {
+            try {
+                Class<?> clazz = XposedHelpers.findClass(names[i], loader);
+                for (int m = 0; m < methods.length; m++) {
+                    try {
+                        XposedBridge.hookAllMethods(clazz, methods[m], new XC_MethodHook() {
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam param) {
+                                applyColumns(param.thisObject);
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } catch (Throwable ignored) {
             }
-            view.setTag(CLOCK_BASE, Float.valueOf(base));
         }
-        float want = base * factor;
-        if (Math.abs(view.getTextSize() - want) > 0.4f) {
-            view.setTextSize(TypedValue.COMPLEX_UNIT_PX, want);
+    }
+
+    private static void applyColumns(Object layout) {
+        int want = 0;
+        String raw = flag("qs_cols", "0");
+        if ("2".equals(raw)) {
+            want = 2;
+        } else if ("3".equals(raw)) {
+            want = 3;
+        }
+        if (want < 2 || layout == null) {
+            return;
+        }
+        setInt(layout, "mColumns", want);
+        setInt(layout, "mResourceColumns", want);
+    }
+
+    private static void setInt(Object target, String name, int value) {
+        Class<?> type = target.getClass();
+        while (type != null) {
+            try {
+                java.lang.reflect.Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                field.setInt(target, value);
+                return;
+            } catch (Throwable ignored) {
+                type = type.getSuperclass();
+            }
         }
     }
 
@@ -853,7 +888,10 @@ public final class StatusExtras {
         view.getLocationOnScreen(point);
         int width = view.getResources().getDisplayMetrics().widthPixels;
         int height = view.getResources().getDisplayMetrics().heightPixels;
-        boolean onPanel = point[0] > width * 0.28f && point[1] > 0 && point[1] < height * 0.42f;
+        boolean wide = wide(view);
+        boolean onPanel = wide
+                ? point[0] > width * 0.42f && point[1] > 0 && point[1] < height * 0.55f
+                : point[0] > width * 0.28f && point[1] > 0 && point[1] < height * 0.42f;
         if (!onPanel) {
             return false;
         }
@@ -880,6 +918,7 @@ public final class StatusExtras {
             view.setMaxLines(2);
             view.setEllipsize(null);
             view.setHorizontallyScrolling(false);
+            view.setMaxWidth(Math.round((wide(view) ? 360f : 210f) * density(view)));
         } else {
             if (parts[0] == null && parts[1] == null) {
                 return true;
@@ -990,7 +1029,8 @@ public final class StatusExtras {
         }
         view.setEllipsize(null);
         view.setSingleLine(true);
-        view.setMaxWidth(Math.round(view.getResources().getDisplayMetrics().widthPixels * 0.72f));
+        float fraction = wide(view) ? 0.42f : 0.72f;
+        view.setMaxWidth(Math.round(view.getResources().getDisplayMetrics().widthPixels * fraction));
         view.setText(full);
     }
 

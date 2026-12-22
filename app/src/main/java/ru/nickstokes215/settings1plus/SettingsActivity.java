@@ -2877,14 +2877,11 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Тикер", 20, true));
-        card.addView(body("Только шапка шторки. Имя обычного размера. В обычной шторке две строки: уведомление важнее, музыка ждёт. Третья выходит только на раскрытой панели быстрых настроек, там где справа бежит строка трафика. Часы с секундами можно чуть увеличить. Строку трафика можно оставить как есть, оставить день или месяц, собрать обе в одну или разложить на две. Подписи перед числами правятся."));
+        card.addView(body("Только шапка шторки. Имя обычного размера. В обычной шторке две строки: уведомление важнее, музыка ждёт. Третья выходит только на раскрытой панели, там где виден трафик. На внутреннем экране строки остаются слева и не залезают на трафик справа. Полная дата короче по ширине, чтобы не пересекать центр. Часы с секундами не трогаем: их размер уже держит другой мод."));
         card.addView(flagSwitch("ticker_app", "Тикер"), topGap());
         card.addView(flagSwitch("ticker_note", "Уведомление под именем"), topGap());
         card.addView(flagSwitch("ticker_music", "Музыка под именем"), topGap());
         card.addView(flagSwitch("shade_date", "Полная дата"), topGap());
-        choiceRow(card, "Часы с секундами", "shade_clock", "100",
-                new String[] {"100", "106", "112", "118"},
-                new String[] {"Как есть", "Чуть", "Ещё", "Больше"});
         choiceRow(card, "Строка трафика", "traffic_mode", "off",
                 new String[] {"off", "day", "month", "both", "lines"},
                 new String[] {"Как есть", "День", "Месяц", "Оба", "2 строки"});
@@ -2896,6 +2893,10 @@ public class SettingsActivity extends Activity {
         EditText month = field(TargetStore.get(this, "traffic_month", "В этом месяце: "));
         remember(month, "traffic_month");
         card.addView(month, topGap());
+        card.addView(body("Плитки, в том числе сторонние, стоят в одной сетке. «Шире» оставляет три в ряд, «Вдвое» — две, каждая становится шире. Отдельный квадрат 2×2 сетка OxygenOS не умеет: он ломает ряды, поэтому его нет."));
+        choiceRow(card, "Ширина плиток", "qs_cols", "0",
+                new String[] {"0", "3", "2"},
+                new String[] {"Как есть", "Шире", "Вдвое"});
         return card;
     }
 
