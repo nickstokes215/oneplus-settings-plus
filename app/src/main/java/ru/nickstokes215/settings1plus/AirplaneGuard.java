@@ -18,7 +18,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import de.robv.android.xposed.XC_MethodHook;
@@ -204,21 +203,21 @@ public final class AirplaneGuard {
         body.setLineSpacing(dp(activity, 3), 1f);
         panel.addView(body);
 
-        final CheckBox cellBox = kind == Kind.AIR && enabling ? radioBox(activity, "Сотовая связь", prefOn(activity, "air_cell"), onSurface) : null;
-        final CheckBox wifiBox = kind == Kind.AIR && enabling ? radioBox(activity, "Wi-Fi", prefOn(activity, "air_wifi"), onSurface) : null;
-        final CheckBox btBox = kind == Kind.AIR && enabling ? radioBox(activity, "Bluetooth", prefOn(activity, "air_bt"), onSurface) : null;
-        final CheckBox nfcBox = kind == Kind.AIR && enabling ? radioBox(activity, "NFC", prefOn(activity, "air_nfc"), onSurface) : null;
+        final TextView cellBox = kind == Kind.AIR && enabling ? radioRow(activity, "Сотовая связь", prefOn(activity, "air_cell"), onSurface, accentFill, accent, stroke) : null;
+        final TextView wifiBox = kind == Kind.AIR && enabling ? radioRow(activity, "Wi-Fi", prefOn(activity, "air_wifi"), onSurface, accentFill, accent, stroke) : null;
+        final TextView btBox = kind == Kind.AIR && enabling ? radioRow(activity, "Bluetooth", prefOn(activity, "air_bt"), onSurface, accentFill, accent, stroke) : null;
+        final TextView nfcBox = kind == Kind.AIR && enabling ? radioRow(activity, "NFC", prefOn(activity, "air_nfc"), onSurface, accentFill, accent, stroke) : null;
         if (cellBox != null) {
             LinearLayout picks = new LinearLayout(activity);
             picks.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams picksLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            picksLp.topMargin = dp(activity, 14);
+            picksLp.topMargin = dp(activity, 8);
             panel.addView(picks, picksLp);
-            picks.addView(cellBox);
-            picks.addView(wifiBox);
-            picks.addView(btBox);
-            picks.addView(nfcBox);
+            addPick(picks, cellBox);
+            addPick(picks, wifiBox);
+            addPick(picks, btBox);
+            addPick(picks, nfcBox);
         }
 
         LinearLayout row = new LinearLayout(activity);
@@ -256,10 +255,10 @@ public final class AirplaneGuard {
                 dialog.setOnDismissListener(null);
                 dialog.dismiss();
                 if (cellBox != null) {
-                    boolean cell = cellBox.isChecked();
-                    boolean wifi = wifiBox.isChecked();
-                    boolean bt = btBox.isChecked();
-                    boolean nfc = nfcBox.isChecked();
+                    boolean cell = picked(cellBox);
+                    boolean wifi = picked(wifiBox);
+                    boolean bt = picked(btBox);
+                    boolean nfc = picked(nfcBox);
                     applyRadios(activity, cell, wifi, bt, nfc);
                     writePref(activity, "air_cell", cell);
                     writePref(activity, "air_wifi", wifi);
@@ -356,14 +355,47 @@ public final class AirplaneGuard {
                 : "Сейчас выключится авиарежим. Связь сможет включиться снова. Это занимает несколько секунд.";
     }
 
-    private static CheckBox radioBox(Context context, String label, boolean on, int color) {
-        CheckBox box = new CheckBox(context);
-        box.setText(label);
-        box.setChecked(on);
-        box.setTextColor(color);
-        box.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        box.setPadding(dp(context, 8), dp(context, 6), 0, dp(context, 6));
-        return box;
+    /** Своя строка, не системный CheckBox: в теме Настроек он рисуется, но нажатие не принимает. */
+    private static TextView radioRow(Context context, String label, boolean on, int text, int fill, int mark, int idle) {
+        TextView view = new TextView(context);
+        view.setTag(Boolean.valueOf(on));
+        view.setTextColor(text);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        view.setMinHeight(dp(context, 48));
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setPadding(dp(context, 16), 0, dp(context, 16), 0);
+        view.setClickable(true);
+        view.setFocusable(true);
+        showPick(view, label, on, fill, mark, idle);
+        view.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                boolean next = !Boolean.TRUE.equals(view.getTag());
+                view.setTag(Boolean.valueOf(next));
+                showPick(view, label, next, fill, mark, idle);
+            }
+        });
+        return view;
+    }
+
+    private static void showPick(TextView view, String label, boolean on, int fill, int mark, int idle) {
+        view.setText((on ? "●  " : "○  ") + label);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(view.getContext(), 14));
+        bg.setColor(on ? fill : 0x00000000);
+        bg.setStroke(dp(view.getContext(), 2), on ? mark : idle);
+        view.setBackground(bg);
+    }
+
+    private static void addPick(LinearLayout host, TextView row) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(host.getContext(), 8);
+        host.addView(row, lp);
+    }
+
+    private static boolean picked(TextView view) {
+        return view != null && Boolean.TRUE.equals(view.getTag());
     }
 
     private static boolean prefOn(Context context, String key) {

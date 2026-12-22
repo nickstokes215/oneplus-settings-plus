@@ -188,6 +188,10 @@ IXposedHookZygoteInit {
                 XposedBridge.log((String)("SettingsPlus: nfc в " + string));
                 AirplaneGuard.watch(loadPackageParam.classLoader);
             }
+            if (sidePackage(string)) {
+                XposedBridge.log((String)("SettingsPlus: боковая панель в " + string));
+                SideAll.install(loadPackageParam.classLoader);
+            }
             return;
         }
         XposedBridge.log((String)("SettingsPlus: \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d \u0432 " + string));
@@ -261,6 +265,10 @@ IXposedHookZygoteInit {
         if (bl2) {
             hookOtaResume(loadPackageParam.classLoader);
         }
+    }
+
+    private static boolean sidePackage(String name) {
+        return "com.coloros.smartsidebar".equals(name) || "com.oplus.smartsidebar".equals(name);
     }
 
     private static boolean nfcPackage(String name) {

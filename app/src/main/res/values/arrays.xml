@@ -20,5 +20,7 @@
         <item>com.android.nfc</item>
         <item>com.oplus.nfc</item>
         <item>com.coloros.nfc</item>
+        <item>com.coloros.smartsidebar</item>
+        <item>com.oplus.smartsidebar</item>
     </string-array>
 </resources>

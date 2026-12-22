@@ -480,7 +480,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -497,6 +497,7 @@ public class SettingsActivity extends Activity {
         if ("traffic".equals(id)) return "Мобильный трафик";
         if ("shade".equals(id)) return "Дата в шторке";
         if ("cast".equals(id)) return "Трансляция экрана";
+        if ("side".equals(id)) return "Боковая панель";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
         if ("order".equals(id)) return "Порядок разделов";
@@ -535,6 +536,9 @@ public class SettingsActivity extends Activity {
         }
         if (rawOrder && raw.indexOf("shade") < 0) {
             placeAfter(order, "traffic", "shade");
+        }
+        if (rawOrder && raw.indexOf("side") < 0) {
+            placeAfter(order, "cast", "side");
         }
         return order;
     }
@@ -587,6 +591,7 @@ public class SettingsActivity extends Activity {
         if ("traffic".equals(id)) return trafficCard();
         if ("shade".equals(id)) return shadeDateCard();
         if ("cast".equals(id)) return castCard();
+        if ("side".equals(id)) return sideCard();
         if ("theme".equals(id)) return themeCard();
         if ("launcher".equals(id)) return launcherIconCard();
         if ("order".equals(id)) return moduleOrderEntry();
@@ -2954,6 +2959,26 @@ public class SettingsActivity extends Activity {
         remember(pattern, "shade_date_pat");
         card.addView(pattern, topGap());
         card.addView(body("EEEE — день целиком, вторник. EEE — коротко, вт. d — число. MMMM — месяц целиком, декабря. MMM — коротко, дек. MM — месяц числом. yyyy — год."));
+        return card;
+    }
+
+    private LinearLayout sideCard() {
+        LinearLayout card = card();
+        card.addView(label("Экран"));
+        card.addView(title("Боковая панель", 20, true));
+        card.addView(body("Кнопка «Все» внизу умной боковой панели. По умолчанию её нет. Вернуть можно здесь. В LSPosed должна быть отмечена умная боковая панель, иначе уже стоящий модуль новый пакет сам не подхватит."));
+        boolean hide = !"0".equals(TargetStore.get(this, "side_all_hide", "1"));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(hide);
+        toggle.setText(hide ? "Кнопка убрана" : "Кнопка на месте");
+        toggle.setTextColor(titleColor);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setPadding(0, dp(8), 0, 0);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "side_all_hide", checked ? "1" : "0");
+            toggle.setText(checked ? "Кнопка убрана" : "Кнопка на месте");
+        });
+        card.addView(toggle, topGap());
         return card;
     }
 
