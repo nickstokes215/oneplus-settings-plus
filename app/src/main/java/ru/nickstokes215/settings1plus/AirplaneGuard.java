@@ -119,7 +119,7 @@ public final class AirplaneGuard {
         Context source = context != null ? context : activity;
         if (!confirmOn(source)) {
             if (kind == Kind.AIR && enabling && source != null) {
-                applyRadios(source, prefOn(source, "air_cell"), prefOn(source, "air_wifi"), prefOn(source, "air_bt"));
+                applyRadios(source, prefOn(source, "air_cell"), prefOn(source, "air_wifi"), prefOn(source, "air_bt"), prefOn(source, "air_nfc"));
             }
             return false;
         }
@@ -202,6 +202,7 @@ public final class AirplaneGuard {
         final CheckBox cellBox = kind == Kind.AIR && enabling ? radioBox(activity, "Сотовая связь", prefOn(activity, "air_cell"), onSurface) : null;
         final CheckBox wifiBox = kind == Kind.AIR && enabling ? radioBox(activity, "Wi-Fi", prefOn(activity, "air_wifi"), onSurface) : null;
         final CheckBox btBox = kind == Kind.AIR && enabling ? radioBox(activity, "Bluetooth", prefOn(activity, "air_bt"), onSurface) : null;
+        final CheckBox nfcBox = kind == Kind.AIR && enabling ? radioBox(activity, "NFC", prefOn(activity, "air_nfc"), onSurface) : null;
         if (cellBox != null) {
             LinearLayout picks = new LinearLayout(activity);
             picks.setOrientation(LinearLayout.VERTICAL);
@@ -212,6 +213,7 @@ public final class AirplaneGuard {
             picks.addView(cellBox);
             picks.addView(wifiBox);
             picks.addView(btBox);
+            picks.addView(nfcBox);
         }
 
         LinearLayout row = new LinearLayout(activity);
@@ -252,10 +254,12 @@ public final class AirplaneGuard {
                     boolean cell = cellBox.isChecked();
                     boolean wifi = wifiBox.isChecked();
                     boolean bt = btBox.isChecked();
-                    applyRadios(activity, cell, wifi, bt);
+                    boolean nfc = nfcBox.isChecked();
+                    applyRadios(activity, cell, wifi, bt, nfc);
                     writePref(activity, "air_cell", cell);
                     writePref(activity, "air_wifi", wifi);
                     writePref(activity, "air_bt", bt);
+                    writePref(activity, "air_nfc", nfc);
                 }
                 PASS.set(Boolean.TRUE);
                 try {
@@ -367,8 +371,8 @@ public final class AirplaneGuard {
         }
     }
 
-    /** В списке авиарежима оставляем NFC и прочее как было. Сотовая связь, Wi-Fi и Bluetooth — как отметили. */
-    private static void applyRadios(Context context, boolean cell, boolean wifi, boolean bt) {
+    /** Сотовая связь, Wi-Fi, Bluetooth и NFC — как отметили. Остальное в списке не трогаем. */
+    private static void applyRadios(Context context, boolean cell, boolean wifi, boolean bt, boolean nfc) {
         try {
             String current = android.provider.Settings.Global.getString(
                     context.getContentResolver(), "airplane_mode_radios");
@@ -379,7 +383,8 @@ public final class AirplaneGuard {
             String[] parts = current.split(",");
             for (int i = 0; i < parts.length; i++) {
                 String part = parts[i].trim().toLowerCase(java.util.Locale.US);
-                if (part.length() == 0 || "cell".equals(part) || "wifi".equals(part) || "bluetooth".equals(part)) {
+                if (part.length() == 0 || "cell".equals(part) || "wifi".equals(part)
+                        || "bluetooth".equals(part) || "nfc".equals(part)) {
                     continue;
                 }
                 radios.add(part);
@@ -392,6 +397,9 @@ public final class AirplaneGuard {
             }
             if (bt) {
                 radios.add("bluetooth");
+            }
+            if (nfc) {
+                radios.add("nfc");
             }
             StringBuilder built = new StringBuilder();
             for (String radio : radios) {

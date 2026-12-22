@@ -97,6 +97,7 @@ public final class StatusExtras {
         hookNotices(loader);
         hookQs(loader);
         hookDate(loader);
+        hookClear(loader);
         hookCast(loader);
         XposedBridge.log("SettingsPlus: тикер и трансляция слушаются");
     }
@@ -701,7 +702,7 @@ public final class StatusExtras {
             try {
                 PackageManager pm = context.getPackageManager();
                 ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
-                CharSequence name = info.loadLabel(pm);
+                CharSequence name = launcherLabel(pkg, info.loadLabel(pm));
                 fill(chip, name, info.loadIcon(pm));
             } catch (Throwable t) {
                 hide(chip);
@@ -1197,12 +1198,66 @@ public final class StatusExtras {
         if (pkg == null || pkg.length() == 0) {
             return true;
         }
-        return pkg.equals("com.android.systemui")
-                || pkg.equals("com.android.launcher")
-                || pkg.equals("com.android.launcher3")
-                || pkg.equals("com.oplus.launcher")
-                || pkg.equals("com.google.android.apps.nexuslauncher")
-                || pkg.contains("launcher");
+        return pkg.equals("com.android.systemui");
+    }
+
+    private static CharSequence launcherLabel(String pkg, CharSequence label) {
+        String name = label == null ? "" : label.toString().trim();
+        if (!systemLauncher(pkg)) {
+            return name;
+        }
+        if (name.length() == 0 || "launcher".equalsIgnoreCase(name) || "лаунчер".equalsIgnoreCase(name)) {
+            return "System Launcher";
+        }
+        return name;
+    }
+
+    private static boolean systemLauncher(String pkg) {
+        return "com.android.launcher".equals(pkg)
+                || "com.oplus.launcher".equals(pkg)
+                || "com.android.launcher3".equals(pkg);
+    }
+
+    private static void hookClear(ClassLoader loader) {
+        String[] names = new String[] {
+                "com.android.systemui.statusbar.notification.footer.ui.view.FooterView",
+                "com.android.systemui.statusbar.notification.row.FooterView",
+                "com.android.systemui.statusbar.notification.row.StackScrollerDecorView",
+                "com.oplus.systemui.statusbar.notification.footer.ui.view.OplusFooterView",
+                "com.oplus.systemui.statusbar.notification.footer.FooterView"
+        };
+        for (int i = 0; i < names.length; i++) {
+            try {
+                Class<?> clazz = XposedHelpers.findClass(names[i], loader);
+                String[] hooks = new String[] {
+                        "setClearAllButtonVisible", "setSecondaryVisible", "setClearAllButtonClickListener"
+                };
+                for (int m = 0; m < hooks.length; m++) {
+                    final boolean click = "setClearAllButtonClickListener".equals(hooks[m]);
+                    try {
+                        XposedBridge.hookAllMethods(clazz, hooks[m], new XC_MethodHook() {
+                            @Override
+                            protected void beforeHookedMethod(MethodHookParam param) {
+                                if (param.args == null || param.args.length == 0) {
+                                    return;
+                                }
+                                if (click) {
+                                    if (param.args[0] == null) {
+                                        param.setResult(null);
+                                    }
+                                    return;
+                                }
+                                if (param.args[0] instanceof Boolean) {
+                                    param.args[0] = Boolean.TRUE;
+                                }
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private static ComponentName top(Context context) {

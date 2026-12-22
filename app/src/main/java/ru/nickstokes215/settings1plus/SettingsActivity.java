@@ -2734,10 +2734,11 @@ public class SettingsActivity extends Activity {
         toggle.setOnCheckedChangeListener((button, checked) -> saveAirplaneConfirm(checked));
         card.addView(toggle, topGap());
         card.addView(title("Что выключать", 20, true));
-        card.addView(body("При включении авиарежима гаснут только отмеченные модули. В диалоге Настроек те же три пункта, и выбор оттуда запоминается. Если диалог выключен, берётся этот список."));
+        card.addView(body("При включении авиарежима гаснут только отмеченные модули: сотовая связь, Wi-Fi, Bluetooth и NFC. В диалоге Настроек те же пункты, и выбор оттуда запоминается. Если диалог выключен, берётся этот список."));
         card.addView(airSwitch("air_cell", "Сотовая связь"), topGap());
         card.addView(airSwitch("air_wifi", "Wi-Fi"), topGap());
         card.addView(airSwitch("air_bt", "Bluetooth"), topGap());
+        card.addView(airSwitch("air_nfc", "NFC"), topGap());
         View split = new View(this);
         split.setBackgroundColor(dividerColor);
         LinearLayout.LayoutParams splitLp = new LinearLayout.LayoutParams(
