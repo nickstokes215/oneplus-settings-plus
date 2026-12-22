@@ -2397,10 +2397,13 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Кнопки уведомлений", 20, true));
-        card.addView(body("Кнопки делят всю ширину карточки: две по половине, три по трети. «Крупные», «Выше» и «Максимум» поднимают их высоту, карточка уведомления подрастает вместе с ними. «Как было» возвращает системный вид. После смены нажми перезапуск."));
+        card.addView(body("Кнопки делят всю ширину карточки и остаются внутри неё, низ не обрезается. «Крупные», «Выше» и «Максимум» меняют высоту, карточка подрастает. Текст на кнопке можно сделать крупнее отдельно. «Как было» возвращает системный вид. После смены нажми перезапуск."));
         choiceRow(card, "Размер", "ntf_action_dp", "48",
                 new String[] {"0", "48", "56", "64"},
                 new String[] {"Как было", "Крупные", "Выше", "Максимум"});
+        choiceRow(card, "Текст", "ntf_action_sp", "0",
+                new String[] {"0", "15", "17", "19"},
+                new String[] {"Как было", "Крупнее", "Ещё", "Максимум"});
         Button restart = button("Перезапустить SystemUI", Look.onAccent, Look.accent);
         restart.setOnClickListener(v -> restartSystemUi());
         card.addView(restart, topGap());

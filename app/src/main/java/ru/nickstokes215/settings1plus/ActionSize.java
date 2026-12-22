@@ -33,6 +33,8 @@ public final class ActionSize {
         if (hookList(loader, "com.oplus.systemui.statusbar.notification.row.OplusNotificationActionListLayout")) {
             hooked++;
         }
+        hookRowHeight(loader, "com.android.systemui.statusbar.notification.row.ExpandableNotificationRow");
+        hookRowHeight(loader, "com.oplus.systemui.statusbar.notification.row.OplusExpandableNotificationRow");
         XposedBridge.log("SettingsPlus: ряды кнопок уведомлений, классов " + hooked);
     }
 
@@ -112,26 +114,22 @@ public final class ActionSize {
         if (each < px(row, 36)) {
             return;
         }
-        int wantH = Math.max(innerH, px(row, modeDp));
-        int extra = wantH - innerH;
+        int inset = px(row, 14);
+        int top = row.getPaddingTop();
+        int maxBottom = row.getHeight() - inset;
+        if (maxBottom - top < px(row, 32)) {
+            inset = px(row, 6);
+            maxBottom = row.getHeight() - inset;
+        }
+        int wantH = px(row, modeDp);
+        int buttonH = Math.min(wantH, maxBottom - top);
+        int extra = Math.max(0, wantH + inset - (row.getHeight() - top));
         if (extra > 0) {
-            Integer marked = row.getTag(ROW) instanceof Integer ? (Integer) row.getTag(ROW) : 0;
-            if (marked != extra) {
-                row.setTag(ROW, Integer.valueOf(extra));
-                row.setClipChildren(false);
-                row.setBottom(row.getBottom() + extra);
-                growCard(row, extra);
-                innerH = wantH;
-            } else if (row.getHeight() >= wantH) {
-                innerH = row.getHeight() - row.getPaddingTop() - row.getPaddingBottom();
-            } else {
-                innerH = wantH;
-            }
+            growCard(row, extra);
         }
         boolean rtl = row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         int x = rtl ? row.getWidth() - row.getPaddingRight() : row.getPaddingLeft();
-        int top = row.getPaddingTop();
-        int bottom = top + innerH;
+        int bottom = top + buttonH;
         BUSY.set(Boolean.TRUE);
         try {
             for (int i = 0; i < row.getChildCount(); i++) {
@@ -161,6 +159,10 @@ public final class ActionSize {
                     text.setEllipsize(TextUtils.TruncateAt.END);
                     int side = px(row, 10);
                     text.setPadding(side, 0, side, 0);
+                    int sp = textSp();
+                    if (sp > 0) {
+                        text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp);
+                    }
                 }
                 child.measure(
                         View.MeasureSpec.makeMeasureSpec(Math.max(1, right - left), View.MeasureSpec.EXACTLY),
@@ -184,7 +186,6 @@ public final class ActionSize {
             View view = (View) parent;
             if (view instanceof ViewGroup) {
                 ViewGroup group = (ViewGroup) view;
-                group.setClipChildren(false);
                 group.setClipToPadding(false);
             }
             String name = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
@@ -230,6 +231,70 @@ public final class ActionSize {
         try {
             XposedHelpers.callMethod(host, "notifyHeightChanged", Boolean.FALSE);
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** Раскрытая карточка выше, чтобы низ кнопок оставался внутри скругления. */
+    private static void hookRowHeight(ClassLoader loader, String name) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass(name, loader);
+            XposedBridge.hookAllMethods(clazz, "getIntrinsicHeight", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.getResult() instanceof Integer) || !(param.thisObject instanceof View)) {
+                            return;
+                        }
+                        if (!expanded(param.thisObject)) {
+                            return;
+                        }
+                        int extra = cardExtra((View) param.thisObject);
+                        if (extra <= 0) {
+                            return;
+                        }
+                        param.setResult(Integer.valueOf(((Integer) param.getResult()).intValue() + extra));
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean expanded(Object row) {
+        try {
+            Object value = XposedHelpers.callMethod(row, "isExpanded");
+            if (value instanceof Boolean) {
+                return ((Boolean) value).booleanValue();
+            }
+        } catch (Throwable ignored) {
+        }
+        if (row instanceof View) {
+            return ((View) row).getHeight() > px((View) row, 90);
+        }
+        return false;
+    }
+
+    private static int cardExtra(View view) {
+        int mode = minDp();
+        if (mode >= 64) {
+            return px(view, 36);
+        }
+        if (mode >= 56) {
+            return px(view, 24);
+        }
+        if (mode >= 48) {
+            return px(view, 16);
+        }
+        return 0;
+    }
+
+    private static int textSp() {
+        String raw = flag("ntf_action_sp", "0");
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (Throwable ignored) {
+            return 0;
         }
     }
 
