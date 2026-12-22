@@ -57,7 +57,8 @@ public final class StatusExtras {
     private static String flashTitle;
     private static Object listener;
     private static boolean loopOn;
-    private static volatile boolean qsOpen;
+    private static boolean panelOpen;
+    private static final int CLOCK_BASE = 0x51a71030;
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static final int MARGIN = 0x51a71024;
     private static long prefsAt;
@@ -644,7 +645,8 @@ public final class StatusExtras {
         boolean showNote = notesOn && flashTitle != null && flashTitle.length() > 0;
         String song = musicOn ? playing(context) : null;
         boolean showSong = song != null && song.length() > 0;
-        if (showNote && showSong && !qsExpanded(chip)) {
+        tune(chip);
+        if (showNote && showSong && !panelOpen) {
             showSong = false;
         }
         View noticeRow = chip.findViewById(NROW);
@@ -696,7 +698,6 @@ public final class StatusExtras {
         }
         chip.setVisibility(View.VISIBLE);
         fitBelow();
-        expandDate(chip);
     }
 
     private static void hookQs(ClassLoader loader) {
@@ -730,30 +731,6 @@ public final class StatusExtras {
     }
 
     private static void readExpansion(XC_MethodHook.MethodHookParam param) {
-        try {
-            String owner = param.thisObject.getClass().getName();
-            String method = param.method.getName().toLowerCase(java.util.Locale.US);
-            boolean aboutQs = owner.contains("QuickSettings") || method.contains("qs");
-            if (!aboutQs || param.args == null) {
-                return;
-            }
-            for (int i = 0; i < param.args.length; i++) {
-                Object arg = param.args[i];
-                if (!(arg instanceof Float) && !(arg instanceof Double)) {
-                    continue;
-                }
-                float value = ((Number) arg).floatValue();
-                if (value < 0f || value > 1f) {
-                    continue;
-                }
-                if (value >= 0.9f) {
-                    qsOpen = true;
-                } else if (value <= 0.25f) {
-                    qsOpen = false;
-                }
-            }
-        } catch (Throwable ignored) {
-        }
     }
 
     private static void hookDate(ClassLoader loader) {
@@ -783,29 +760,219 @@ public final class StatusExtras {
     }
 
     private static void expandDate(View from) {
-        if (from == null || !"1".equals(flag("shade_date", "0"))) {
-            return;
-        }
-        rewriteDate(from.getRootView(), 0, new int[] {0});
+        tune(from);
     }
 
-    private static void rewriteDate(View node, int depth, int[] seen) {
-        if (node == null || depth > 14 || seen[0] > 220) {
+    private static void tune(View from) {
+        panelOpen = false;
+        if (from == null) {
+            return;
+        }
+        View root = from.getRootView();
+        if (root == null) {
+            return;
+        }
+        walkHeader(root, 0, new int[] {0});
+    }
+
+    private static void walkHeader(View node, int depth, int[] seen) {
+        if (node == null || depth > 16 || seen[0] > 260) {
             return;
         }
         seen[0] = seen[0] + 1;
-        if (node instanceof TextView) {
-            writeFullDate((TextView) node);
-            return;
+        if (node instanceof TextView && !insideChip(node)) {
+            TextView text = (TextView) node;
+            CharSequence raw = text.getText();
+            String value = raw == null ? "" : raw.toString().trim();
+            if (value.matches("\\d{1,2}:\\d{2}:\\d{2}")) {
+                scaleClock(text);
+            } else {
+                writeFullDate(text);
+                if (paintTraffic(text, value)) {
+                    panelOpen = true;
+                }
+            }
         }
         if (!(node instanceof ViewGroup) || !node.isShown()) {
             return;
         }
         ViewGroup group = (ViewGroup) node;
-        int count = Math.min(group.getChildCount(), 12);
+        int count = Math.min(group.getChildCount(), 14);
         for (int i = 0; i < count; i++) {
-            rewriteDate(group.getChildAt(i), depth + 1, seen);
+            walkHeader(group.getChildAt(i), depth + 1, seen);
         }
+    }
+
+    private static boolean insideChip(View view) {
+        View node = view;
+        while (node != null) {
+            if (node.getId() == CHIP) {
+                return true;
+            }
+            if (!(node.getParent() instanceof View)) {
+                return false;
+            }
+            node = (View) node.getParent();
+        }
+        return false;
+    }
+
+    private static void scaleClock(TextView view) {
+        String mode = flag("shade_clock", "100");
+        float factor = 1f;
+        if ("106".equals(mode)) {
+            factor = 1.06f;
+        } else if ("112".equals(mode)) {
+            factor = 1.12f;
+        } else if ("118".equals(mode)) {
+            factor = 1.18f;
+        }
+        float density = density(view);
+        Object saved = view.getTag(CLOCK_BASE);
+        float base;
+        if (saved instanceof Float) {
+            base = ((Float) saved).floatValue();
+        } else {
+            base = view.getTextSize();
+            if (base < 15f * density) {
+                return;
+            }
+            view.setTag(CLOCK_BASE, Float.valueOf(base));
+        }
+        float want = base * factor;
+        if (Math.abs(view.getTextSize() - want) > 0.4f) {
+            view.setTextSize(TypedValue.COMPLEX_UNIT_PX, want);
+        }
+    }
+
+    private static boolean paintTraffic(TextView view, String value) {
+        if (!view.isShown() || value.length() < 4 || !looksTraffic(value)) {
+            return false;
+        }
+        int[] point = new int[2];
+        view.getLocationOnScreen(point);
+        int width = view.getResources().getDisplayMetrics().widthPixels;
+        int height = view.getResources().getDisplayMetrics().heightPixels;
+        boolean onPanel = point[0] > width * 0.28f && point[1] > 0 && point[1] < height * 0.42f;
+        if (!onPanel) {
+            return false;
+        }
+        String mode = flag("traffic_mode", "off");
+        if ("off".equals(mode)) {
+            return true;
+        }
+        String[] parts = splitTraffic(value);
+        String day = flag("traffic_day", "Трафик. Сегодня: ");
+        String month = flag("traffic_month", "В этом месяце: ");
+        String built;
+        if ("day".equals(mode)) {
+            built = parts[0] == null ? value : day + parts[0];
+        } else if ("month".equals(mode)) {
+            built = parts[1] == null ? value : month + parts[1];
+        } else if ("lines".equals(mode)) {
+            if (parts[0] == null && parts[1] == null) {
+                return true;
+            }
+            String first = parts[0] == null ? "" : day + parts[0];
+            String second = parts[1] == null ? "" : month + parts[1];
+            built = second.length() == 0 ? first : first.length() == 0 ? second : first + "\n" + second;
+            view.setSingleLine(false);
+            view.setMaxLines(2);
+            view.setEllipsize(null);
+            view.setHorizontallyScrolling(false);
+        } else {
+            if (parts[0] == null && parts[1] == null) {
+                return true;
+            }
+            String first = parts[0] == null ? "" : day + parts[0];
+            String second = parts[1] == null ? "" : month + parts[1];
+            built = second.length() == 0 ? first : first.length() == 0 ? second : first + "   " + second;
+            view.setSingleLine(true);
+            view.setMaxLines(1);
+            view.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        if (!built.contentEquals(view.getText())) {
+            view.setText(built);
+        }
+        return true;
+    }
+
+    private static boolean looksTraffic(String value) {
+        String lower = value.toLowerCase(java.util.Locale.US);
+        if (lower.contains("/s") || lower.contains("/с") || lower.contains("kb/s") || lower.contains("кб/с")) {
+            return false;
+        }
+        boolean unit = lower.contains("мб") || lower.contains("гб") || lower.contains("кб")
+                || lower.contains("тб") || lower.contains("mb") || lower.contains("gb")
+                || lower.contains("kb") || lower.contains("tb");
+        if (!unit) {
+            return false;
+        }
+        if (lower.contains("траф") || lower.contains("сегодня") || lower.contains("месяц")
+                || lower.contains("traffic") || lower.contains("data") || lower.contains("использова")) {
+            return true;
+        }
+        int amounts = 0;
+        int at = 0;
+        while (at >= 0 && amounts < 2) {
+            int next = indexUnit(lower, at);
+            if (next < 0) {
+                break;
+            }
+            amounts = amounts + 1;
+            at = next + 2;
+        }
+        return amounts >= 2;
+    }
+
+    private static int indexUnit(String lower, int from) {
+        String[] units = new String[] {"мб", "гб", "кб", "тб", "mb", "gb", "kb", "tb"};
+        int best = -1;
+        for (int i = 0; i < units.length; i++) {
+            int at = lower.indexOf(units[i], from);
+            if (at >= 0 && (best < 0 || at < best)) {
+                best = at;
+            }
+        }
+        return best;
+    }
+
+    private static String[] splitTraffic(String raw) {
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(
+                "(\\d+(?:[\\s\\u00A0]\\d{3})*(?:[.,]\\d+)?)\\s*(кб|мб|гб|тб|kb|mb|gb|tb)",
+                java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE)
+                .matcher(raw);
+        java.util.ArrayList<String> hits = new java.util.ArrayList<String>();
+        while (matcher.find() && hits.size() < 4) {
+            hits.add(matcher.group(1).replace('\u00A0', ' ').trim() + " " + matcher.group(2));
+        }
+        String lower = raw.toLowerCase(java.util.Locale.US);
+        int dayAt = lower.indexOf("сегодня");
+        if (dayAt < 0) {
+            dayAt = lower.indexOf("today");
+        }
+        int monthAt = lower.indexOf("месяц");
+        if (monthAt < 0) {
+            monthAt = lower.indexOf("month");
+        }
+        String today = null;
+        String month = null;
+        if (hits.size() >= 2) {
+            if (monthAt >= 0 && dayAt >= 0 && monthAt < dayAt) {
+                month = hits.get(0);
+                today = hits.get(1);
+            } else {
+                today = hits.get(0);
+                month = hits.get(1);
+            }
+        } else if (hits.size() == 1) {
+            if (monthAt >= 0 && dayAt < 0) {
+                month = hits.get(0);
+            } else {
+                today = hits.get(0);
+            }
+        }
+        return new String[] {today, month};
     }
 
     private static void writeFullDate(TextView view) {
@@ -858,55 +1025,15 @@ public final class StatusExtras {
     }
 
     private static boolean qsExpanded(View from) {
-        if (qsOpen) {
-            return true;
-        }
-        return findQs(from.getRootView(), 0, new int[] {0});
+        return panelOpen;
     }
 
     private static boolean findQs(View node, int depth, int[] seen) {
-        if (node == null || depth > 14 || seen[0] > 220) {
-            return false;
-        }
-        seen[0] = seen[0] + 1;
-        if (qsPanel(node)) {
-            return true;
-        }
-        if (!(node instanceof ViewGroup) || !node.isShown()) {
-            return false;
-        }
-        ViewGroup group = (ViewGroup) node;
-        int count = Math.min(group.getChildCount(), 12);
-        for (int i = 0; i < count; i++) {
-            if (findQs(group.getChildAt(i), depth + 1, seen)) {
-                return true;
-            }
-        }
         return false;
     }
 
     private static boolean qsPanel(View node) {
-        if (node == null || !node.isShown()) {
-            return false;
-        }
-        String name = node.getClass().getName();
-        if (name.contains("Notification")) {
-            return false;
-        }
-        String lower = name.toLowerCase(java.util.Locale.US);
-        boolean panel = lower.contains("qspanel") || lower.contains("tilelayout")
-                || lower.contains("qscontainer") || lower.contains("brightness");
-        if (!panel) {
-            return false;
-        }
-        int tall = Math.round((lower.contains("brightness") ? 48f : 120f) * density(node));
-        if (node.getHeight() < tall) {
-            return false;
-        }
-        int[] point = new int[2];
-        node.getLocationOnScreen(point);
-        int screen = node.getResources().getDisplayMetrics().heightPixels;
-        return point[1] > -tall && point[1] < screen * 0.72f;
+        return false;
     }
 
     private static String foreground(Context context) {

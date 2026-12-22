@@ -24,8 +24,10 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.text.Editable;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.TextWatcher;
 import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
 import android.text.style.ForegroundColorSpan;
@@ -2875,11 +2877,25 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Тикер", 20, true));
-        card.addView(body("Только шапка шторки, больше нигде. Сверху имя открытого приложения, всегда обычного размера. Вторая строка: уведомление, пока его не прочитают. Музыка с белой нотой встаёт следом. Пока шторка короткая, строк не больше двух: уведомление важнее, музыка ждёт. Когда шторка раскрыта до панели быстрых настроек, видны все три. Полная дата меняет «вт, 22 дек.» на «вторник, 22 декабря»."));
+        card.addView(body("Только шапка шторки. Имя обычного размера. В обычной шторке две строки: уведомление важнее, музыка ждёт. Третья выходит только на раскрытой панели быстрых настроек, там где справа бежит строка трафика. Часы с секундами можно чуть увеличить. Строку трафика можно оставить как есть, оставить день или месяц, собрать обе в одну или разложить на две. Подписи перед числами правятся."));
         card.addView(flagSwitch("ticker_app", "Тикер"), topGap());
         card.addView(flagSwitch("ticker_note", "Уведомление под именем"), topGap());
         card.addView(flagSwitch("ticker_music", "Музыка под именем"), topGap());
         card.addView(flagSwitch("shade_date", "Полная дата"), topGap());
+        choiceRow(card, "Часы с секундами", "shade_clock", "100",
+                new String[] {"100", "106", "112", "118"},
+                new String[] {"Как есть", "Чуть", "Ещё", "Больше"});
+        choiceRow(card, "Строка трафика", "traffic_mode", "off",
+                new String[] {"off", "day", "month", "both", "lines"},
+                new String[] {"Как есть", "День", "Месяц", "Оба", "2 строки"});
+        card.addView(caption("Текст дня"));
+        EditText day = field(TargetStore.get(this, "traffic_day", "Трафик. Сегодня: "));
+        remember(day, "traffic_day");
+        card.addView(day, topGap());
+        card.addView(caption("Текст месяца"));
+        EditText month = field(TargetStore.get(this, "traffic_month", "В этом месяце: "));
+        remember(month, "traffic_month");
+        card.addView(month, topGap());
         return card;
     }
 
@@ -2890,6 +2906,27 @@ public class SettingsActivity extends Activity {
         card.addView(body("Если программа просит показать экран, системный запрос подтверждается сам: выбирается весь экран и нажимается «Начать». Так спрашивают Связь с Windows, AnyDesk и любые другие приложения с этим же диалогом. По умолчанию выключено. Без компьютера это проверяется видеозвонком в Telegram или WhatsApp: пункт «Поделиться экраном». Должен всплыть системный диалог, и модуль закроет его сам."));
         card.addView(flagSwitch("cast_auto", "Подтверждать самой"), topGap());
         return card;
+    }
+
+    private void remember(EditText edit, final String key) {
+        edit.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                TargetStore.put(SettingsActivity.this, key, s == null ? "" : s.toString());
+                try {
+                    PrefsBus.send(SettingsActivity.this);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
     }
 
     private Switch flagSwitch(String key, String title) {
