@@ -87,23 +87,20 @@ public final class QsLabels {
         if (mark instanceof Integer) {
             tagged = ((Integer) mark).intValue();
         }
-        int index = indexOf(raw, tagged);
-        if (islandish(view)) {
-            return;
-        }
-        if (index < 0) {
+        String next = chosen(view, raw, tagged);
+        if (next == null) {
             scheduleScale(view);
             return;
         }
         if (!tile(view)) {
-            final int found = index;
-            view.post(() -> retile(view, found));
+            view.post(() -> retile(view, -1));
             scheduleScale(view);
             return;
         }
-        String next = desired(ITEMS[index]);
-        view.setTag(TAG_ITEM, Integer.valueOf(index));
-        LAST[index] = next;
+        Integer found = LOOK.get();
+        if (found != null && found.intValue() >= 0) {
+            view.setTag(TAG_ITEM, found);
+        }
         if (next.equals(raw)) {
             scheduleScale(view);
             return;
@@ -222,26 +219,32 @@ public final class QsLabels {
                 return i;
             }
         }
-        String letters = letters(plain);
-        if (letters.contains("энергосбережен")) {
-            for (int i = 0; i < ITEMS.length; i++) {
-                if ("qs_name_save_on".equals(ITEMS[i].onKey)) {
-                    return i;
-                }
-            }
-        }
         return -1;
     }
 
-    private static String letters(String plain) {
-        StringBuilder out = new StringBuilder(plain.length());
-        for (int i = 0; i < plain.length(); i++) {
-            char c = plain.charAt(i);
-            if (Character.isLetter(c)) {
-                out.append(c);
-            }
+    private static final ThreadLocal<Integer> LOOK = new ThreadLocal<Integer>();
+
+    /** Свой пункт важнее готового. Суперэнергосбережение не берёт готовую замену обычного режима. */
+    private static String chosen(TextView view, String raw, int tagged) {
+        LOOK.set(Integer.valueOf(-2));
+        if (view != null && islandish(view)) {
+            return null;
         }
-        return out.toString();
+        String custom = QsCustom.match(flag(QsCustom.KEY, ""), raw);
+        if (custom != null) {
+            return custom;
+        }
+        int index = indexOf(raw, tagged);
+        if (index < 0) {
+            return null;
+        }
+        if ("qs_name_save_on".equals(ITEMS[index].onKey) && view != null && superTile(view)) {
+            return null;
+        }
+        LOOK.set(Integer.valueOf(index));
+        String next = desired(ITEMS[index]);
+        LAST[index] = next;
+        return next;
     }
 
     private static String desired(Item item) {
@@ -284,11 +287,12 @@ public final class QsLabels {
             TextView text = (TextView) view;
             CharSequence now = text.getText();
             if (now != null && now.length() > 0 && now.length() <= 80) {
-                int index = indexOf(now.toString(), -1);
-                if (index >= 0 && tile(text) && !islandish(text)) {
-                    String next = desired(ITEMS[index]);
-                    text.setTag(TAG_ITEM, Integer.valueOf(index));
-                    LAST[index] = next;
+                String next = chosen(text, now.toString(), -1);
+                if (next != null && tile(text)) {
+                    Integer found = LOOK.get();
+                    if (found != null && found.intValue() >= 0) {
+                        text.setTag(TAG_ITEM, found);
+                    }
                     if (!next.equals(now.toString())) {
                         BUSY.set(Boolean.TRUE);
                         try {
@@ -335,15 +339,15 @@ public final class QsLabels {
 
     private static void retile(TextView view, int index) {
         try {
-            if (view == null || index < 0 || index >= ITEMS.length || islandish(view) || !tile(view)) {
+            if (view == null || islandish(view) || !tile(view)) {
                 return;
             }
             CharSequence now = view.getText();
             if (now == null) {
                 return;
             }
-            String next = desired(ITEMS[index]);
-            if (next.equals(now.toString())) {
+            String next = chosen(view, now.toString(), index);
+            if (next == null || next.equals(now.toString())) {
                 return;
             }
             BUSY.set(Boolean.TRUE);
@@ -352,7 +356,10 @@ public final class QsLabels {
                 if (next.indexOf('\n') >= 0 && view.getMaxLines() > 0 && view.getMaxLines() < 2) {
                     view.setMaxLines(2);
                 }
-                view.setTag(TAG_ITEM, Integer.valueOf(index));
+                Integer found = LOOK.get();
+                if (found != null && found.intValue() >= 0) {
+                    view.setTag(TAG_ITEM, found);
+                }
                 remember(view);
             } finally {
                 BUSY.set(Boolean.FALSE);
@@ -360,6 +367,97 @@ public final class QsLabels {
         } catch (Throwable ignored) {
             BUSY.set(Boolean.FALSE);
         }
+    }
+
+    private static boolean superTile(TextView view) {
+        try {
+            if (superWord(view.getContentDescription()) || superWord(view.getText())) {
+                return true;
+            }
+            android.view.ViewParent parent = view.getParent();
+            for (int i = 0; i < 8 && parent != null; i++) {
+                String name = parent.getClass().getName().toLowerCase(Locale.ROOT);
+                if (name.contains("super") && (name.contains("power") || name.contains("save") || name.contains("battery"))) {
+                    return true;
+                }
+                if (parent instanceof android.view.View) {
+                    android.view.View parentView = (android.view.View) parent;
+                    if (superWord(parentView.getContentDescription())) {
+                        return true;
+                    }
+                    String spec = specOf(parentView);
+                    if (spec.contains("super")) {
+                        return true;
+                    }
+                }
+                parent = parent.getParent();
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean superWord(CharSequence text) {
+        if (text == null) {
+            return false;
+        }
+        String value = text.toString().toLowerCase(Locale.ROOT);
+        return value.contains("super") || value.contains("супер");
+    }
+
+    private static final java.util.HashMap<String, java.lang.reflect.Field> SPEC_FIELD = new java.util.HashMap<String, java.lang.reflect.Field>();
+    private static final java.util.HashSet<String> SPEC_NONE = new java.util.HashSet<String>();
+
+    private static String specOf(android.view.View view) {
+        String key = view.getClass().getName();
+        if (SPEC_NONE.contains(key)) {
+            return "";
+        }
+        java.lang.reflect.Field field = SPEC_FIELD.get(key);
+        if (field == null) {
+            field = findSpec(view.getClass());
+            if (field == null) {
+                SPEC_NONE.add(key);
+                return "";
+            }
+            SPEC_FIELD.put(key, field);
+        }
+        try {
+            Object value = field.get(view);
+            if (value instanceof String) {
+                return ((String) value).toLowerCase(Locale.ROOT);
+            }
+            if (value != null) {
+                try {
+                    Object spec = value.getClass().getMethod("getTileSpec").invoke(value);
+                    if (spec instanceof String) {
+                        return ((String) spec).toLowerCase(Locale.ROOT);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private static java.lang.reflect.Field findSpec(Class<?> type) {
+        Class<?> cursor = type;
+        for (int depth = 0; depth < 5 && cursor != null; depth++) {
+            if ("android.view.View".equals(cursor.getName())) {
+                break;
+            }
+            java.lang.reflect.Field[] fields = cursor.getDeclaredFields();
+            for (int i = 0; i < fields.length; i++) {
+                String name = fields[i].getName().toLowerCase(Locale.ROOT);
+                if (name.contains("spec") || "mtile".equals(name) || "tile".equals(name)) {
+                    fields[i].setAccessible(true);
+                    return fields[i];
+                }
+            }
+            cursor = cursor.getSuperclass();
+        }
+        return null;
     }
 
     private static boolean tile(TextView view) {
@@ -470,21 +568,8 @@ public final class QsLabels {
                         continue;
                     }
                     Object mark = view.getTag(TAG_ITEM);
-                    String next = null;
-                    if (mark instanceof Integer) {
-                        int index = ((Integer) mark).intValue();
-                        if (index >= 0 && index < ITEMS.length) {
-                            next = desired(ITEMS[index]);
-                            LAST[index] = next;
-                        }
-                    } else {
-                        int index = indexOf(now.toString(), -1);
-                        if (index >= 0) {
-                            next = desired(ITEMS[index]);
-                            view.setTag(TAG_ITEM, Integer.valueOf(index));
-                            LAST[index] = next;
-                        }
-                    }
+                    int tagged = mark instanceof Integer ? ((Integer) mark).intValue() : -1;
+                    String next = chosen(view, now.toString(), tagged);
                     if (next != null && !next.equals(now.toString())) {
                         view.setText(next);
                     }
@@ -636,7 +721,7 @@ public final class QsLabels {
         FileInputStream in = null;
         try {
             File file = new File(path);
-            if (!file.isFile() || file.length() > 200000L) {
+            if (!file.isFile() || file.length() > 800000L) {
                 return null;
             }
             in = new FileInputStream(file);

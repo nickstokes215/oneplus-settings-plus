@@ -17,7 +17,7 @@ public final class ModuleOrderActivity extends Activity {
 
     private static final String KEY = "module_card_order";
     private static final String[] IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "theme", "launcher", "order"
     };
 
     private ScrollView scroll;
@@ -319,6 +319,7 @@ public final class ModuleOrderActivity extends Activity {
         if ("shade".equals(id)) return "Дата в шторке";
         if ("cast".equals(id)) return "Трансляция экрана";
         if ("side".equals(id)) return "Боковая панель";
+        if ("alias".equals(id)) return "Имена и значки";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
         if ("order".equals(id)) return "Порядок разделов";

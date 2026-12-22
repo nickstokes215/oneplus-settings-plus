@@ -138,9 +138,17 @@ IXposedHookZygoteInit {
             IslandLabels.install(null);
         } catch (Throwable ignored) {
         }
+        try {
+            AppAlias.install();
+        } catch (Throwable ignored) {
+        }
     }
 
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam loadPackageParam) {
+        try {
+            AppAlias.install();
+        } catch (Throwable ignored) {
+        }
         boolean bl;
         String string = loadPackageParam.packageName;
         boolean bl2 = "com.android.settings".equals(string);

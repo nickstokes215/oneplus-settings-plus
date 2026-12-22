@@ -44,7 +44,7 @@ public final class QsNamesActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         TextView titleView = text("Названия быстрых настроек", 24, true, Look.text);
         root.addView(titleView);
-        TextView lead = text("Первая строка и вторая. Пустая вторая — подпись в одну строку. Размер ниже относится ко всем подписям плиток, не только к этим шести. Пока замена выключена, текст плитки остаётся системным.", 14, false, Look.body);
+        TextView lead = text("Первая строка и вторая. Пустая вторая — подпись в одну строку. Размер ниже относится ко всем подписям плиток. Свои пункты ниже: пиши название так, как оно сейчас в шторке. Суперэнергосбережение больше не берёт замену обычного режима.", 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -59,6 +59,7 @@ public final class QsNamesActivity extends Activity {
         for (int i = 0; i < ROWS.length; i++) {
             addRow(card, ROWS[i]);
         }
+        addCustom(card);
         root.addView(card);
         Button restart = new Button(this);
         restart.setAllCaps(false);
@@ -128,6 +129,119 @@ public final class QsNamesActivity extends Activity {
             lp.leftMargin = i % 2 == 0 ? 0 : dp(8);
             lp.topMargin = dp(8);
             row.addView(item, lp);
+        }
+    }
+
+    private final java.util.ArrayList<QsCustom.Row> custom = new java.util.ArrayList<QsCustom.Row>();
+    private LinearLayout customHost;
+    private boolean fillingCustom;
+
+    private void addCustom(LinearLayout card) {
+        custom.clear();
+        custom.addAll(QsCustom.parse(TargetStore.get(this, QsCustom.KEY, "")));
+        View split = new View(this);
+        split.setBackgroundColor(Look.line);
+        LinearLayout.LayoutParams splitLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        splitLp.topMargin = dp(18);
+        splitLp.bottomMargin = dp(8);
+        card.addView(split, splitLp);
+        card.addView(text("Свои пункты", 16, true, Look.text));
+        card.addView(text("Скопируй название с плитки целиком. Если у двух кнопок одно и то же слово, это один пункт.", 13, false, Look.muted));
+        customHost = new LinearLayout(this);
+        customHost.setOrientation(LinearLayout.VERTICAL);
+        card.addView(customHost);
+        Button add = new Button(this);
+        add.setAllCaps(false);
+        add.setText("Добавить пункт");
+        add.setTextColor(Look.onAccent);
+        add.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Look.accent);
+        bg.setCornerRadius(dp(24));
+        add.setBackground(bg);
+        add.setOnClickListener(v -> {
+            QsCustom.Row row = new QsCustom.Row();
+            custom.add(row);
+            persistCustom();
+            refillCustom();
+        });
+        card.addView(add, gap());
+        refillCustom();
+    }
+
+    private void refillCustom() {
+        fillingCustom = true;
+        customHost.removeAllViews();
+        for (int i = 0; i < custom.size(); i++) {
+            addCustomRow(custom.get(i));
+        }
+        fillingCustom = false;
+    }
+
+    private void addCustomRow(QsCustom.Row row) {
+        customHost.addView(text("Как в шторке", 13, false, Look.muted), gap());
+        EditText original = field(row.original, "Например, Суперэнергосбережение");
+        EditText first = field(row.line1, "Первая строка");
+        EditText second = field(row.line2, "Вторая строка");
+        Switch toggle = new Switch(this);
+        toggle.setChecked(row.on);
+        toggle.setText(row.on ? "Замена включена" : "Замена выключена");
+        toggle.setTextColor(Look.text);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            row.on = checked;
+            button.setText(checked ? "Замена включена" : "Замена выключена");
+            persistCustom();
+        });
+        android.text.TextWatcher watcher = new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                row.original = original.getText() == null ? "" : original.getText().toString();
+                row.line1 = first.getText() == null ? "" : first.getText().toString();
+                row.line2 = second.getText() == null ? "" : second.getText().toString();
+                persistCustom();
+            }
+        };
+        original.addTextChangedListener(watcher);
+        first.addTextChangedListener(watcher);
+        second.addTextChangedListener(watcher);
+        customHost.addView(toggle, gap());
+        customHost.addView(original, gap());
+        customHost.addView(first, gap());
+        customHost.addView(second, gap());
+        Button remove = new Button(this);
+        remove.setAllCaps(false);
+        remove.setText("Удалить пункт");
+        remove.setTextColor(Look.text);
+        GradientDrawable removeBg = new GradientDrawable();
+        removeBg.setColor(Look.chip);
+        removeBg.setCornerRadius(dp(24));
+        remove.setBackground(removeBg);
+        remove.setOnClickListener(v -> {
+            custom.remove(row);
+            persistCustom();
+            refillCustom();
+        });
+        customHost.addView(remove, gap());
+    }
+
+    private void persistCustom() {
+        if (fillingCustom) {
+            return;
+        }
+        TargetStore.put(this, QsCustom.KEY, QsCustom.format(custom));
+        try {
+            PrefsBus.send(this);
+        } catch (Throwable ignored) {
         }
     }
 

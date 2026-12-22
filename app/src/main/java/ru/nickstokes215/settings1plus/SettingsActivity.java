@@ -480,7 +480,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -498,6 +498,7 @@ public class SettingsActivity extends Activity {
         if ("shade".equals(id)) return "Дата в шторке";
         if ("cast".equals(id)) return "Трансляция экрана";
         if ("side".equals(id)) return "Боковая панель";
+        if ("alias".equals(id)) return "Имена и значки";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
         if ("order".equals(id)) return "Порядок разделов";
@@ -539,6 +540,9 @@ public class SettingsActivity extends Activity {
         }
         if (rawOrder && raw.indexOf("side") < 0) {
             placeAfter(order, "cast", "side");
+        }
+        if (rawOrder && raw.indexOf("alias") < 0) {
+            placeAfter(order, "side", "alias");
         }
         return order;
     }
@@ -592,6 +596,7 @@ public class SettingsActivity extends Activity {
         if ("shade".equals(id)) return shadeDateCard();
         if ("cast".equals(id)) return castCard();
         if ("side".equals(id)) return sideCard();
+        if ("alias".equals(id)) return aliasCard();
         if ("theme".equals(id)) return themeCard();
         if ("launcher".equals(id)) return launcherIconCard();
         if ("order".equals(id)) return moduleOrderEntry();
@@ -2580,7 +2585,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Названия быстрых настроек", 20, true));
-        card.addView(body("Свои подписи плиток и общий размер этих подписей. Каждую можно включить и написать двумя строками. Кнопки питания в шторке больше нет."));
+        card.addView(body("Свои подписи плиток, общий размер и свои пункты: пишешь название как в шторке и каким оно должно стать. Суперэнергосбережение больше не берёт замену обычного режима."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, QsNamesActivity.class)));
         card.addView(open, topGap());
@@ -2959,6 +2964,17 @@ public class SettingsActivity extends Activity {
         remember(pattern, "shade_date_pat");
         card.addView(pattern, topGap());
         card.addView(body("EEEE — день целиком, вторник. EEE — коротко, вт. d — число. MMMM — месяц целиком, декабря. MMM — коротко, дек. MM — месяц числом. yyyy — год."));
+        return card;
+    }
+
+    private LinearLayout aliasCard() {
+        LinearLayout card = card();
+        card.addView(label("Приложения"));
+        card.addView(title("Имена и значки", 20, true));
+        card.addView(body("Имя, которое ставишь в лаунчере, остаётся только на рабочем столе. Здесь имя и значок получают боковая панель, настройки и остальные, кто спрашивает систему. После этого обновления один раз перезагрузи телефон."));
+        Button open = button("Открыть список", Look.onAccent, Look.accent);
+        open.setOnClickListener(v -> startActivity(new Intent(this, AppAliasActivity.class)));
+        card.addView(open, topGap());
         return card;
     }
 
