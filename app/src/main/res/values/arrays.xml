@@ -17,5 +17,8 @@
         <item>com.oplus.exsystemservice</item>
         <item>com.oplus.metis</item>
         <item>com.oplus.deepthinker</item>
+        <item>com.android.nfc</item>
+        <item>com.oplus.nfc</item>
+        <item>com.coloros.nfc</item>
     </string-array>
 </resources>

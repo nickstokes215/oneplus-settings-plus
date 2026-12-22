@@ -7,10 +7,12 @@ import android.content.ContextWrapper;
 import android.content.res.Configuration;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.database.ContentObserver;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -120,6 +122,9 @@ public final class AirplaneGuard {
         if (!confirmOn(source)) {
             if (kind == Kind.AIR && enabling && source != null) {
                 applyRadios(source, prefOn(source, "air_cell"), prefOn(source, "air_wifi"), prefOn(source, "air_bt"), prefOn(source, "air_nfc"));
+                syncNfc(source);
+            } else if (kind == Kind.AIR && !enabling && source != null) {
+                restoreNfc(source);
             }
             return false;
         }
@@ -260,6 +265,11 @@ public final class AirplaneGuard {
                     writePref(activity, "air_wifi", wifi);
                     writePref(activity, "air_bt", bt);
                     writePref(activity, "air_nfc", nfc);
+                    if (nfc) {
+                        syncNfc(activity);
+                    }
+                } else if (kind == Kind.AIR && !enabling) {
+                    restoreNfc(activity);
                 }
                 PASS.set(Boolean.TRUE);
                 try {
@@ -410,9 +420,171 @@ public final class AirplaneGuard {
             }
             android.provider.Settings.Global.putString(
                     context.getContentResolver(), "airplane_mode_radios", built.toString());
+            try {
+                android.provider.Settings.Global.putString(
+                        context.getContentResolver(), "oplus_airplane_mode_radios", built.toString());
+            } catch (Throwable ignored) {
+            }
         } catch (Throwable throwable) {
             XposedBridge.log((String) ("SettingsPlus: радио авиарежима " + throwable));
         }
+    }
+
+    /** SystemUI и процесс NFC сами следят за авиарежимом. Галочку на NFC в LSPosed нужно включить вручную. */
+    public static void watch(ClassLoader loader) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass("android.app.Application", loader);
+            XposedBridge.hookAllMethods(clazz, "onCreate", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.thisObject instanceof Context) {
+                        armNfc((Context) param.thisObject);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        String[] names = new String[] {
+                "com.android.nfc.NfcService",
+                "com.oplus.nfc.NfcService",
+                "com.oplus.nfc.OplusNfcService",
+                "com.android.nfc.NfcService$NfcAdapterService"
+        };
+        for (int i = 0; i < names.length; i++) {
+            try {
+                Class<?> clazz = XposedHelpers.findClass(names[i], loader);
+                XposedBridge.hookAllMethods(clazz, "enable", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (airplaneHoldsNfc(appContext())) {
+                            param.setResult(Boolean.FALSE);
+                        }
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void armNfc(Context context) {
+        try {
+            context.getContentResolver().registerContentObserver(
+                    Settings.Global.getUriFor("airplane_mode_on"),
+                    false,
+                    new ContentObserver(new Handler(Looper.getMainLooper())) {
+                        @Override
+                        public void onChange(boolean selfChange) {
+                            if (airplaneOn(context) && prefOn(context, "air_nfc")) {
+                                syncNfc(context);
+                            } else {
+                                restoreNfc(context);
+                            }
+                        }
+                    });
+        } catch (Throwable ignored) {
+        }
+        if (airplaneOn(context) && prefOn(context, "air_nfc")) {
+            syncNfc(context);
+        }
+    }
+
+    /** Список радиомодулей OxygenOS NFC не слушает. Гасим адаптер сами и повторяем, если система включит его обратно. */
+    public static void syncNfc(Context context) {
+        if (context == null || !prefOn(context, "air_nfc") || !airplaneOn(context)) {
+            return;
+        }
+        quietDisable(context);
+        Handler handler = new Handler(Looper.getMainLooper());
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                quietDisable(context);
+            }
+        }, 400L);
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                quietDisable(context);
+            }
+        }, 1200L);
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                quietDisable(context);
+            }
+        }, 2500L);
+    }
+
+    public static void restoreNfc(Context context) {
+        if (context == null || airplaneOn(context)) {
+            return;
+        }
+        try {
+            if (Settings.Global.getInt(context.getContentResolver(), "settings1plus_nfc_restore", 0) != 1) {
+                return;
+            }
+            Object adapter = nfcAdapter(context);
+            if (adapter == null) {
+                return;
+            }
+            adapter.getClass().getMethod("enable").invoke(adapter);
+            Settings.Global.putInt(context.getContentResolver(), "settings1plus_nfc_restore", 0);
+        } catch (Throwable throwable) {
+            XposedBridge.log((String) ("SettingsPlus: nfc вернуть " + throwable));
+        }
+    }
+
+    private static boolean airplaneHoldsNfc(Context context) {
+        return context != null && airplaneOn(context) && prefOn(context, "air_nfc");
+    }
+
+    private static boolean airplaneOn(Context context) {
+        try {
+            return Settings.Global.getInt(context.getContentResolver(), "airplane_mode_on", 0) == 1;
+        } catch (Throwable throwable) {
+            return false;
+        }
+    }
+
+    private static void quietDisable(Context context) {
+        try {
+            if (!airplaneOn(context)) {
+                return;
+            }
+            Object adapter = nfcAdapter(context);
+            if (adapter == null) {
+                return;
+            }
+            Object enabled = adapter.getClass().getMethod("isEnabled").invoke(adapter);
+            if (!(enabled instanceof Boolean) || !((Boolean) enabled).booleanValue()) {
+                return;
+            }
+            Settings.Global.putInt(context.getContentResolver(), "settings1plus_nfc_restore", 1);
+            try {
+                adapter.getClass().getMethod("disable", boolean.class).invoke(adapter, Boolean.FALSE);
+            } catch (Throwable ignored) {
+                adapter.getClass().getMethod("disable").invoke(adapter);
+            }
+        } catch (Throwable throwable) {
+            XposedBridge.log((String) ("SettingsPlus: nfc выключить " + throwable));
+        }
+    }
+
+    private static Object nfcAdapter(Context context) throws Exception {
+        Class<?> clazz = Class.forName("android.nfc.NfcAdapter");
+        return clazz.getMethod("getDefaultAdapter", Context.class).invoke(null, context);
+    }
+
+    private static Context appContext() {
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            Object app = thread.getMethod("currentApplication").invoke(null);
+            if (app instanceof Context) {
+                return (Context) app;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     /** Пустое значение и «1» — диалоги включены. «0» — выключены. Один ключ на все пять переключателей. */

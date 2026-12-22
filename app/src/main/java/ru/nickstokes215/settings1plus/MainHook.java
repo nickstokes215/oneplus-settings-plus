@@ -122,6 +122,9 @@ IXposedHookZygoteInit {
     private static final Map<Object, Integer> GROUP_SP;
     private static final Map<String, Integer> TITLE_SP;
     private static final Set<String> HOOKED_STYLE;
+    private static volatile long OTA_READ_AT;
+    private static volatile String OTA_HIDE = "";
+    private static volatile String OTA_NEVER = "";
     private static final Map<String, String> TEXT_CACHE;
     private static final Map<String, Bitmap> CUSTOM_ICONS;
     private static volatile boolean sApplyingOrder;
@@ -181,6 +184,10 @@ IXposedHookZygoteInit {
             return;
         }
         if (!(bl2 || bl3 || bl || wireless || notes || systemui)) {
+            if (nfcPackage(string)) {
+                XposedBridge.log((String)("SettingsPlus: nfc в " + string));
+                AirplaneGuard.watch(loadPackageParam.classLoader);
+            }
             return;
         }
         XposedBridge.log((String)("SettingsPlus: \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d \u0432 " + string));
@@ -194,6 +201,7 @@ IXposedHookZygoteInit {
             StickyGuard.install(loadPackageParam.classLoader);
             ActionSize.install(loadPackageParam.classLoader);
             StatusExtras.install(loadPackageParam.classLoader);
+            AirplaneGuard.watch(loadPackageParam.classLoader);
             return;
         }
         if (bl2 || bl3) {
@@ -249,6 +257,45 @@ IXposedHookZygoteInit {
             // Геолокация в Настройках. Wi-Fi и часто Bluetooth — в беспроводных настройках.
             AirplaneGuard.install(loadPackageParam.classLoader);
             SectionHook.installBind(loadPackageParam.classLoader);
+        }
+        if (bl2) {
+            hookOtaResume(loadPackageParam.classLoader);
+        }
+    }
+
+    private static boolean nfcPackage(String name) {
+        return "com.android.nfc".equals(name)
+                || "com.oplus.nfc".equals(name)
+                || "com.coloros.nfc".equals(name);
+    }
+
+    private void hookOtaResume(ClassLoader loader) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass("android.app.Activity", loader);
+            XposedBridge.hookAllMethods(clazz, "onResume", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof Activity)) {
+                        return;
+                    }
+                    Activity activity = (Activity) param.thisObject;
+                    if (!"1".equals(MainHook.liveText(activity, "hide_home_ota"))
+                            && !"1".equals(MainHook.liveText(activity, "home_ota_never"))) {
+                        return;
+                    }
+                    CharSequence title = activity.getTitle();
+                    if (title != null && title.toString().toLowerCase(Locale.ROOT).startsWith("система и обнов")) {
+                        return;
+                    }
+                    View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
+                    if (decor == null) {
+                        return;
+                    }
+                    decor.post(() -> MainHook.sweepOta(decor));
+                    decor.postDelayed(() -> MainHook.sweepOta(decor), 600L);
+                }
+            });
+        } catch (Throwable ignored) {
         }
     }
 
@@ -1699,15 +1746,154 @@ IXposedHookZygoteInit {
         if (object == null || context == null) {
             return;
         }
-        boolean hide = "1".equals(MainHook.cachedText(context, "hide_home_ota", ""));
-        boolean never = "1".equals(MainHook.cachedText(context, "home_ota_never", ""));
+        boolean hide = "1".equals(MainHook.liveText(context, "hide_home_ota"));
+        boolean never = "1".equals(MainHook.liveText(context, "home_ota_never"));
         if (!hide && !never) {
             return;
         }
-        if (!MainHook.homeScreen(object, 0)) {
+        if (MainHook.systemUpdatePage(object)) {
             return;
         }
         MainHook.hideOtaNodes(object, 0);
+    }
+
+    private static boolean systemUpdatePage(Object object) {
+        String title = MainHook.titleOf(object).toLowerCase(java.util.Locale.ROOT);
+        return title.startsWith("система и обнов");
+    }
+
+    private static String liveText(Context context, String key) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - OTA_READ_AT > 1000L) {
+            OTA_HIDE = MainHook.readFresh(context, "hide_home_ota");
+            OTA_NEVER = MainHook.readFresh(context, "home_ota_never");
+            OTA_READ_AT = now;
+        }
+        if ("home_ota_never".equals(key)) {
+            return OTA_NEVER;
+        }
+        return OTA_HIDE;
+    }
+
+    private static String readFresh(Context context, String key) {
+        String value = MainHook.readProvider(context, key);
+        if (value == null || value.length() == 0) {
+            value = MainHook.readXposedPrefs(key);
+        }
+        value = value == null ? "" : value.trim();
+        TEXT_CACHE.put(key, value);
+        return value;
+    }
+
+    private static void hideOtaBound(Object pref, Object holder) {
+        try {
+            Context context = (Context) MainHook.callObject(pref, "getContext", new Object[0]);
+            if (context == null) {
+                return;
+            }
+            if (!"1".equals(MainHook.liveText(context, "hide_home_ota"))
+                    && !"1".equals(MainHook.liveText(context, "home_ota_never"))) {
+                return;
+            }
+            if (MainHook.systemAncestor(pref)) {
+                return;
+            }
+            Object item = null;
+            try {
+                item = XposedHelpers.getObjectField(holder, "itemView");
+            } catch (Throwable ignored) {
+            }
+            boolean match = MainHook.otaBanner(pref) || (item instanceof View && MainHook.viewSaysOta((View) item));
+            if (!match) {
+                return;
+            }
+            MainHook.conceal(pref);
+            if (item instanceof View) {
+                View row = (View) item;
+                row.setVisibility(View.GONE);
+                ViewGroup.LayoutParams lp = row.getLayoutParams();
+                if (lp != null) {
+                    lp.height = 0;
+                    row.setLayoutParams(lp);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean systemAncestor(Object pref) {
+        Object node = pref;
+        for (int i = 0; i < 8 && node != null; i++) {
+            if (MainHook.systemUpdatePage(node)) {
+                return true;
+            }
+            try {
+                node = MainHook.callObject(node, "getParent", new Object[0]);
+            } catch (Throwable throwable) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private static boolean viewSaysOta(View view) {
+        if (view instanceof TextView) {
+            String text = ((TextView) view).getText().toString().toLowerCase(Locale.ROOT).trim();
+            if (text.startsWith("обновление программного")
+                    || text.startsWith("software update")
+                    || text.startsWith("system update")) {
+                return true;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (MainHook.viewSaysOta(group.getChildAt(i))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void sweepOta(View view) {
+        if (view instanceof TextView) {
+            String text = ((TextView) view).getText().toString().toLowerCase(Locale.ROOT).trim();
+            if (text.startsWith("обновление программного")
+                    || text.startsWith("software update")
+                    || text.startsWith("system update")) {
+                MainHook.hideCard(view);
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                MainHook.sweepOta(group.getChildAt(i));
+            }
+        }
+    }
+
+    private static void hideCard(View text) {
+        View card = text;
+        android.view.ViewParent parent = text.getParent();
+        for (int i = 0; i < 4 && parent instanceof View; i++) {
+            View next = (View) parent;
+            if (next.getId() == android.R.id.content) {
+                break;
+            }
+            String name = next.getClass().getName();
+            if (name.contains("RecyclerView") || name.contains("Coordinator") || name.contains("NestedScroll")) {
+                break;
+            }
+            card = next;
+            parent = next.getParent();
+        }
+        card.setVisibility(View.GONE);
+        ViewGroup.LayoutParams lp = card.getLayoutParams();
+        if (lp != null) {
+            lp.height = 0;
+            card.setLayoutParams(lp);
+        }
     }
 
     private static boolean homeScreen(Object object, int depth) {
@@ -1751,6 +1937,9 @@ IXposedHookZygoteInit {
                 continue;
             }
             if (MainHook.isGroup(child)) {
+                if (!MainHook.systemUpdatePage(child) && MainHook.otaBanner(child)) {
+                    MainHook.conceal(child);
+                }
                 MainHook.hideOtaNodes(child, depth + 1);
                 continue;
             }
@@ -1766,7 +1955,8 @@ IXposedHookZygoteInit {
             return false;
         }
         if (title.startsWith("обновление программного") || title.startsWith("software update")
-                || title.startsWith("system update") || title.equals("обновление системы")) {
+                || title.startsWith("system update") || title.equals("обновление системы")
+                || title.contains("чтобы воспользоваться новыми функциями")) {
             return true;
         }
         String key = MainHook.callString(object, "getKey");
@@ -2523,6 +2713,7 @@ IXposedHookZygoteInit {
                     SectionHook.fitRow(methodHookParam.thisObject, methodHookParam.args[0]);
                     MainHook.styleCategoryTitle(methodHookParam.thisObject, methodHookParam.args[0]);
                     MainHook.paintChosenIcon(methodHookParam.thisObject, methodHookParam.args[0]);
+                    MainHook.hideOtaBound(methodHookParam.thisObject, methodHookParam.args[0]);
                     if (SOFT_GAPS.isEmpty()) {
                         return;
                     }
