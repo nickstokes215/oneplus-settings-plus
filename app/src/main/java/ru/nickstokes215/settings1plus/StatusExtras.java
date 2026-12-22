@@ -47,7 +47,9 @@ public final class StatusExtras {
     private static String shownPkg = "";
     private static String lastPkg = "";
     private static long lastPkgAt;
-    private static long placeAt;
+    private static String flashPkg = "";
+    private static String flashTitle;
+    private static long flashUntil;
     private static boolean loopOn;
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static final int MARGIN = 0x51a71024;
@@ -64,7 +66,7 @@ public final class StatusExtras {
                 refresh();
             } catch (Throwable ignored) {
             }
-            if (loopOn && (chip != null || barChip != null)) {
+            if (loopOn && chip != null) {
                 MAIN.postDelayed(this, 1000L);
             }
         }
@@ -77,6 +79,9 @@ public final class StatusExtras {
         hookClock(loader, "com.android.systemui.statusbar.policy.Clock");
         hookClock(loader, "com.oplus.systemui.statusbar.policy.Clock");
         hookClock(loader, "com.oplus.systemui.statusbar.widget.Clock");
+        hookClock(loader, "com.oplus.systemui.statusbar.widget.StatClock");
+        hookClock(loader, "com.oplus.systemui.qs.widget.OplusQSClock");
+        hookNotices(loader);
         hookCast(loader);
         XposedBridge.log("SettingsPlus: тикер и трансляция слушаются");
     }
@@ -115,112 +120,106 @@ public final class StatusExtras {
         }
     }
 
-    /** Тикер: в статус-баре после часов и отдельной строкой выше крупных часов в шторке. */
+    /** Тикер рядом с часами. Тот же вид, который уже был виден в верхнем углу шторки. */
     private static void place(View clock) {
-        if (Boolean.TRUE.equals(BUSY.get())) {
-            return;
-        }
-        long now = SystemClock.uptimeMillis();
-        if (now - placeAt < 250L && barChip != null) {
-            return;
-        }
-        placeAt = now;
-        BUSY.set(Boolean.TRUE);
-        try {
-            float density = density(clock);
-            ensureBar(clock, density);
-            placeShade(clock, density);
-            arm();
-        } catch (Throwable ignored) {
-        } finally {
-            BUSY.set(Boolean.FALSE);
-        }
-    }
-
-    private static void ensureBar(View clock, float density) {
         if (!(clock.getParent() instanceof ViewGroup)) {
             return;
         }
         ViewGroup group = (ViewGroup) clock.getParent();
-        View existing = group.findViewById(0x51a71026);
-        if (existing instanceof View) {
-            barChip = existing;
+        View existing = group.findViewById(CHIP);
+        if (existing != null) {
+            chip = existing;
+            arm();
             return;
         }
-        barChip = buildChip(clock.getContext(), density, 0x51a71026, 12f, 10f, 72f);
+        float density = density(clock);
+        chip = buildChip(clock.getContext(), density, CHIP, 14f, 12f, 96f);
         int index = group.indexOfChild(clock);
+        group.setClipChildren(false);
         if (index < 0) {
-            group.addView(barChip);
+            group.addView(chip);
         } else {
-            group.addView(barChip, index + 1);
+            group.addView(chip, index + 1);
+        }
+        arm();
+    }
+
+    private static void hookNotices(ClassLoader loader) {
+        String[] names = new String[] {
+                "com.android.systemui.statusbar.NotificationListener",
+                "com.android.systemui.statusbar.notification.NotificationListener",
+                "com.android.systemui.statusbar.notification.collection.NotifCollection"
+        };
+        String[] methods = new String[] {
+                "onNotificationPosted", "addNotification", "postNotification"
+        };
+        for (int i = 0; i < names.length; i++) {
+            try {
+                Class<?> clazz = XposedHelpers.findClass(names[i], loader);
+                for (int m = 0; m < methods.length; m++) {
+                    try {
+                        XposedBridge.hookAllMethods(clazz, methods[m], new XC_MethodHook() {
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam param) {
+                                try {
+                                    note(param.args);
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
         }
     }
 
-    private static void placeShade(View anchor, float density) {
-        TextView big = findBig(anchor.getRootView(), density, null, 0);
-        if (big == null || !big.isShown() || !(big.getParent() instanceof ViewGroup)) {
-            if (chip != null) {
-                chip.setVisibility(View.GONE);
-            }
+    private static void note(Object[] args) {
+        if (args == null || !"1".equals(flag("ticker_app", "0"))) {
             return;
         }
-        ViewGroup parent = (ViewGroup) big.getParent();
-        if (chip == null || chip.getId() != CHIP) {
-            chip = buildChip(anchor.getContext(), density, CHIP, 16f, 13f, 200f);
-        }
-        if (chip.getParent() != parent) {
-            if (chip.getParent() instanceof ViewGroup) {
-                ((ViewGroup) chip.getParent()).removeView(chip);
+        android.service.notification.StatusBarNotification sbn = null;
+        for (int i = 0; i < args.length; i++) {
+            Object arg = args[i];
+            if (arg instanceof android.service.notification.StatusBarNotification) {
+                sbn = (android.service.notification.StatusBarNotification) arg;
+                break;
             }
-            ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.leftMargin = Math.round(16f * density);
-            lp.bottomMargin = Math.round(2f * density);
-            int at = parent.indexOfChild(big);
-            if (at < 0) {
-                at = 0;
+            if (arg == null) {
+                continue;
             }
-            parent.addView(chip, at, lp);
-        }
-        boolean horizontal = parent instanceof LinearLayout
-                && ((LinearLayout) parent).getOrientation() == LinearLayout.HORIZONTAL;
-        if (horizontal) {
-            int extra = Math.round(22f * density);
-            Object saved = parent.getTag(MARGIN);
-            int base = saved instanceof Integer ? ((Integer) saved).intValue() : parent.getPaddingTop();
-            if (!(saved instanceof Integer)) {
-                parent.setTag(MARGIN, Integer.valueOf(parent.getPaddingTop()));
-            }
-            if (parent.getPaddingTop() != base + extra) {
-                parent.setPadding(parent.getPaddingLeft(), base + extra,
-                        parent.getPaddingRight(), parent.getPaddingBottom());
-                parent.setClipToPadding(false);
-            }
-            chip.setTranslationY(-extra);
-            pushedRow = parent;
-        }
-    }
-
-    private static TextView findBig(View node, float density, TextView best, int depth) {
-        if (node == null || depth > 14) {
-            return best;
-        }
-        if (node instanceof TextView && node.getId() != LABEL && node.getId() != 0x51a71026) {
-            float px = ((TextView) node).getTextSize();
-            if (px >= 20f * density && node.getWidth() > 0 && node.getHeight() > 0) {
-                if (best == null || px > best.getTextSize()) {
-                    best = (TextView) node;
+            try {
+                Object got = XposedHelpers.callMethod(arg, "getSbn");
+                if (got instanceof android.service.notification.StatusBarNotification) {
+                    sbn = (android.service.notification.StatusBarNotification) got;
+                    break;
                 }
+            } catch (Throwable ignored) {
             }
         }
-        if (node instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) node;
-            int count = Math.min(group.getChildCount(), 24);
-            for (int i = 0; i < count; i++) {
-                best = findBig(group.getChildAt(i), density, best, depth + 1);
-            }
+        if (sbn == null || sbn.isOngoing()) {
+            return;
         }
-        return best;
+        android.app.Notification notification = sbn.getNotification();
+        if (notification == null) {
+            return;
+        }
+        if ((notification.flags & android.app.Notification.FLAG_FOREGROUND_SERVICE) != 0
+                || (notification.flags & android.app.Notification.FLAG_GROUP_SUMMARY) != 0) {
+            return;
+        }
+        CharSequence title = notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE);
+        if (title == null || title.length() == 0) {
+            title = notification.tickerText;
+        }
+        if (title == null || title.length() == 0) {
+            return;
+        }
+        flashPkg = sbn.getPackageName();
+        flashTitle = title.toString();
+        flashUntil = SystemClock.uptimeMillis() + 6000L;
+        MAIN.post(TICK);
     }
 
     private static LinearLayout buildChip(Context context, float density, int id, float iconDp, float textSp, float maxDp) {
@@ -263,59 +262,56 @@ public final class StatusExtras {
     }
 
     private static void refresh() {
-        if (barChip == null && chip == null) {
+        if (chip == null) {
             loopOn = false;
             return;
         }
-        View any = barChip != null ? barChip : chip;
-        if (!"1".equals(flag("ticker_app", "0"))) {
-            hide(barChip);
-            hide(chip);
+        if (!chip.isAttachedToWindow()) {
+            chip = null;
+            loopOn = false;
             shownPkg = "";
-            restoreClock();
             return;
         }
-        Context context = any.getContext();
-        if (locked(context)) {
-            hide(barChip);
+        if (!"1".equals(flag("ticker_app", "0"))) {
             hide(chip);
+            shownPkg = "";
+            return;
+        }
+        Context context = chip.getContext();
+        if (locked(context)) {
+            hide(chip);
+            return;
+        }
+        if (flashTitle != null && SystemClock.uptimeMillis() < flashUntil) {
+            try {
+                PackageManager pm = context.getPackageManager();
+                ApplicationInfo info = pm.getApplicationInfo(flashPkg, 0);
+                fill(chip, flashTitle, info.loadIcon(pm));
+                chip.setVisibility(View.VISIBLE);
+            } catch (Throwable ignored) {
+                hide(chip);
+            }
             return;
         }
         String pkg = foreground(context);
         if (pkg == null) {
-            hide(barChip);
             hide(chip);
             shownPkg = "";
             return;
         }
-        boolean shade = chip != null && chip.getParent() != null && chip.isShown();
-        TextView big = null;
-        try {
-            big = findBig(any.getRootView(), density(any), null, 0);
-        } catch (Throwable ignored) {
-        }
-        boolean shadeOpen = big != null && big.isShown();
         if (!pkg.equals(shownPkg)) {
             shownPkg = pkg;
             try {
                 PackageManager pm = context.getPackageManager();
                 ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
                 CharSequence name = info.loadLabel(pm);
-                Drawable drawable = info.loadIcon(pm);
-                fill(barChip, name, drawable);
-                fill(chip, name, drawable);
+                fill(chip, name, info.loadIcon(pm));
             } catch (Throwable t) {
-                hide(barChip);
                 hide(chip);
                 return;
             }
         }
-        if (barChip != null) {
-            barChip.setVisibility(shadeOpen ? View.GONE : View.VISIBLE);
-        }
-        if (chip != null) {
-            chip.setVisibility(shadeOpen ? View.VISIBLE : View.GONE);
-        }
+        chip.setVisibility(View.VISIBLE);
     }
 
     private static String foreground(Context context) {
