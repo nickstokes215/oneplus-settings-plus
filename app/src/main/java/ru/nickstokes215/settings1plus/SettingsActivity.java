@@ -126,7 +126,6 @@ public class SettingsActivity extends Activity {
         secondary.setOrientation(LinearLayout.VERTICAL);
 
         if (!systemHome()) {
-            primary.addView(moduleOrderCard(), cardGap());
             java.util.ArrayList<String> order = moduleOrder();
             boolean split = Screen.twoColumns(this);
             int mid = (order.size() + 1) / 2;
@@ -134,17 +133,38 @@ public class SettingsActivity extends Activity {
                 LinearLayout host = !split || i < mid ? primary : secondary;
                 host.addView(moduleCard(order.get(i)), cardGap());
             }
+        } else {
+            orderCard(primary);
+            userHost = new LinearLayout(this);
+            userHost.setOrientation(LinearLayout.VERTICAL);
+            if (Screen.twoColumns(this)) {
+                secondary.addView(userHost);
+            } else {
+                primary.addView(userHost);
+            }
+        }
+
+        if (Screen.twoColumns(this)) {
+            LinearLayout columns = new LinearLayout(this);
+            columns.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams col = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            columns.addView(primary, col);
+            LinearLayout.LayoutParams colRight = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            colRight.leftMargin = dp(20);
+            columns.addView(secondary, colRight);
+            root.addView(columns);
+        } else {
+            root.addView(primary);
+            root.addView(secondary);
+        }
+
+        if (!systemHome()) {
             Button resetAll = button("Сбросить все настройки модуля", 0xFFFFD6D6, 0xFF8C2F2F);
             resetAll.setOnClickListener(v -> confirmResetAll());
             LinearLayout.LayoutParams resetAllLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             resetAllLp.topMargin = dp(14);
-            secondary.addView(resetAll, resetAllLp);
-        } else {
-            orderCard(primary);
-            userHost = new LinearLayout(this);
-            userHost.setOrientation(LinearLayout.VERTICAL);
-            primary.addView(userHost);
+            root.addView(resetAll, resetAllLp);
         }
 
         LinearLayout restarts = new LinearLayout(this);
@@ -166,24 +186,14 @@ public class SettingsActivity extends Activity {
         third3.topMargin = dp(6);
         third3.leftMargin = dp(8);
         restarts.addView(systemui, third3);
-        secondary.addView(restarts);
+        root.addView(restarts);
 
         TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.oplus.notificationmanager. «Лаунчер» гасит лаунчер и открывает домашний экран. «SystemUI» перезапускает шторку: это нужно один раз после обновления модуля. Тумблеры процентов после этого применяются без нового перезапуска.");
         hint.setPadding(0, dp(10), 0, dp(8));
-        secondary.addView(hint);
+        root.addView(hint);
 
-        if (Screen.twoColumns(this)) {
-            LinearLayout columns = new LinearLayout(this);
-            columns.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams col = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            columns.addView(primary, col);
-            LinearLayout.LayoutParams colRight = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            colRight.leftMargin = dp(16);
-            columns.addView(secondary, colRight);
-            root.addView(columns);
-        } else {
-            root.addView(primary);
-            root.addView(secondary);
+        if (!systemHome()) {
+            root.addView(moduleOrderEntry(), cardGap());
         }
 
         TextView version = body(versionLine());
@@ -227,19 +237,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Свои пункты"));
         card.addView(title("Добавить приложение", 20, true));
-        card.addView(body("Свой пункт на главной Настроек: название, пакет и значок. Порядок потом двигается в списке выше."));
-        java.util.ArrayList<UserApps> apps = UserApps.parse(TargetStore.get(this, UserApps.KEY, ""));
-        for (int i = 0; i < apps.size(); i++) {
-            UserApps app = apps.get(i);
-            TextView line = body(app.title + "  ·  " + app.pkg);
-            line.setTextColor(titleColor);
-            line.setPadding(0, dp(8), 0, 0);
-            card.addView(line);
-            Button remove = button("Убрать «" + app.title + "»", Look.text, Look.chip);
-            UserApps chosen = app;
-            remove.setOnClickListener(v -> removeUser(chosen.id));
-            card.addView(remove, topGap());
-        }
+        card.addView(body("Свой пункт или раздел на главной Настроек. Убрать его можно на карточке в списке выше, не здесь."));
         Button add = button("Добавить приложение", Look.onAccent, Look.accent);
         add.setOnClickListener(v -> startActivity(new Intent(this, AddEntryActivity.class)));
         card.addView(add, topGap());
@@ -250,18 +248,6 @@ public class SettingsActivity extends Activity {
             startActivity(intent);
         });
         card.addView(addFolder, topGap());
-        java.util.ArrayList<UserFolders> folders = UserFolders.parse(TargetStore.get(this, UserFolders.KEY, ""));
-        for (int i = 0; i < folders.size(); i++) {
-            UserFolders folder = folders.get(i);
-            TextView line = body("Раздел  ·  " + folder.title);
-            line.setTextColor(Look.accent);
-            line.setPadding(0, dp(8), 0, 0);
-            card.addView(line);
-            Button remove = button("Убрать раздел «" + folder.title + "»", Look.text, Look.chip);
-            UserFolders chosen = folder;
-            remove.setOnClickListener(v -> removeFolder(chosen.id));
-            card.addView(remove, topGap());
-        }
         userHost.addView(card, cardGap());
     }
 
@@ -582,6 +568,34 @@ public class SettingsActivity extends Activity {
         return card();
     }
 
+    /** Вход в отдельный экран порядка. Сам список живёт не на главной. */
+    private LinearLayout moduleOrderEntry() {
+        LinearLayout card = card();
+        card.addView(label("Модуль"));
+        card.addView(title("Порядок разделов", 20, true));
+        card.addView(body("Отдельный экран. Любой уже существующий раздел этого модуля можно поднять или опустить."));
+        Button open = button("Открыть", Look.onAccent, Look.accent);
+        open.setOnClickListener(v -> startActivity(new Intent(this, ModuleOrderActivity.class)));
+        card.addView(open, topGap());
+        return card;
+    }
+
+    private void confirmDrop(String id, String title) {
+        String what = HomeOrder.isFolder(id) ? "раздел" : "пункт";
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Убрать " + what + "?")
+                .setMessage("«" + title + "» исчезнет с главной Настроек. Это не сброс всего модуля.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Убрать", (dialog, which) -> {
+                    if (HomeOrder.isFolder(id)) {
+                        removeFolder(id);
+                    } else {
+                        removeUser(id);
+                    }
+                })
+                .show();
+    }
+
     /** Отдельный список: любые разделы самого модуля можно поменять местами. */
     private LinearLayout moduleOrderCard() {
         LinearLayout card = card();
@@ -876,7 +890,7 @@ public class SettingsActivity extends Activity {
         freshBox = box;
         freshWas = box.getBackground();
         GradientDrawable hot = new GradientDrawable();
-        hot.setColor(Look.light ? 0xCCFFF1A8 : 0xCCF6C445);
+        hot.setColor(Look.light ? 0x1AFFF1A8 : 0x1AF6C445);
         hot.setCornerRadius(dp(16));
         hot.setStroke(dp(1), 0x66B8860B);
         box.setBackground(hot);
@@ -1014,6 +1028,20 @@ public class SettingsActivity extends Activity {
         hideLp.leftMargin = dp(8);
         actions.addView(hide, hideLp);
         row.addView(actions, actionsLp);
+        if (HomeOrder.isFolder(id) || HomeOrder.isUser(id)) {
+            LinearLayout dropRow = new LinearLayout(this);
+            dropRow.setOrientation(LinearLayout.HORIZONTAL);
+            dropRow.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            Button drop = tiny(HomeOrder.isFolder(id) ? "Убрать раздел" : "Убрать");
+            drop.setMinWidth(dp(112));
+            drop.setOnClickListener(v -> confirmDrop(id, original));
+            LinearLayout.LayoutParams dropLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dropLp.topMargin = dp(8);
+            dropRow.addView(drop, dropLp);
+            row.addView(dropRow, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
 
         String path = itemPath(id);
         if (path.length() > 0) {
@@ -1137,7 +1165,7 @@ public class SettingsActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(12), dp(12), dp(12), dp(12));
         LinearLayout grid = null;
-        int columns = 4;
+        int columns = Screen.iconColumns(this);
         for (int i = 0; i <= IconPack.FILES.length; i++) {
             if (i % columns == 0) {
                 grid = new LinearLayout(this);

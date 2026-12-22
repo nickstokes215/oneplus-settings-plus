@@ -15,12 +15,40 @@ public final class Screen {
         return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
 
-    /**
-     * Две колонки только на очень широком планшете. Внутренний экран Open почти квадратный:
-     * две узкие колонки режут кнопки, поэтому там одна колонка по центру.
-     */
+    /** Внешний экран, полусложенный flex и раскрытый внутренний. */
+    public enum Posture {
+        COVER, FLEX, INNER
+    }
+
+    public static Posture posture(Activity activity) {
+        android.content.res.Configuration configuration = activity.getResources().getConfiguration();
+        int width = configuration.screenWidthDp;
+        int height = configuration.screenHeightDp;
+        if (width < 600) {
+            return Posture.COVER;
+        }
+        // Широкий, но низкий: flex или альбом внешнего. Через шарнир колонку не тянем.
+        if (height < 520) {
+            return Posture.FLEX;
+        }
+        return Posture.INNER;
+    }
+
+    /** Две колонки на раскрытом внутреннем экране и на планшете. На flex — одна. */
     public static boolean twoColumns(Activity activity) {
-        return activity.getResources().getConfiguration().screenWidthDp >= 960;
+        return posture(activity) == Posture.INNER;
+    }
+
+    public static int iconColumns(Activity activity) {
+        Posture posture = posture(activity);
+        if (posture == Posture.COVER) {
+            return 4;
+        }
+        if (posture == Posture.FLEX) {
+            return 6;
+        }
+        int width = activity.getResources().getConfiguration().screenWidthDp;
+        return width >= 1000 ? 8 : 6;
     }
 
     public static void apply(Activity activity, View root) {
@@ -46,16 +74,19 @@ public final class Screen {
                 }
             }
             int extra = dp(activity, 16);
-            android.content.res.Configuration configuration = activity.getResources().getConfiguration();
+            Posture posture = posture(activity);
             int width = activity.getResources().getDisplayMetrics().widthPixels;
             int avail = Math.max(0, width - left - right);
             int side = extra;
-            // Внутренний экран и планшет: колонка по центру, не во всю ширину шарнира.
-            // Две колонки включаются только шире 960 dp, им нужно больше места.
-            boolean wide = configuration.screenWidthDp >= 600;
-            int max = dp(activity, configuration.screenWidthDp >= 960 ? 1100 : 720);
-            if (wide && avail > max) {
-                side = (avail - max) / 2;
+            if (posture == Posture.FLEX) {
+                // Полусложенный: одна колонка по центру, не через весь шарнир.
+                int max = dp(activity, 640);
+                if (avail > max) {
+                    side = (avail - max) / 2;
+                }
+            } else if (posture == Posture.INNER) {
+                // Раскрытый внутренний и планшет: на всю ширину, поля чуть шире.
+                side = dp(activity, 20);
             }
             view.setPadding(left + side, top + extra, right + side, bottom + extra);
             if (Build.VERSION.SDK_INT >= 30) {

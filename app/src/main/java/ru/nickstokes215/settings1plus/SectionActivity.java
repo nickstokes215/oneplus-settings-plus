@@ -113,43 +113,59 @@ public class SectionActivity extends Activity {
 
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        root.addView(list);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.VERTICAL);
 
         if (folder || !SectionMap.plain(section)) {
-        Button gap = button("Отступ", Look.onAccent, Look.accent);
-        gap.setOnClickListener(v -> insert(HomeOrder.GAP));
-        root.addView(gap, topGap());
-        Button sep = button("Разделитель", Look.text, Look.chip);
-        sep.setOnClickListener(v -> insert(SectionMap.sepToken("")));
-        root.addView(sep, topGap());
-        Button app = button("Свой пункт", Look.onAccent, Look.accent);
-        app.setOnClickListener(v -> {
-            Intent intent = new Intent(this, AddEntryActivity.class);
-            intent.putExtra("section", section);
-            startActivity(intent);
-        });
-        root.addView(app, topGap());
+            Button gap = button("Отступ", Look.onAccent, Look.accent);
+            gap.setOnClickListener(v -> insert(HomeOrder.GAP));
+            actions.addView(gap, topGap());
+            Button sep = button("Разделитель", Look.text, Look.chip);
+            sep.setOnClickListener(v -> insert(SectionMap.sepToken("")));
+            actions.addView(sep, topGap());
+            Button app = button("Свой пункт", Look.onAccent, Look.accent);
+            app.setOnClickListener(v -> {
+                Intent intent = new Intent(this, AddEntryActivity.class);
+                intent.putExtra("section", section);
+                startActivity(intent);
+            });
+            actions.addView(app, topGap());
         }
 
         if (!folder) {
-        Button mesh = button("Сетка как на экране", Look.accent, Look.card);
-        mesh.setOnClickListener(v -> {
-            rows.clear();
-            rows.addAll(SectionMap.defaultLayout(section));
-            saveLayout();
-            paint();
-            Toast.makeText(this, "Границы карточек снова как на экране", Toast.LENGTH_SHORT).show();
-        });
-        root.addView(mesh, topGap());
+            Button mesh = button("Сетка как на экране", Look.accent, Look.card);
+            mesh.setOnClickListener(v -> {
+                rows.clear();
+                rows.addAll(SectionMap.defaultLayout(section));
+                saveLayout();
+                paint();
+                Toast.makeText(this, "Границы карточек снова как на экране", Toast.LENGTH_SHORT).show();
+            });
+            actions.addView(mesh, topGap());
         }
 
         Button restart = button("Перезапуск Настроек", Look.onAccent, Look.accent);
         restart.setOnClickListener(v -> restartSettings());
-        root.addView(restart, topGap());
+        actions.addView(restart, topGap());
         TextView restartHint = body("От root. Гасит Настройки, беспроводные настройки и менеджер уведомлений. Процесс телефона не трогает, связь из-за этой кнопки не пропадает. Менеджер нужен, чтобы скрытие и имена на экране уведомлений перечитались.");
         restartHint.setTextColor(Look.muted);
         restartHint.setPadding(0, dp(8), 0, dp(12));
-        root.addView(restartHint);
+        actions.addView(restartHint);
+
+        if (Screen.twoColumns(this)) {
+            LinearLayout columns = new LinearLayout(this);
+            columns.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f);
+            columns.addView(list, listLp);
+            LinearLayout.LayoutParams sideLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f);
+            sideLp.leftMargin = dp(20);
+            columns.addView(actions, sideLp);
+            root.addView(columns);
+        } else {
+            root.addView(list);
+            root.addView(actions);
+        }
 
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -236,7 +252,7 @@ public class SectionActivity extends Activity {
         freshBox = box;
         freshWas = box.getBackground();
         GradientDrawable hot = new GradientDrawable();
-        hot.setColor(Look.light ? 0xCCFFF1A8 : 0xCCF6C445);
+        hot.setColor(Look.light ? 0x1AFFF1A8 : 0x1AF6C445);
         hot.setCornerRadius(dp(16));
         hot.setStroke(dp(1), 0x66B8860B);
         box.setBackground(hot);
