@@ -47,6 +47,9 @@ public class SettingsActivity extends Activity {
     private View freshBox;
     private android.graphics.drawable.Drawable freshWas;
     private LinearLayout userHost;
+    private LinearLayout modulePrimary;
+    private LinearLayout moduleSecondary;
+    private String moduleShown = "";
 
     private int bgColor = 0xFF000000;
     private int cardColor = 0xFF141414;
@@ -124,15 +127,11 @@ public class SettingsActivity extends Activity {
         primary.setOrientation(LinearLayout.VERTICAL);
         LinearLayout secondary = new LinearLayout(this);
         secondary.setOrientation(LinearLayout.VERTICAL);
+        modulePrimary = primary;
+        moduleSecondary = secondary;
 
         if (!systemHome()) {
-            java.util.ArrayList<String> order = moduleOrder();
-            boolean split = Screen.twoColumns(this);
-            int mid = (order.size() + 1) / 2;
-            for (int i = 0; i < order.size(); i++) {
-                LinearLayout host = !split || i < mid ? primary : secondary;
-                host.addView(moduleCard(order.get(i)), cardGap());
-            }
+            fillModuleColumns();
         } else {
             orderCard(primary);
             userHost = new LinearLayout(this);
@@ -191,10 +190,6 @@ public class SettingsActivity extends Activity {
         TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.oplus.notificationmanager. «Лаунчер» гасит лаунчер и открывает домашний экран. «SystemUI» перезапускает шторку: это нужно один раз после обновления модуля. Тумблеры процентов после этого применяются без нового перезапуска.");
         hint.setPadding(0, dp(10), 0, dp(8));
         root.addView(hint);
-
-        if (!systemHome()) {
-            root.addView(moduleOrderEntry(), cardGap());
-        }
 
         TextView version = body(versionLine());
         version.setGravity(Gravity.CENTER);
@@ -315,6 +310,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        refreshModuleCards();
         reloadOrder();
         paintUsers();
     }
@@ -482,7 +478,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "theme", "launcher"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -497,6 +493,7 @@ public class SettingsActivity extends Activity {
         if ("actions".equals(id)) return "Кнопки уведомлений";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
+        if ("order".equals(id)) return "Порядок разделов";
         return id;
     }
 
@@ -565,7 +562,51 @@ public class SettingsActivity extends Activity {
         if ("actions".equals(id)) return actionCard();
         if ("theme".equals(id)) return themeCard();
         if ("launcher".equals(id)) return launcherIconCard();
+        if ("order".equals(id)) return moduleOrderEntry();
         return card();
+    }
+
+    /** Карточки модуля заново, без перезапуска экрана. Сброс и перезапуск остаются под ними. */
+    private void fillModuleColumns() {
+        if (modulePrimary == null || moduleSecondary == null) {
+            return;
+        }
+        modulePrimary.removeAllViews();
+        moduleSecondary.removeAllViews();
+        java.util.ArrayList<String> order = moduleOrder();
+        boolean split = Screen.twoColumns(this);
+        int mid = (order.size() + 1) / 2;
+        for (int i = 0; i < order.size(); i++) {
+            LinearLayout host = !split || i < mid ? modulePrimary : moduleSecondary;
+            host.addView(moduleCard(order.get(i)), cardGap());
+        }
+        moduleShown = joinModule(order);
+    }
+
+    private void refreshModuleCards() {
+        if (systemHome() || modulePrimary == null) {
+            return;
+        }
+        String now = joinModule(moduleOrder());
+        if (now.equals(moduleShown)) {
+            return;
+        }
+        int y = scrollView == null ? 0 : scrollView.getScrollY();
+        fillModuleColumns();
+        if (scrollView != null) {
+            scrollView.post(() -> scrollView.scrollTo(0, y));
+        }
+    }
+
+    private String joinModule(java.util.ArrayList<String> order) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < order.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append(order.get(i));
+        }
+        return sb.toString();
     }
 
     /** Вход в отдельный экран порядка. Сам список живёт не на главной. */
@@ -573,7 +614,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Модуль"));
         card.addView(title("Порядок разделов", 20, true));
-        card.addView(body("Отдельный экран. Любой уже существующий раздел этого модуля можно поднять или опустить."));
+        card.addView(body("Тяни пункт за ⋮⋮. Главный экран модуля перестраивается сразу, перезапускать его не нужно. Сброс и перезапуск остаются внизу."));
         Button open = button("Открыть", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, ModuleOrderActivity.class)));
         card.addView(open, topGap());

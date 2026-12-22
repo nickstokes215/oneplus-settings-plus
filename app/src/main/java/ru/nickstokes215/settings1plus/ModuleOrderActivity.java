@@ -5,89 +5,258 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Отдельный экран: порядок разделов самого модуля. */
+/** Отдельный экран: порядок разделов самого модуля. Тянется за ⋮⋮, без перезапуска. */
 public final class ModuleOrderActivity extends Activity {
 
     private static final String KEY = "module_card_order";
     private static final String[] IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "theme", "launcher"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "theme", "launcher", "order"
+    };
+
+    private ScrollView scroll;
+    private LinearLayout list;
+    private View dragRow;
+    private int dragFrom = -1;
+    private int dragSlot = -1;
+    private boolean dragMoved;
+    private float grabOffset;
+    private float lastRawY;
+    private int scrollAtStart;
+    private int[] restTop = new int[0];
+    private int[] restHeight = new int[0];
+
+    private final Runnable dragScroller = new Runnable() {
+        @Override
+        public void run() {
+            if (dragRow == null || scroll == null) {
+                return;
+            }
+            int[] origin = new int[2];
+            scroll.getLocationOnScreen(origin);
+            int edge = dp(64);
+            if (lastRawY < origin[1] + edge) {
+                scroll.scrollBy(0, -dp(18));
+            } else if (lastRawY > origin[1] + scroll.getHeight() - edge) {
+                scroll.scrollBy(0, dp(18));
+            }
+            stick(lastRawY);
+            slot(lastRawY);
+            scroll.postDelayed(this, 16);
+        }
     };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Look.apply(this);
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(Look.bg);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         TextView title = text("Порядок разделов", 26, true, Look.text);
         root.addView(title);
-        TextView lead = text("Любой уже существующий раздел модуля. Выше поднимает, Ниже опускает. Перезапуск и титры остаются на своих местах.", 15, false, Look.body);
+        TextView lead = text("Держи ⋮⋮ и тащи, как в списке Настроек. Главный экран модуля меняется сразу, перезапускать его не нужно. Сброс и перезапуск остаются под карточками.", 15, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
-        java.util.ArrayList<String> order = order();
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(12), dp(16), dp(12));
+        list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(16), dp(12), dp(16), dp(12));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Look.card);
         bg.setCornerRadius(dp(22));
-        card.setBackground(bg);
+        list.setBackground(bg);
+        java.util.ArrayList<String> order = order();
         for (int i = 0; i < order.size(); i++) {
-            final String id = order.get(i);
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView name = text(nameOf(id), 16, false, Look.text);
-            name.setPadding(0, dp(8), dp(8), dp(8));
-            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            Button up = chip("Выше");
-            Button down = chip("Ниже");
-            up.setEnabled(i > 0);
-            down.setEnabled(i < order.size() - 1);
-            up.setOnClickListener(v -> move(id, -1));
-            down.setOnClickListener(v -> move(id, 1));
-            row.addView(up);
-            LinearLayout.LayoutParams downLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            downLp.leftMargin = dp(8);
-            row.addView(down, downLp);
-            card.addView(row);
+            list.addView(row(order.get(i)));
         }
-        root.addView(card);
+        root.addView(list);
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);
         Screen.apply(this, scroll);
     }
 
-    private void move(String id, int dir) {
-        java.util.ArrayList<String> order = order();
-        int at = order.indexOf(id);
-        int to = at + dir;
-        if (at < 0 || to < 0 || to >= order.size()) {
+    private LinearLayout row(String id) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setTag(id);
+        TextView handle = new TextView(this);
+        handle.setText("⋮⋮");
+        handle.setTextColor(Look.muted);
+        handle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        handle.setGravity(Gravity.CENTER);
+        handle.setMinWidth(dp(48));
+        handle.setMinHeight(dp(48));
+        handle.setPadding(dp(6), dp(8), dp(10), dp(8));
+        handle.setTag(row);
+        handle.setOnTouchListener(this::onDrag);
+        row.addView(handle);
+        TextView name = text(nameOf(id), 16, false, Look.text);
+        name.setPadding(0, dp(8), dp(8), dp(8));
+        row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return row;
+    }
+
+    private boolean onDrag(View handle, MotionEvent event) {
+        Object tagged = handle.getTag();
+        if (!(tagged instanceof View)) {
+            return false;
+        }
+        View row = (View) tagged;
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                begin(row, event.getRawY());
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (dragRow == null) {
+                    return false;
+                }
+                lastRawY = event.getRawY();
+                scroll.requestDisallowInterceptTouchEvent(true);
+                stick(lastRawY);
+                slot(lastRawY);
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                endDrag();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void begin(View row, float rawY) {
+        dragRow = row;
+        dragFrom = list.indexOfChild(row);
+        dragSlot = dragFrom;
+        dragMoved = false;
+        lastRawY = rawY;
+        int[] at = new int[2];
+        row.getLocationOnScreen(at);
+        grabOffset = rawY - at[1];
+        scrollAtStart = scroll.getScrollY();
+        int count = list.getChildCount();
+        restTop = new int[count];
+        restHeight = new int[count];
+        for (int i = 0; i < count; i++) {
+            View child = list.getChildAt(i);
+            int[] loc = new int[2];
+            child.getLocationOnScreen(loc);
+            restTop[i] = loc[1];
+            restHeight[i] = Math.max(child.getHeight(), dp(48));
+            child.animate().cancel();
+            child.setTranslationY(0f);
+        }
+        row.setTranslationZ(dp(8));
+        row.setAlpha(0.92f);
+        scroll.requestDisallowInterceptTouchEvent(true);
+        scroll.removeCallbacks(dragScroller);
+        scroll.postDelayed(dragScroller, 16);
+    }
+
+    private void stick(float rawY) {
+        if (dragRow == null) {
             return;
         }
-        order.remove(at);
-        order.add(to, id);
+        int[] at = new int[2];
+        dragRow.getLocationOnScreen(at);
+        float desired = rawY - grabOffset;
+        dragRow.setTranslationY(dragRow.getTranslationY() + (desired - at[1]));
+    }
+
+    private void slot(float rawY) {
+        if (dragRow == null || dragFrom < 0 || restTop.length == 0) {
+            return;
+        }
+        float center = rawY - grabOffset + dragRow.getHeight() / 2f;
+        int scrolled = scroll.getScrollY() - scrollAtStart;
+        int target = dragFrom;
+        if (center >= restTop[dragFrom] - scrolled + restHeight[dragFrom] / 2f) {
+            for (int i = dragFrom + 1; i < restTop.length; i++) {
+                if (center > restTop[i] - scrolled + restHeight[i] / 2f) {
+                    target = i;
+                }
+            }
+        } else {
+            for (int i = dragFrom - 1; i >= 0; i--) {
+                if (center < restTop[i] - scrolled + restHeight[i] / 2f) {
+                    target = i;
+                }
+            }
+        }
+        if (target == dragSlot) {
+            return;
+        }
+        dragSlot = target;
+        dragMoved = true;
+        int span = dragRow.getHeight();
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            if (child == dragRow) {
+                continue;
+            }
+            float shift = 0f;
+            if (dragFrom < dragSlot && i > dragFrom && i <= dragSlot) {
+                shift = -span;
+            } else if (dragFrom > dragSlot && i >= dragSlot && i < dragFrom) {
+                shift = span;
+            }
+            child.animate().cancel();
+            child.setTranslationY(shift);
+        }
+    }
+
+    private void endDrag() {
+        scroll.removeCallbacks(dragScroller);
+        View row = dragRow;
+        int from = dragFrom;
+        int to = dragSlot;
+        boolean moved = dragMoved && row != null && from >= 0 && to >= 0 && from != to;
+        dragRow = null;
+        dragFrom = -1;
+        dragSlot = -1;
+        dragMoved = false;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            child.animate().cancel();
+            child.setTranslationY(0f);
+            child.setTranslationZ(0f);
+            child.setAlpha(1f);
+        }
+        if (!moved) {
+            return;
+        }
+        list.removeView(row);
+        if (to > list.getChildCount()) {
+            to = list.getChildCount();
+        }
+        list.addView(row, to);
+        save();
+    }
+
+    private void save() {
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < order.size(); i++) {
-            if (i > 0) {
+        for (int i = 0; i < list.getChildCount(); i++) {
+            Object tag = list.getChildAt(i).getTag();
+            if (!(tag instanceof String)) {
+                continue;
+            }
+            if (sb.length() > 0) {
                 sb.append(',');
             }
-            sb.append(order.get(i));
+            sb.append((String) tag);
         }
         TargetStore.put(this, KEY, sb.toString());
-        recreate();
     }
 
     private java.util.ArrayList<String> order() {
@@ -131,22 +300,8 @@ public final class ModuleOrderActivity extends Activity {
         if ("actions".equals(id)) return "Кнопки уведомлений";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
+        if ("order".equals(id)) return "Порядок разделов";
         return id;
-    }
-
-    private Button chip(String label) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setAllCaps(false);
-        button.setTextColor(Look.text);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        button.setMinWidth(dp(88));
-        button.setMinimumHeight(dp(36));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Look.chip);
-        bg.setCornerRadius(dp(18));
-        button.setBackground(bg);
-        return button;
     }
 
     private TextView text(String value, int sp, boolean bold, int color) {
