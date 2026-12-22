@@ -574,18 +574,9 @@ public final class StatusExtras {
         songRow.setOrientation(LinearLayout.HORIZONTAL);
         songRow.setGravity(Gravity.CENTER_VERTICAL);
         songRow.setVisibility(View.GONE);
-        TextView badge = new TextView(context);
-        badge.setText("\uD83C\uDFBC");
-        badge.setTextColor(Color.WHITE);
-        badge.setGravity(Gravity.CENTER);
-        badge.setTextSize(TypedValue.COMPLEX_UNIT_PX, 11f * density);
-        int frame = Math.round(16f * density);
-        android.graphics.drawable.GradientDrawable stroke = new android.graphics.drawable.GradientDrawable();
-        stroke.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-        stroke.setCornerRadius(4f * density);
-        stroke.setColor(0x00000000);
-        stroke.setStroke(Math.max(1, Math.round(density)), 0xE6FFFFFF);
-        badge.setBackground(stroke);
+        ImageView badge = new ImageView(context);
+        badge.setImageDrawable(new NoteMark());
+        int frame = Math.round(14f * density);
         songRow.addView(badge, new LinearLayout.LayoutParams(frame, frame));
         TextView song = new TextView(context);
         song.setId(SONG_TEXT);
@@ -645,11 +636,16 @@ public final class StatusExtras {
             flashPkg = "";
             flashKey = "";
         }
+        boolean notesOn = "1".equals(flag("ticker_note", "0"));
+        boolean musicOn = "1".equals(flag("ticker_music", "0"));
+        boolean showNote = notesOn && flashTitle != null && flashTitle.length() > 0;
+        String song = musicOn ? playing(context) : null;
+        boolean showSong = song != null && song.length() > 0 && !showNote;
         View noticeRow = chip.findViewById(NROW);
         TextView notice = chip.findViewById(NOTICE);
         ImageView noticeIcon = chip.findViewById(NICON);
         if (noticeRow != null && notice != null) {
-            if (flashTitle != null && flashTitle.length() > 0) {
+            if (showNote) {
                 notice.setText(flashTitle);
                 if (noticeIcon != null && flashPkg.length() > 0) {
                     try {
@@ -666,15 +662,15 @@ public final class StatusExtras {
         }
         View songRow = chip.findViewById(SONG);
         TextView songText = chip.findViewById(SONG_TEXT);
-        String song = playing(context);
         if (songRow != null && songText != null) {
-            if (song != null && song.length() > 0) {
+            if (showSong) {
                 songText.setText(song);
                 songRow.setVisibility(View.VISIBLE);
             } else {
                 songRow.setVisibility(View.GONE);
             }
         }
+        sizeHead(showNote || showSong ? 1f : 2f);
         String pkg = foreground(context);
         if (pkg == null) {
             hide(chip);
@@ -716,6 +712,28 @@ public final class StatusExtras {
         pushContent(group, height + Math.round(4f * density(chip)));
     }
 
+    private static void sizeHead(float scale) {
+        if (chip == null) {
+            return;
+        }
+        float density = density(chip);
+        ImageView icon = chip.findViewById(ICON);
+        int px = Math.round(16f * scale * density);
+        if (icon != null && icon.getLayoutParams() != null
+                && icon.getLayoutParams().width != px) {
+            icon.getLayoutParams().width = px;
+            icon.getLayoutParams().height = px;
+            icon.requestLayout();
+        }
+        TextView label = chip.findViewById(LABEL);
+        if (label != null) {
+            float want = 13f * scale * density;
+            if (Math.abs(label.getTextSize() - want) > 0.5f) {
+                label.setTextSize(TypedValue.COMPLEX_UNIT_PX, want);
+            }
+        }
+    }
+
     private static String foreground(Context context) {
         ComponentName top = top(context);
         if (top != null && !skip(top.getPackageName())) {
@@ -748,6 +766,66 @@ public final class StatusExtras {
             } else if (child instanceof ViewGroup) {
                 fill(child, name, drawable);
             }
+        }
+    }
+
+    /** Светлая нота без эмодзи: чёрная картинка в белом квадрате выглядела чужой. */
+    private static final class NoteMark extends Drawable {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+        NoteMark() {
+            paint.setColor(Color.WHITE);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+        }
+
+        @Override
+        public void draw(android.graphics.Canvas canvas) {
+            android.graphics.Rect bounds = getBounds();
+            float side = Math.min(bounds.width(), bounds.height());
+            if (side <= 0f) {
+                return;
+            }
+            canvas.save();
+            canvas.translate(bounds.left, bounds.top);
+            canvas.save();
+            canvas.translate(side * 0.36f, side * 0.74f);
+            canvas.rotate(-32f);
+            canvas.drawOval(new android.graphics.RectF(-side * 0.20f, -side * 0.13f, side * 0.20f, side * 0.13f), paint);
+            canvas.restore();
+            float stem = side * 0.52f;
+            canvas.drawRect(stem, side * 0.14f, stem + side * 0.08f, side * 0.76f, paint);
+            android.graphics.Path flag = new android.graphics.Path();
+            flag.moveTo(stem + side * 0.08f, side * 0.14f);
+            flag.quadTo(side * 0.98f, side * 0.22f, side * 0.72f, side * 0.46f);
+            flag.quadTo(side * 0.64f, side * 0.32f, stem + side * 0.08f, side * 0.34f);
+            flag.close();
+            canvas.drawPath(flag, paint);
+            canvas.restore();
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(android.graphics.ColorFilter filter) {
+            paint.setColorFilter(filter);
+        }
+
+        @Override
+        public int getIntrinsicWidth() {
+            return 64;
+        }
+
+        @Override
+        public int getIntrinsicHeight() {
+            return 64;
+        }
+
+        @Override
+        public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
         }
     }
 
