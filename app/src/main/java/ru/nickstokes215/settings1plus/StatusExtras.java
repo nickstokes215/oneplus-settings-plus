@@ -57,6 +57,7 @@ public final class StatusExtras {
     private static String flashTitle;
     private static Object listener;
     private static boolean loopOn;
+    private static volatile boolean qsOpen;
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static final int MARGIN = 0x51a71024;
     private static long prefsAt;
@@ -92,6 +93,8 @@ public final class StatusExtras {
         hookHeader(loader, "com.oplus.systemui.qs.OplusQSContainerImpl");
         hookHeader(loader, "com.android.systemui.shade.NotificationsQuickSettingsContainer");
         hookNotices(loader);
+        hookQs(loader);
+        hookDate(loader);
         hookCast(loader);
         XposedBridge.log("SettingsPlus: тикер и трансляция слушаются");
     }
@@ -693,6 +696,146 @@ public final class StatusExtras {
         }
         chip.setVisibility(View.VISIBLE);
         fitBelow();
+        expandDate(chip);
+    }
+
+    private static void hookQs(ClassLoader loader) {
+        String[] names = new String[] {
+                "com.android.systemui.shade.QuickSettingsControllerImpl",
+                "com.oplus.systemui.shade.OplusQuickSettingsControllerImpl",
+                "com.android.systemui.shade.NotificationPanelViewController",
+                "com.oplus.systemui.shade.OplusNotificationPanelViewController",
+                "com.android.systemui.statusbar.phone.NotificationPanelViewController"
+        };
+        String[] methods = new String[] {
+                "setExpansion", "setQsExpansion", "updateExpansion", "onQsExpansionChanged"
+        };
+        for (int i = 0; i < names.length; i++) {
+            try {
+                Class<?> clazz = XposedHelpers.findClass(names[i], loader);
+                for (int m = 0; m < methods.length; m++) {
+                    try {
+                        XposedBridge.hookAllMethods(clazz, methods[m], new XC_MethodHook() {
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam param) {
+                                readExpansion(param);
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void readExpansion(XC_MethodHook.MethodHookParam param) {
+        try {
+            String owner = param.thisObject.getClass().getName();
+            String method = param.method.getName().toLowerCase(java.util.Locale.US);
+            boolean aboutQs = owner.contains("QuickSettings") || method.contains("qs");
+            if (!aboutQs || param.args == null) {
+                return;
+            }
+            for (int i = 0; i < param.args.length; i++) {
+                Object arg = param.args[i];
+                if (!(arg instanceof Float) && !(arg instanceof Double)) {
+                    continue;
+                }
+                float value = ((Number) arg).floatValue();
+                if (value < 0f || value > 1f) {
+                    continue;
+                }
+                if (value >= 0.9f) {
+                    qsOpen = true;
+                } else if (value <= 0.25f) {
+                    qsOpen = false;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void hookDate(ClassLoader loader) {
+        String[] names = new String[] {
+                "com.android.systemui.statusbar.policy.DateView",
+                "com.oplus.systemui.statusbar.policy.DateView",
+                "com.oplus.systemui.qs.OplusQSDateView",
+                "com.oplus.systemui.qs.OplusHeaderDateView"
+        };
+        for (int i = 0; i < names.length; i++) {
+            try {
+                Class<?> clazz = XposedHelpers.findClass(names[i], loader);
+                XposedBridge.hookAllMethods(clazz, "updateClock", new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        try {
+                            if (param.thisObject instanceof TextView) {
+                                writeFullDate((TextView) param.thisObject);
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void expandDate(View from) {
+        if (from == null || !"1".equals(flag("shade_date", "0"))) {
+            return;
+        }
+        rewriteDate(from.getRootView(), 0, new int[] {0});
+    }
+
+    private static void rewriteDate(View node, int depth, int[] seen) {
+        if (node == null || depth > 14 || seen[0] > 220) {
+            return;
+        }
+        seen[0] = seen[0] + 1;
+        if (node instanceof TextView) {
+            writeFullDate((TextView) node);
+            return;
+        }
+        if (!(node instanceof ViewGroup) || !node.isShown()) {
+            return;
+        }
+        ViewGroup group = (ViewGroup) node;
+        int count = Math.min(group.getChildCount(), 12);
+        for (int i = 0; i < count; i++) {
+            rewriteDate(group.getChildAt(i), depth + 1, seen);
+        }
+    }
+
+    private static void writeFullDate(TextView view) {
+        if (!"1".equals(flag("shade_date", "0"))) {
+            return;
+        }
+        CharSequence text = view.getText();
+        if (!isShortDate(text)) {
+            return;
+        }
+        String full = new java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault())
+                .format(new java.util.Date());
+        if (full.contentEquals(text)) {
+            return;
+        }
+        view.setEllipsize(null);
+        view.setSingleLine(true);
+        view.setMaxWidth(Math.round(view.getResources().getDisplayMetrics().widthPixels * 0.72f));
+        view.setText(full);
+    }
+
+    private static boolean isShortDate(CharSequence text) {
+        if (text == null) {
+            return false;
+        }
+        String value = text.toString().trim();
+        if (value.length() < 6 || value.length() > 22) {
+            return false;
+        }
+        return value.matches("(?iu)[\\p{L}]{2,4},\\s*\\d{1,2}\\s+[\\p{L}]{2,5}\\.?");
     }
 
     private static void fitBelow() {
@@ -715,33 +858,55 @@ public final class StatusExtras {
     }
 
     private static boolean qsExpanded(View from) {
-        View node = from;
-        float density = density(from);
-        int tall = Math.round(160f * density);
-        for (int i = 0; i < 16 && node.getParent() instanceof View; i++) {
-            node = (View) node.getParent();
-            if (qsPanel(node, tall)) {
+        if (qsOpen) {
+            return true;
+        }
+        return findQs(from.getRootView(), 0, new int[] {0});
+    }
+
+    private static boolean findQs(View node, int depth, int[] seen) {
+        if (node == null || depth > 14 || seen[0] > 220) {
+            return false;
+        }
+        seen[0] = seen[0] + 1;
+        if (qsPanel(node)) {
+            return true;
+        }
+        if (!(node instanceof ViewGroup) || !node.isShown()) {
+            return false;
+        }
+        ViewGroup group = (ViewGroup) node;
+        int count = Math.min(group.getChildCount(), 12);
+        for (int i = 0; i < count; i++) {
+            if (findQs(group.getChildAt(i), depth + 1, seen)) {
                 return true;
-            }
-            if (node instanceof ViewGroup) {
-                ViewGroup group = (ViewGroup) node;
-                int count = Math.min(group.getChildCount(), 8);
-                for (int c = 0; c < count; c++) {
-                    if (qsPanel(group.getChildAt(c), tall)) {
-                        return true;
-                    }
-                }
             }
         }
         return false;
     }
 
-    private static boolean qsPanel(View node, int tall) {
-        if (node == null || !node.isShown() || node.getHeight() < tall) {
+    private static boolean qsPanel(View node) {
+        if (node == null || !node.isShown()) {
             return false;
         }
         String name = node.getClass().getName();
-        return name.contains("QSPanel") || name.contains("TileLayout") || name.contains("QSContainer");
+        if (name.contains("Notification")) {
+            return false;
+        }
+        String lower = name.toLowerCase(java.util.Locale.US);
+        boolean panel = lower.contains("qspanel") || lower.contains("tilelayout")
+                || lower.contains("qscontainer") || lower.contains("brightness");
+        if (!panel) {
+            return false;
+        }
+        int tall = Math.round((lower.contains("brightness") ? 48f : 120f) * density(node));
+        if (node.getHeight() < tall) {
+            return false;
+        }
+        int[] point = new int[2];
+        node.getLocationOnScreen(point);
+        int screen = node.getResources().getDisplayMetrics().heightPixels;
+        return point[1] > -tall && point[1] < screen * 0.72f;
     }
 
     private static String foreground(Context context) {
