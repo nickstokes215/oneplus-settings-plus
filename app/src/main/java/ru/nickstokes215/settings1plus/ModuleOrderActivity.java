@@ -17,7 +17,7 @@ public final class ModuleOrderActivity extends Activity {
 
     private static final String KEY = "module_card_order";
     private static final String[] IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "cast", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "theme", "launcher", "order"
     };
 
     private ScrollView scroll;
@@ -276,7 +276,23 @@ public final class ModuleOrderActivity extends Activity {
                 order.add(IDS[i]);
             }
         }
+        if (raw.length() > 0 && raw.indexOf("traffic") < 0) {
+            placeAfter(order, "ticker", "traffic");
+        }
+        if (raw.length() > 0 && raw.indexOf("shade") < 0) {
+            placeAfter(order, "traffic", "shade");
+        }
         return order;
+    }
+
+    private static void placeAfter(java.util.ArrayList<String> order, String after, String id) {
+        order.remove(id);
+        int at = order.indexOf(after);
+        if (at < 0) {
+            order.add(id);
+        } else {
+            order.add(at + 1, id);
+        }
     }
 
     private boolean known(String id) {
@@ -299,6 +315,8 @@ public final class ModuleOrderActivity extends Activity {
         if ("sticky".equals(id)) return "Не смахивать";
         if ("actions".equals(id)) return "Кнопки уведомлений";
         if ("ticker".equals(id)) return "Тикер";
+        if ("traffic".equals(id)) return "Мобильный трафик";
+        if ("shade".equals(id)) return "Дата в шторке";
         if ("cast".equals(id)) return "Трансляция экрана";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";

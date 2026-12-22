@@ -95,7 +95,6 @@ public final class StatusExtras {
         hookNotices(loader);
         hookQs(loader);
         hookDate(loader);
-        hookTiles(loader);
         hookCast(loader);
         XposedBridge.log("SettingsPlus: тикер и трансляция слушаются");
     }
@@ -822,62 +821,6 @@ public final class StatusExtras {
     private static boolean widePad(Context context) {
         android.content.res.Configuration configuration = context.getResources().getConfiguration();
         return configuration.screenWidthDp >= 600 && configuration.screenHeightDp >= 500;
-    }
-
-    private static void hookTiles(ClassLoader loader) {
-        String[] names = new String[] {
-                "com.android.systemui.qs.TileLayout",
-                "com.android.systemui.qs.PagedTileLayout",
-                "com.oplus.systemui.qs.OplusTileLayout",
-                "com.oplus.systemui.qs.OplusQSTileLayout"
-        };
-        String[] methods = new String[] {"updateResources", "onConfigurationChanged", "onFinishInflate"};
-        for (int i = 0; i < names.length; i++) {
-            try {
-                Class<?> clazz = XposedHelpers.findClass(names[i], loader);
-                for (int m = 0; m < methods.length; m++) {
-                    try {
-                        XposedBridge.hookAllMethods(clazz, methods[m], new XC_MethodHook() {
-                            @Override
-                            protected void afterHookedMethod(MethodHookParam param) {
-                                applyColumns(param.thisObject);
-                            }
-                        });
-                    } catch (Throwable ignored) {
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
-    private static void applyColumns(Object layout) {
-        int want = 0;
-        String raw = flag("qs_cols", "0");
-        if ("2".equals(raw)) {
-            want = 2;
-        } else if ("3".equals(raw)) {
-            want = 3;
-        }
-        if (want < 2 || layout == null) {
-            return;
-        }
-        setInt(layout, "mColumns", want);
-        setInt(layout, "mResourceColumns", want);
-    }
-
-    private static void setInt(Object target, String name, int value) {
-        Class<?> type = target.getClass();
-        while (type != null) {
-            try {
-                java.lang.reflect.Field field = type.getDeclaredField(name);
-                field.setAccessible(true);
-                field.setInt(target, value);
-                return;
-            } catch (Throwable ignored) {
-                type = type.getSuperclass();
-            }
-        }
     }
 
     private static boolean paintTraffic(TextView view, String value) {

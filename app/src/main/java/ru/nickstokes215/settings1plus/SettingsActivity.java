@@ -480,7 +480,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "cast", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -494,6 +494,8 @@ public class SettingsActivity extends Activity {
         if ("sticky".equals(id)) return "Не смахивать";
         if ("actions".equals(id)) return "Кнопки уведомлений";
         if ("ticker".equals(id)) return "Тикер";
+        if ("traffic".equals(id)) return "Мобильный трафик";
+        if ("shade".equals(id)) return "Дата в шторке";
         if ("cast".equals(id)) return "Трансляция экрана";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
@@ -527,7 +529,24 @@ public class SettingsActivity extends Activity {
                 order.add(MODULE_IDS[i]);
             }
         }
+        boolean rawOrder = raw.length() > 0;
+        if (rawOrder && raw.indexOf("traffic") < 0) {
+            placeAfter(order, "ticker", "traffic");
+        }
+        if (rawOrder && raw.indexOf("shade") < 0) {
+            placeAfter(order, "traffic", "shade");
+        }
         return order;
+    }
+
+    private static void placeAfter(java.util.ArrayList<String> order, String after, String id) {
+        order.remove(id);
+        int at = order.indexOf(after);
+        if (at < 0) {
+            order.add(id);
+        } else {
+            order.add(at + 1, id);
+        }
     }
 
     private void saveModuleOrder(java.util.ArrayList<String> order) {
@@ -565,6 +584,8 @@ public class SettingsActivity extends Activity {
         if ("sticky".equals(id)) return stickyEntry();
         if ("actions".equals(id)) return actionCard();
         if ("ticker".equals(id)) return tickerCard();
+        if ("traffic".equals(id)) return trafficCard();
+        if ("shade".equals(id)) return shadeDateCard();
         if ("cast".equals(id)) return castCard();
         if ("theme".equals(id)) return themeCard();
         if ("launcher".equals(id)) return launcherIconCard();
@@ -2877,12 +2898,19 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Тикер", 20, true));
-        card.addView(body("Только шапка шторки. Имя обычного размера. В обычной шторке две строки: уведомление важнее, музыка ждёт. Третья выходит только на раскрытой панели, там где виден трафик. На внутреннем экране строки остаются слева и не залезают на трафик справа. Полная дата короче по ширине, чтобы не пересекать центр. Часы с секундами не трогаем: их размер уже держит другой мод."));
+        card.addView(body("Только шапка шторки. Имя обычного размера. В обычной шторке две строки: уведомление важнее, музыка ждёт. Третья выходит только на раскрытой панели. На внутреннем экране строки остаются слева."));
         card.addView(flagSwitch("ticker_app", "Тикер"), topGap());
         card.addView(flagSwitch("ticker_note", "Уведомление под именем"), topGap());
         card.addView(flagSwitch("ticker_music", "Музыка под именем"), topGap());
-        card.addView(flagSwitch("shade_date", "Полная дата"), topGap());
-        choiceRow(card, "Строка трафика", "traffic_mode", "off",
+        return card;
+    }
+
+    private LinearLayout trafficCard() {
+        LinearLayout card = card();
+        card.addView(label("Строка состояния"));
+        card.addView(title("Мобильный трафик", 20, true));
+        card.addView(body("Правая строка на раскрытой панели быстрых настроек. Можно оставить как есть, показать только день или месяц, собрать оба числа в одну строку или разложить на две. Подписи перед числами правятся."));
+        choiceRow(card, "Что показать", "traffic_mode", "off",
                 new String[] {"off", "day", "month", "both", "lines"},
                 new String[] {"Как есть", "День", "Месяц", "Оба", "2 строки"});
         card.addView(caption("Текст дня"));
@@ -2893,10 +2921,15 @@ public class SettingsActivity extends Activity {
         EditText month = field(TargetStore.get(this, "traffic_month", "В этом месяце: "));
         remember(month, "traffic_month");
         card.addView(month, topGap());
-        card.addView(body("Плитки, в том числе сторонние, стоят в одной сетке. «Шире» оставляет три в ряд, «Вдвое» — две, каждая становится шире. Отдельный квадрат 2×2 сетка OxygenOS не умеет: он ломает ряды, поэтому его нет."));
-        choiceRow(card, "Ширина плиток", "qs_cols", "0",
-                new String[] {"0", "3", "2"},
-                new String[] {"Как есть", "Шире", "Вдвое"});
+        return card;
+    }
+
+    private LinearLayout shadeDateCard() {
+        LinearLayout card = card();
+        card.addView(label("Шторка"));
+        card.addView(title("Дата", 20, true));
+        card.addView(body("Короткая дата в шапке шторки меняется на полную: «вторник, 22 декабря» вместо «вт, 22 дек.». К тикеру не относится. На внутреннем экране строка не тянется через центр."));
+        card.addView(flagSwitch("shade_date", "Полная дата"), topGap());
         return card;
     }
 
