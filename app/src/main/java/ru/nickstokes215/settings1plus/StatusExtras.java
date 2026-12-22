@@ -31,14 +31,15 @@ import de.robv.android.xposed.XposedHelpers;
 
 /**
  * Две отдельные опции SystemUI.
- * Тикер: иконка и имя текущего приложения сразу после часов.
- * Трансляция: диалог «Начать» на Android 15 подтверждается сам, если опция включена.
+ * Тикер только в шторке: строка над часами. Статус-бар не трогаем.
+ * Трансляция: диалог «Начать» подтверждается сам, если опция включена.
  */
 public final class StatusExtras {
 
     private static final int CHIP = 0x51a71021;
     private static final int ICON = 0x51a71022;
     private static final int LABEL = 0x51a71023;
+    private static final int NOTICE = 0x51a71027;
 
     private static View chip;
     private static View barChip;
@@ -81,6 +82,10 @@ public final class StatusExtras {
         hookClock(loader, "com.oplus.systemui.statusbar.widget.Clock");
         hookClock(loader, "com.oplus.systemui.statusbar.widget.StatClock");
         hookClock(loader, "com.oplus.systemui.qs.widget.OplusQSClock");
+        hookHeader(loader, "com.android.systemui.qs.QuickStatusBarHeader");
+        hookHeader(loader, "com.oplus.systemui.qs.OplusQuickStatusBarHeader");
+        hookHeader(loader, "com.oplus.systemui.qs.OplusQSContainerImpl");
+        hookHeader(loader, "com.android.systemui.shade.NotificationsQuickSettingsContainer");
         hookNotices(loader);
         hookCast(loader);
         XposedBridge.log("SettingsPlus: тикер и трансляция слушаются");
@@ -120,28 +125,162 @@ public final class StatusExtras {
         }
     }
 
-    /** Тикер рядом с часами. Тот же вид, который уже был виден в верхнем углу шторки. */
+    private static void hookHeader(ClassLoader loader, String name) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass(name, loader);
+            XC_MethodHook hook = new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (param.thisObject instanceof View) {
+                            final View view = (View) param.thisObject;
+                            view.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    mount(view);
+                                }
+                            });
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            };
+            XposedBridge.hookAllMethods(clazz, "onFinishInflate", hook);
+            XposedBridge.hookAllMethods(clazz, "onAttachedToWindow", hook);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Статус-бар не трогаем. Тикер только над часами в шторке. */
     private static void place(View clock) {
         if (!(clock.getParent() instanceof ViewGroup)) {
             return;
         }
-        ViewGroup group = (ViewGroup) clock.getParent();
+        ViewGroup parent = (ViewGroup) clock.getParent();
+        if (isStatusClock(clock)) {
+            strip(parent);
+            return;
+        }
+        ViewGroup header = findHeader(clock);
+        if (header != null) {
+            mount(header);
+        }
+    }
+
+    private static boolean isStatusClock(View clock) {
+        float density = density(clock);
+        if (clock instanceof TextView) {
+            float sp = ((TextView) clock).getTextSize() / density;
+            if (sp >= 26f) {
+                return false;
+            }
+            if (sp > 1f) {
+                return true;
+            }
+        }
+        View parent = (View) clock.getParent();
+        String name = parent.getClass().getName();
+        if (name.contains("Collapsed") || name.contains("PhoneStatusBar")
+                || name.contains("StatusIcon") || name.contains("StartSide")) {
+            return true;
+        }
+        int parentHeight = parent.getHeight();
+        if (parentHeight > 0 && parentHeight < Math.round(70f * density)) {
+            return true;
+        }
+        int clockHeight = clock.getHeight();
+        return clockHeight > 0 && clockHeight < Math.round(36f * density);
+    }
+
+    private static void strip(ViewGroup parent) {
+        View stuck = parent.findViewById(CHIP);
+        if (stuck != null && stuck.getParent() == parent) {
+            parent.removeView(stuck);
+            if (chip == stuck) {
+                chip = null;
+            }
+        }
+    }
+
+    private static ViewGroup findHeader(View clock) {
+        View node = clock;
+        ViewGroup found = null;
+        float density = density(clock);
+        for (int i = 0; i < 8 && node.getParent() instanceof ViewGroup; i++) {
+            ViewGroup group = (ViewGroup) node.getParent();
+            String name = group.getClass().getName();
+            if (name.contains("Header") || name.contains("QuickStatus") || name.contains("QSContainer")
+                    || name.contains("Shade")) {
+                return group;
+            }
+            int height = group.getHeight();
+            if (height >= Math.round(80f * density) && height <= Math.round(520f * density)) {
+                found = group;
+            }
+            node = group;
+        }
+        return found;
+    }
+
+    private static void mount(View host) {
+        if (!(host instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup group = (ViewGroup) host;
         View existing = group.findViewById(CHIP);
         if (existing != null) {
             chip = existing;
             arm();
             return;
         }
-        float density = density(clock);
-        chip = buildChip(clock.getContext(), density, CHIP, 14f, 12f, 96f);
-        int index = group.indexOfChild(clock);
-        group.setClipChildren(false);
-        if (index < 0) {
-            group.addView(chip);
-        } else {
-            group.addView(chip, index + 1);
+        if (chip != null && chip.getParent() != null) {
+            return;
+        }
+        float density = density(host);
+        chip = buildChip(host.getContext(), density, CHIP, 16f, 13f, 240f);
+        try {
+            ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = Math.round(16f * density);
+            lp.topMargin = Math.round(6f * density);
+            lp.bottomMargin = Math.round(2f * density);
+            group.addView(chip, 0, lp);
+        } catch (Throwable first) {
+            try {
+                group.addView(chip, 0);
+            } catch (Throwable ignored) {
+                chip = null;
+                return;
+            }
+        }
+        if (!(group instanceof LinearLayout)
+                || ((LinearLayout) group).getOrientation() != LinearLayout.VERTICAL) {
+            pushContent(group, Math.round(32f * density));
         }
         arm();
+    }
+
+    private static void pushContent(ViewGroup group, int extra) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child == null || child.getId() == CHIP) {
+                continue;
+            }
+            if (!(child.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) {
+                continue;
+            }
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) child.getLayoutParams();
+            Object saved = child.getTag(MARGIN);
+            int base = saved instanceof Integer ? ((Integer) saved).intValue() : lp.topMargin;
+            if (!(saved instanceof Integer)) {
+                child.setTag(MARGIN, Integer.valueOf(lp.topMargin));
+            }
+            if (lp.topMargin < base + extra) {
+                lp.topMargin = base + extra;
+                child.setLayoutParams(lp);
+            }
+            break;
+        }
     }
 
     private static void hookNotices(ClassLoader loader) {
@@ -218,22 +357,24 @@ public final class StatusExtras {
         }
         flashPkg = sbn.getPackageName();
         flashTitle = title.toString();
-        flashUntil = SystemClock.uptimeMillis() + 6000L;
+        flashUntil = SystemClock.uptimeMillis() + 120000L;
         MAIN.post(TICK);
     }
 
     private static LinearLayout buildChip(Context context, float density, int id, float iconDp, float textSp, float maxDp) {
+        LinearLayout box = new LinearLayout(context);
+        box.setId(id);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setVisibility(View.GONE);
         LinearLayout row = new LinearLayout(context);
-        row.setId(id);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setVisibility(View.GONE);
         ImageView icon = new ImageView(context);
-        icon.setId(id == CHIP ? ICON : id + 1);
+        icon.setId(ICON);
         int size = Math.round(iconDp * density);
         row.addView(icon, new LinearLayout.LayoutParams(size, size));
         TextView label = new TextView(context);
-        label.setId(id == CHIP ? LABEL : id + 2);
+        label.setId(LABEL);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setTextColor(Color.WHITE);
@@ -242,9 +383,22 @@ public final class StatusExtras {
         label.setMaxWidth(Math.round(maxDp * density));
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        textLp.leftMargin = Math.round(4f * density);
+        textLp.leftMargin = Math.round(6f * density);
         row.addView(label, textLp);
-        return row;
+        box.addView(row);
+        TextView notice = new TextView(context);
+        notice.setId(NOTICE);
+        notice.setSingleLine(true);
+        notice.setEllipsize(TextUtils.TruncateAt.END);
+        notice.setTextColor(0xE6FFFFFF);
+        notice.setTextSize(TypedValue.COMPLEX_UNIT_PX, 12f * density);
+        notice.setMaxWidth(Math.round(maxDp * density));
+        notice.setVisibility(View.GONE);
+        LinearLayout.LayoutParams noticeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        noticeLp.topMargin = Math.round(1f * density);
+        box.addView(notice, noticeLp);
+        return box;
     }
 
     private static float density(View view) {
@@ -283,15 +437,16 @@ public final class StatusExtras {
             return;
         }
         if (flashTitle != null && SystemClock.uptimeMillis() < flashUntil) {
-            try {
-                PackageManager pm = context.getPackageManager();
-                ApplicationInfo info = pm.getApplicationInfo(flashPkg, 0);
-                fill(chip, flashTitle, info.loadIcon(pm));
-                chip.setVisibility(View.VISIBLE);
-            } catch (Throwable ignored) {
-                hide(chip);
+            TextView notice = chip.findViewById(NOTICE);
+            if (notice != null) {
+                notice.setText(flashTitle);
+                notice.setVisibility(View.VISIBLE);
             }
-            return;
+        } else {
+            TextView notice = chip.findViewById(NOTICE);
+            if (notice != null) {
+                notice.setVisibility(View.GONE);
+            }
         }
         String pkg = foreground(context);
         if (pkg == null) {
@@ -337,7 +492,12 @@ public final class StatusExtras {
             if (child instanceof ImageView) {
                 ((ImageView) child).setImageDrawable(drawable);
             } else if (child instanceof TextView) {
+                if (child.getId() == NOTICE) {
+                    continue;
+                }
                 ((TextView) child).setText(name == null ? "" : name.toString());
+            } else if (child instanceof ViewGroup) {
+                fill(child, name, drawable);
             }
         }
     }
