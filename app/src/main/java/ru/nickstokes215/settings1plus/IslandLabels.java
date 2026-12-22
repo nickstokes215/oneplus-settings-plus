@@ -27,7 +27,7 @@ public final class IslandLabels {
             new Row(0, "island_call_on", "island_call", "Звонок", "Звонок", "звонок"),
             new Row(1, "island_vib_on", "island_vib", "Вибрировать", "Вибрация", "вибрировать"),
             new Row(2, "island_mute_on", "island_mute", "Без звука", "Тишина", "без звука"),
-            new Row(3, "island_bat_on", "island_bat", "Низкий заряд", "Батарея", "низкий заряд", "низкий заряд батареи"),
+            new Row(3, "island_bat_on", "island_bat", "Низкий заряд", "Батарея", "низкий заряд", "низкий заряд батареи", "низкий зарядка"),
             new Row(4, "island_chg_on", "island_chg", "Идёт зарядка", "Зарядка", "идёт зарядка", "идет зарядка", "идет зарядку", "идёт зарядку"),
             new Row(5, "island_save_on", "island_save", "Рекомендуется включить режим энергосбережения.", "Энергосбережение", "рекомендуется включить режим энергосбережения")
     };
@@ -286,6 +286,15 @@ public final class IslandLabels {
             rewriteMeasured(param);
             return;
         }
+        String piece = drawnPiece(args);
+        if (piece != null && justLow(piece)) {
+            blankDraw(param);
+            return;
+        }
+        if (piece != null && norm(piece).equals("низкий") && args[0] instanceof String) {
+            markLow(piece);
+            args[0] = paint(ROWS[3], piece);
+        }
         if (chargeFamily(drawnPiece(args))) {
             applyDrawn(param);
             return;
@@ -316,21 +325,75 @@ public final class IslandLabels {
             return;
         }
         String raw = new String(chars, start, end - start);
-        String next = swap(raw);
-        if (next == null || !chargeFamily(raw)) {
+        if (justLow(raw)) {
+            hideMeasured(param);
             return;
         }
+        String next = norm(raw).equals("низкий") ? paint(ROWS[3], raw) : swap(raw);
+        if (norm(raw).equals("низкий")) {
+            markLow(raw);
+        }
+        if (next == null || (!chargeFamily(raw) && !norm(raw).equals("низкий"))) {
+            return;
+        }
+        markLow(raw);
+        android.graphics.Paint paint = (android.graphics.Paint) args[8];
+        hideMeasured(param);
         BUSY.set(Boolean.TRUE);
         try {
             ((android.graphics.Canvas) param.thisObject).drawText(
                     next,
                     ((Float) args[5]).floatValue(),
                     ((Float) args[6]).floatValue(),
-                    (android.graphics.Paint) args[8]);
-            param.setResult(null);
+                    paint);
         } finally {
             BUSY.set(Boolean.FALSE);
         }
+    }
+
+    private static long lowAt;
+
+    /** «Низкий Зарядка» приходит двумя кусками. Второй не рисуем, иначе они садятся друг на друга. */
+    private static void markLow(String raw) {
+        String plain = norm(raw);
+        if (plain.contains("низк")) {
+            lowAt = android.os.SystemClock.uptimeMillis();
+        }
+    }
+
+    private static boolean justLow(String raw) {
+        String plain = norm(raw);
+        if (plain.contains("низк")) {
+            return false;
+        }
+        if (!(plain.equals("зарядка") || plain.equals("заряд") || plain.startsWith("зарядк"))) {
+            return false;
+        }
+        return android.os.SystemClock.uptimeMillis() - lowAt < 150;
+    }
+
+    private static void blankDraw(XC_MethodHook.MethodHookParam param) {
+        Object[] args = param.args;
+        if (args[0] instanceof String || args[0] instanceof CharSequence) {
+            args[0] = "";
+        }
+        for (int i = 0; i < args.length; i++) {
+            if (args[i] instanceof android.graphics.Paint) {
+                android.graphics.Paint quiet = new android.graphics.Paint((android.graphics.Paint) args[i]);
+                quiet.setColor(android.graphics.Color.TRANSPARENT);
+                args[i] = quiet;
+            }
+        }
+    }
+
+    private static void hideMeasured(XC_MethodHook.MethodHookParam param) {
+        Object[] args = param.args;
+        if (args.length > 8 && args[8] instanceof android.graphics.Paint) {
+            android.graphics.Paint quiet = new android.graphics.Paint((android.graphics.Paint) args[8]);
+            quiet.setColor(android.graphics.Color.TRANSPARENT);
+            args[8] = quiet;
+        }
+        param.setResult(null);
     }
 
     private static char[] measuredChars(Object measured) {
@@ -1044,7 +1107,7 @@ public final class IslandLabels {
                     }
                 }
             }
-            if (!hit && index == 3 && plain.contains("низк") && plain.contains("заря")) {
+            if (!hit && index == 3 && plain.contains("низк") && (plain.contains("заря") || plain.contains("зарядк"))) {
                 hit = true;
             }
             if (!hit && index == 4 && (plain.contains("заряд") || plain.contains("заря"))
