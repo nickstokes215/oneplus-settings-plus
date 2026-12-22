@@ -40,6 +40,7 @@ public final class StatusExtras {
     private static final int ICON = 0x51a71022;
     private static final int LABEL = 0x51a71023;
     private static final int NOTICE = 0x51a71027;
+    private static final int SONG = 0x51a71028;
 
     private static View chip;
     private static View barChip;
@@ -285,8 +286,10 @@ public final class StatusExtras {
 
     private static void hookNotices(ClassLoader loader) {
         String[] names = new String[] {
+                "android.service.notification.NotificationListenerService",
                 "com.android.systemui.statusbar.NotificationListener",
                 "com.android.systemui.statusbar.notification.NotificationListener",
+                "com.oplus.systemui.statusbar.notification.NotificationListener",
                 "com.android.systemui.statusbar.notification.collection.NotifCollection"
         };
         String[] methods = new String[] {
@@ -337,20 +340,22 @@ public final class StatusExtras {
             } catch (Throwable ignored) {
             }
         }
-        if (sbn == null || sbn.isOngoing()) {
+        if (sbn == null) {
             return;
         }
         android.app.Notification notification = sbn.getNotification();
-        if (notification == null) {
+        if (notification == null || isMedia(notification)) {
             return;
         }
-        if ((notification.flags & android.app.Notification.FLAG_FOREGROUND_SERVICE) != 0
-                || (notification.flags & android.app.Notification.FLAG_GROUP_SUMMARY) != 0) {
+        if ((notification.flags & android.app.Notification.FLAG_FOREGROUND_SERVICE) != 0) {
             return;
         }
         CharSequence title = notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE);
         if (title == null || title.length() == 0) {
             title = notification.tickerText;
+        }
+        if (title == null || title.length() == 0) {
+            title = notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT);
         }
         if (title == null || title.length() == 0) {
             return;
@@ -361,11 +366,80 @@ public final class StatusExtras {
         MAIN.post(TICK);
     }
 
+    private static boolean isMedia(android.app.Notification notification) {
+        if (android.app.Notification.CATEGORY_TRANSPORT.equals(notification.category)) {
+            return true;
+        }
+        if (notification.extras != null
+                && notification.extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION)) {
+            return true;
+        }
+        if (notification.extras == null) {
+            return false;
+        }
+        String template = notification.extras.getString(android.app.Notification.EXTRA_TEMPLATE);
+        return template != null && template.contains("Media");
+    }
+
+    private static String playing(Context context) {
+        try {
+            Object service = context.getSystemService(Context.MEDIA_SESSION_SERVICE);
+            if (!(service instanceof android.media.session.MediaSessionManager)) {
+                return null;
+            }
+            android.media.session.MediaSessionManager manager =
+                    (android.media.session.MediaSessionManager) service;
+            java.util.List<android.media.session.MediaController> list = null;
+            ComponentName[] listeners = new ComponentName[] {
+                    new ComponentName("com.android.systemui",
+                            "com.android.systemui.statusbar.NotificationListener"),
+                    new ComponentName("com.android.systemui",
+                            "com.android.systemui.statusbar.notification.NotificationListener"),
+                    null
+            };
+            for (int i = 0; i < listeners.length; i++) {
+                try {
+                    list = manager.getActiveSessions(listeners[i]);
+                    if (list != null && !list.isEmpty()) {
+                        break;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (list == null) {
+                return null;
+            }
+            for (int i = 0; i < list.size(); i++) {
+                android.media.session.MediaController controller = list.get(i);
+                android.media.session.PlaybackState state = controller.getPlaybackState();
+                if (state == null) {
+                    continue;
+                }
+                int code = state.getState();
+                if (code != android.media.session.PlaybackState.STATE_PLAYING
+                        && code != android.media.session.PlaybackState.STATE_BUFFERING) {
+                    continue;
+                }
+                android.media.MediaMetadata meta = controller.getMetadata();
+                if (meta == null) {
+                    continue;
+                }
+                CharSequence title = meta.getText(android.media.MediaMetadata.METADATA_KEY_TITLE);
+                if (title != null && title.length() > 0) {
+                    return title.toString();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
     private static LinearLayout buildChip(Context context, float density, int id, float iconDp, float textSp, float maxDp) {
         LinearLayout box = new LinearLayout(context);
         box.setId(id);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setVisibility(View.GONE);
+        box.setPadding(Math.round(22f * density), 0, Math.round(8f * density), 0);
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -398,6 +472,18 @@ public final class StatusExtras {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         noticeLp.topMargin = Math.round(1f * density);
         box.addView(notice, noticeLp);
+        TextView song = new TextView(context);
+        song.setId(SONG);
+        song.setSingleLine(true);
+        song.setEllipsize(TextUtils.TruncateAt.END);
+        song.setTextColor(0xE6FFFFFF);
+        song.setTextSize(TypedValue.COMPLEX_UNIT_PX, 12f * density);
+        song.setMaxWidth(Math.round(maxDp * density));
+        song.setVisibility(View.GONE);
+        LinearLayout.LayoutParams songLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        songLp.topMargin = Math.round(1f * density);
+        box.addView(song, songLp);
         return box;
     }
 
@@ -448,6 +534,16 @@ public final class StatusExtras {
                 notice.setVisibility(View.GONE);
             }
         }
+        TextView songView = chip.findViewById(SONG);
+        String song = playing(context);
+        if (songView != null) {
+            if (song != null && song.length() > 0) {
+                songView.setText("\uD83C\uDFBC " + song);
+                songView.setVisibility(View.VISIBLE);
+            } else {
+                songView.setVisibility(View.GONE);
+            }
+        }
         String pkg = foreground(context);
         if (pkg == null) {
             hide(chip);
@@ -492,7 +588,7 @@ public final class StatusExtras {
             if (child instanceof ImageView) {
                 ((ImageView) child).setImageDrawable(drawable);
             } else if (child instanceof TextView) {
-                if (child.getId() == NOTICE) {
+                if (child.getId() == NOTICE || child.getId() == SONG) {
                     continue;
                 }
                 ((TextView) child).setText(name == null ? "" : name.toString());
