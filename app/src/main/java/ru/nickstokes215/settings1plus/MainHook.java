@@ -193,6 +193,7 @@ IXposedHookZygoteInit {
             SliderPercent.install(loadPackageParam.classLoader);
             StickyGuard.install(loadPackageParam.classLoader);
             ActionSize.install(loadPackageParam.classLoader);
+            StatusExtras.install(loadPackageParam.classLoader);
             return;
         }
         if (bl2 || bl3) {

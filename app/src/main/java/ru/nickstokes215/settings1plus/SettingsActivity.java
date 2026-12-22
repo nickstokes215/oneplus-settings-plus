@@ -478,7 +478,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "status", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -491,6 +491,7 @@ public class SettingsActivity extends Activity {
         if ("pct".equals(id)) return "Проценты шкал";
         if ("sticky".equals(id)) return "Не смахивать";
         if ("actions".equals(id)) return "Кнопки уведомлений";
+        if ("status".equals(id)) return "Статус-бар и трансляция";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
         if ("order".equals(id)) return "Порядок разделов";
@@ -560,6 +561,7 @@ public class SettingsActivity extends Activity {
         if ("pct".equals(id)) return pctCard();
         if ("sticky".equals(id)) return stickyEntry();
         if ("actions".equals(id)) return actionCard();
+        if ("status".equals(id)) return statusCard();
         if ("theme".equals(id)) return themeCard();
         if ("launcher".equals(id)) return launcherIconCard();
         if ("order".equals(id)) return moduleOrderEntry();
@@ -2862,6 +2864,32 @@ public class SettingsActivity extends Activity {
             applyDrawerIcon(checked);
             button.setText(checked ? "Включено" : "Выключено");
             restartLauncher();
+        });
+        return toggle;
+    }
+
+    /** Тикер текущего приложения и автоподтверждение трансляции экрана. */
+    private LinearLayout statusCard() {
+        LinearLayout card = card();
+        card.addView(label("SystemUI"));
+        card.addView(title("Статус-бар и трансляция", 20, true));
+        card.addView(body("Тикер показывает иконку и имя текущего приложения сразу после часов. На рабочем столе и на экране блокировки его нет. Трансляция сама нажимает «Начать» и выбирает весь экран: Связь с телефоном и AnyDesk. Оба пункта по умолчанию выключены. После первого включения нажми SystemUI один раз."));
+        card.addView(flagSwitch("ticker_app", "Тикер приложения"), topGap());
+        card.addView(flagSwitch("cast_auto", "Автотрансляция экрана"), topGap());
+        return card;
+    }
+
+    private Switch flagSwitch(String key, String title) {
+        boolean on = "1".equals(TargetStore.get(this, key, "0"));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(on);
+        toggle.setText(title + (on ? ": включено" : ": выключено"));
+        toggle.setTextColor(titleColor);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, key, checked ? "1" : "0");
+            PrefsBus.send(this);
+            button.setText(title + (checked ? ": включено" : ": выключено"));
         });
         return toggle;
     }
