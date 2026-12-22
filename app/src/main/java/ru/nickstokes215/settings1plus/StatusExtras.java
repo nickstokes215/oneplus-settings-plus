@@ -640,7 +640,10 @@ public final class StatusExtras {
         boolean musicOn = "1".equals(flag("ticker_music", "0"));
         boolean showNote = notesOn && flashTitle != null && flashTitle.length() > 0;
         String song = musicOn ? playing(context) : null;
-        boolean showSong = song != null && song.length() > 0 && !showNote;
+        boolean showSong = song != null && song.length() > 0;
+        if (showNote && showSong && !qsExpanded(chip)) {
+            showSong = false;
+        }
         View noticeRow = chip.findViewById(NROW);
         TextView notice = chip.findViewById(NOTICE);
         ImageView noticeIcon = chip.findViewById(NICON);
@@ -670,7 +673,6 @@ public final class StatusExtras {
                 songRow.setVisibility(View.GONE);
             }
         }
-        sizeHead(showNote || showSong ? 1f : 2f);
         String pkg = foreground(context);
         if (pkg == null) {
             hide(chip);
@@ -712,26 +714,34 @@ public final class StatusExtras {
         pushContent(group, height + Math.round(4f * density(chip)));
     }
 
-    private static void sizeHead(float scale) {
-        if (chip == null) {
-            return;
-        }
-        float density = density(chip);
-        ImageView icon = chip.findViewById(ICON);
-        int px = Math.round(16f * scale * density);
-        if (icon != null && icon.getLayoutParams() != null
-                && icon.getLayoutParams().width != px) {
-            icon.getLayoutParams().width = px;
-            icon.getLayoutParams().height = px;
-            icon.requestLayout();
-        }
-        TextView label = chip.findViewById(LABEL);
-        if (label != null) {
-            float want = 13f * scale * density;
-            if (Math.abs(label.getTextSize() - want) > 0.5f) {
-                label.setTextSize(TypedValue.COMPLEX_UNIT_PX, want);
+    private static boolean qsExpanded(View from) {
+        View node = from;
+        float density = density(from);
+        int tall = Math.round(160f * density);
+        for (int i = 0; i < 16 && node.getParent() instanceof View; i++) {
+            node = (View) node.getParent();
+            if (qsPanel(node, tall)) {
+                return true;
+            }
+            if (node instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) node;
+                int count = Math.min(group.getChildCount(), 8);
+                for (int c = 0; c < count; c++) {
+                    if (qsPanel(group.getChildAt(c), tall)) {
+                        return true;
+                    }
+                }
             }
         }
+        return false;
+    }
+
+    private static boolean qsPanel(View node, int tall) {
+        if (node == null || !node.isShown() || node.getHeight() < tall) {
+            return false;
+        }
+        String name = node.getClass().getName();
+        return name.contains("QSPanel") || name.contains("TileLayout") || name.contains("QSContainer");
     }
 
     private static String foreground(Context context) {
@@ -785,21 +795,21 @@ public final class StatusExtras {
             if (side <= 0f) {
                 return;
             }
+            float unit = side / 24f;
+            android.graphics.Path path = new android.graphics.Path();
+            path.moveTo(12f * unit, 3f * unit);
+            path.lineTo(12f * unit, 13.55f * unit);
+            path.cubicTo(11.41f * unit, 13.21f * unit, 10.73f * unit, 13f * unit, 10f * unit, 13f * unit);
+            path.cubicTo(7.79f * unit, 13f * unit, 6f * unit, 14.79f * unit, 6f * unit, 17f * unit);
+            path.cubicTo(6f * unit, 19.21f * unit, 7.79f * unit, 21f * unit, 10f * unit, 21f * unit);
+            path.cubicTo(12.21f * unit, 21f * unit, 14f * unit, 19.21f * unit, 14f * unit, 17f * unit);
+            path.lineTo(14f * unit, 7f * unit);
+            path.lineTo(18f * unit, 7f * unit);
+            path.lineTo(18f * unit, 3f * unit);
+            path.close();
             canvas.save();
-            canvas.translate(bounds.left, bounds.top);
-            canvas.save();
-            canvas.translate(side * 0.36f, side * 0.74f);
-            canvas.rotate(-32f);
-            canvas.drawOval(new android.graphics.RectF(-side * 0.20f, -side * 0.13f, side * 0.20f, side * 0.13f), paint);
-            canvas.restore();
-            float stem = side * 0.52f;
-            canvas.drawRect(stem, side * 0.14f, stem + side * 0.08f, side * 0.76f, paint);
-            android.graphics.Path flag = new android.graphics.Path();
-            flag.moveTo(stem + side * 0.08f, side * 0.14f);
-            flag.quadTo(side * 0.98f, side * 0.22f, side * 0.72f, side * 0.46f);
-            flag.quadTo(side * 0.64f, side * 0.32f, stem + side * 0.08f, side * 0.34f);
-            flag.close();
-            canvas.drawPath(flag, paint);
+            canvas.translate(bounds.left + (bounds.width() - side) / 2f, bounds.top + (bounds.height() - side) / 2f);
+            canvas.drawPath(path, paint);
             canvas.restore();
         }
 
