@@ -236,7 +236,7 @@ public class SectionActivity extends Activity {
         freshBox = box;
         freshWas = box.getBackground();
         GradientDrawable hot = new GradientDrawable();
-        hot.setColor(Look.light ? 0x1AFFF1A8 : 0x1AF6C445);
+        hot.setColor(Look.light ? 0xCCFFF1A8 : 0xCCF6C445);
         hot.setCornerRadius(dp(16));
         hot.setStroke(dp(1), 0x66B8860B);
         box.setBackground(hot);
@@ -246,6 +246,7 @@ public class SectionActivity extends Activity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = dp(8);
+            lp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
             ((LinearLayout) box).addView(off, lp);
             freshOff = off;
         }
@@ -429,7 +430,7 @@ public class SectionActivity extends Activity {
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(android.view.Gravity.START);
+        actions.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
         if (SectionMap.isCap(token)) {
             String id = SectionMap.capId(token);
             SectionMap.Item capItem = SectionMap.item(section, id);

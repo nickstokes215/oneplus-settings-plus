@@ -592,6 +592,7 @@ public final class IslandLabels {
             view.setEllipsize(android.text.TextUtils.TruncateAt.END);
             view.setSelected(false);
             view.setHorizontallyScrolling(false);
+            widen(view, next);
             if (!LOGGED[index]) {
                 LOGGED[index] = true;
                 XposedBridge.log("SettingsPlus: остров «" + raw + "» → «" + next + "»");
@@ -599,6 +600,38 @@ public final class IslandLabels {
         } finally {
             BUSY.set(Boolean.FALSE);
         }
+    }
+
+    /** Плашка капсулы чуть шире слова, чтобы первую букву не срезало скруглением. */
+    private static void widen(TextView view, String word) {
+        if (view == null || word == null || word.length() == 0) {
+            return;
+        }
+        float density = view.getResources().getDisplayMetrics().density;
+        int side = Math.round(8 * density);
+        view.setPadding(Math.max(view.getPaddingLeft(), side), view.getPaddingTop(),
+                Math.max(view.getPaddingRight(), side), view.getPaddingBottom());
+        int need = Math.round(view.getPaint().measureText(word)) + side * 2 + Math.round(12 * density);
+        if (view.getMinimumWidth() < need) {
+            view.setMinimumWidth(need);
+        }
+        android.view.ViewParent parent = view.getParent();
+        int guard = 0;
+        while (parent instanceof View && guard < 5) {
+            View box = (View) parent;
+            int want = need + box.getPaddingLeft() + box.getPaddingRight();
+            if (box.getMinimumWidth() < want) {
+                box.setMinimumWidth(want);
+            }
+            android.view.ViewGroup.LayoutParams lp = box.getLayoutParams();
+            if (lp != null && lp.width > 0 && lp.width < want && lp.width < Math.round(240 * density)) {
+                lp.width = want;
+                box.setLayoutParams(lp);
+            }
+            parent = box.getParent();
+            guard++;
+        }
+        view.requestLayout();
     }
 
     private static void rewrite(XC_MethodHook.MethodHookParam param) {

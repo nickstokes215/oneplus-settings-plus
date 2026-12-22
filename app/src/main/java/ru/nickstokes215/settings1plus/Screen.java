@@ -16,13 +16,11 @@ public final class Screen {
     }
 
     /**
-     * Раскрытый внутренний экран Open: окно шире 600 dp и почти квадратное.
-     * Внешний экран уже. Полусложенный flex широкий, но низкий — это не раскрытый вид.
-     * Порог не возвращать к «любая ширина»: иначе две колонки сложатся в узкую полосу.
+     * Две колонки только на очень широком планшете. Внутренний экран Open почти квадратный:
+     * две узкие колонки режут кнопки, поэтому там одна колонка по центру.
      */
-    public static boolean unfolded(Activity activity) {
-        android.content.res.Configuration configuration = activity.getResources().getConfiguration();
-        return configuration.screenWidthDp >= 600 && configuration.screenHeightDp >= 600;
+    public static boolean twoColumns(Activity activity) {
+        return activity.getResources().getConfiguration().screenWidthDp >= 960;
     }
 
     public static void apply(Activity activity, View root) {
@@ -52,11 +50,11 @@ public final class Screen {
             int width = activity.getResources().getDisplayMetrics().widthPixels;
             int avail = Math.max(0, width - left - right);
             int side = extra;
-            // Flex и альбом внешнего экрана: колонка не шире 640 dp, иначе строка тянется поперёк шарнира.
-            // Раскрытый внутренний экран не зажимать: там две колонки на всю ширину.
-            boolean wideShort = configuration.screenWidthDp >= 600 && configuration.screenHeightDp < 600;
-            int max = dp(activity, 640);
-            if (wideShort && avail > max) {
+            // Внутренний экран и планшет: колонка по центру, не во всю ширину шарнира.
+            // Две колонки включаются только шире 960 dp, им нужно больше места.
+            boolean wide = configuration.screenWidthDp >= 600;
+            int max = dp(activity, configuration.screenWidthDp >= 960 ? 1100 : 720);
+            if (wide && avail > max) {
                 side = (avail - max) / 2;
             }
             view.setPadding(left + side, top + extra, right + side, bottom + extra);

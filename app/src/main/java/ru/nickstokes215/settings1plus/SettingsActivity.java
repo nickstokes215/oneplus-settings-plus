@@ -126,31 +126,25 @@ public class SettingsActivity extends Activity {
         secondary.setOrientation(LinearLayout.VERTICAL);
 
         if (!systemHome()) {
-            primary.addView(airplaneCard(), cardGap());
-            primary.addView(systemHomeCard(), cardGap());
+            primary.addView(moduleOrderCard(), cardGap());
+            java.util.ArrayList<String> order = moduleOrder();
+            boolean split = Screen.twoColumns(this);
+            int mid = (order.size() + 1) / 2;
+            for (int i = 0; i < order.size(); i++) {
+                LinearLayout host = !split || i < mid ? primary : secondary;
+                host.addView(moduleCard(order.get(i)), cardGap());
+            }
+            Button resetAll = button("Сбросить все настройки модуля", 0xFFFFD6D6, 0xFF8C2F2F);
+            resetAll.setOnClickListener(v -> confirmResetAll());
+            LinearLayout.LayoutParams resetAllLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            resetAllLp.topMargin = dp(14);
+            secondary.addView(resetAll, resetAllLp);
         } else {
             orderCard(primary);
             userHost = new LinearLayout(this);
             userHost.setOrientation(LinearLayout.VERTICAL);
             primary.addView(userHost);
-        }
-        if (!systemHome()) {
-        secondary.addView(iconPackCard());
-        secondary.addView(backupCard());
-        secondary.addView(qsNamesEntry(), cardGap());
-        secondary.addView(islandEntry(), cardGap());
-        secondary.addView(pctCard(), cardGap());
-        secondary.addView(stickyEntry(), cardGap());
-        secondary.addView(actionCard(), cardGap());
-        secondary.addView(themeCard(), cardGap());
-        secondary.addView(launcherIconCard(), cardGap());
-
-        Button resetAll = button("Сбросить все настройки модуля", 0xFFFFD6D6, 0xFF8C2F2F);
-        resetAll.setOnClickListener(v -> confirmResetAll());
-        LinearLayout.LayoutParams resetAllLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        resetAllLp.topMargin = dp(14);
-        secondary.addView(resetAll, resetAllLp);
         }
 
         LinearLayout restarts = new LinearLayout(this);
@@ -178,7 +172,7 @@ public class SettingsActivity extends Activity {
         hint.setPadding(0, dp(10), 0, dp(8));
         secondary.addView(hint);
 
-        if (Screen.unfolded(this)) {
+        if (Screen.twoColumns(this)) {
             LinearLayout columns = new LinearLayout(this);
             columns.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams col = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -500,6 +494,125 @@ public class SettingsActivity extends Activity {
         root.addView(card, cardGap());
     }
 
+    private static final String MODULE_ORDER = "module_card_order";
+    private static final String[] MODULE_IDS = {
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "theme", "launcher"
+    };
+
+    private String moduleName(String id) {
+        if ("airplane".equals(id)) return "Подтверждение и Wi-Fi";
+        if ("system".equals(id)) return "Системные настройки";
+        if ("icons".equals(id)) return "Пакет значков";
+        if ("backup".equals(id)) return "Резервная копия";
+        if ("qs".equals(id)) return "Названия быстрых настроек";
+        if ("island".equals(id)) return "Капсула";
+        if ("pct".equals(id)) return "Проценты шкал";
+        if ("sticky".equals(id)) return "Не смахивать";
+        if ("actions".equals(id)) return "Кнопки уведомлений";
+        if ("theme".equals(id)) return "Тема";
+        if ("launcher".equals(id)) return "Иконка в лаунчере";
+        return id;
+    }
+
+    private boolean moduleKnown(String id) {
+        for (int i = 0; i < MODULE_IDS.length; i++) {
+            if (MODULE_IDS[i].equals(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private java.util.ArrayList<String> moduleOrder() {
+        java.util.ArrayList<String> order = new java.util.ArrayList<String>();
+        String raw = TargetStore.get(this, MODULE_ORDER, "");
+        if (raw.length() > 0) {
+            String[] parts = raw.split(",");
+            for (int i = 0; i < parts.length; i++) {
+                String id = parts[i].trim();
+                if (moduleKnown(id) && !order.contains(id)) {
+                    order.add(id);
+                }
+            }
+        }
+        for (int i = 0; i < MODULE_IDS.length; i++) {
+            if (!order.contains(MODULE_IDS[i])) {
+                order.add(MODULE_IDS[i]);
+            }
+        }
+        return order;
+    }
+
+    private void saveModuleOrder(java.util.ArrayList<String> order) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < order.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append(order.get(i));
+        }
+        TargetStore.put(this, MODULE_ORDER, sb.toString());
+    }
+
+    private void moveModule(String id, int dir) {
+        java.util.ArrayList<String> order = moduleOrder();
+        int at = order.indexOf(id);
+        int to = at + dir;
+        if (at < 0 || to < 0 || to >= order.size()) {
+            return;
+        }
+        order.remove(at);
+        order.add(to, id);
+        saveModuleOrder(order);
+        recreate();
+    }
+
+    private LinearLayout moduleCard(String id) {
+        if ("airplane".equals(id)) return airplaneCard();
+        if ("system".equals(id)) return systemHomeCard();
+        if ("icons".equals(id)) return iconPackCard();
+        if ("backup".equals(id)) return backupCard();
+        if ("qs".equals(id)) return qsNamesEntry();
+        if ("island".equals(id)) return islandEntry();
+        if ("pct".equals(id)) return pctCard();
+        if ("sticky".equals(id)) return stickyEntry();
+        if ("actions".equals(id)) return actionCard();
+        if ("theme".equals(id)) return themeCard();
+        if ("launcher".equals(id)) return launcherIconCard();
+        return card();
+    }
+
+    /** Отдельный список: любые разделы самого модуля можно поменять местами. */
+    private LinearLayout moduleOrderCard() {
+        LinearLayout card = card();
+        card.addView(label("Модуль"));
+        card.addView(title("Порядок разделов", 20, true));
+        card.addView(body("Разделы этого экрана. Стрелки меняют их местами. Перезапуск и номер версии остаются внизу."));
+        java.util.ArrayList<String> order = moduleOrder();
+        for (int i = 0; i < order.size(); i++) {
+            final String id = order.get(i);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            TextView name = body(moduleName(id));
+            name.setPadding(0, dp(8), dp(8), dp(8));
+            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            Button up = tiny("Выше");
+            Button down = tiny("Ниже");
+            up.setEnabled(i > 0);
+            down.setEnabled(i < order.size() - 1);
+            up.setOnClickListener(v -> moveModule(id, -1));
+            down.setOnClickListener(v -> moveModule(id, 1));
+            row.addView(up);
+            LinearLayout.LayoutParams downLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            downLp.leftMargin = dp(8);
+            row.addView(down, downLp);
+            card.addView(row);
+        }
+        return card;
+    }
+
     private void orderCard(LinearLayout root) {
         LinearLayout card = card();
         card.addView(label("Главная"));
@@ -763,7 +876,7 @@ public class SettingsActivity extends Activity {
         freshBox = box;
         freshWas = box.getBackground();
         GradientDrawable hot = new GradientDrawable();
-        hot.setColor(Look.light ? 0x1AFFF1A8 : 0x1AF6C445);
+        hot.setColor(Look.light ? 0xCCFFF1A8 : 0xCCF6C445);
         hot.setCornerRadius(dp(16));
         hot.setStroke(dp(1), 0x66B8860B);
         box.setBackground(hot);
@@ -773,6 +886,7 @@ public class SettingsActivity extends Activity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = dp(8);
+            lp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
             ((LinearLayout) box).addView(off, lp);
             freshOff = off;
         }
@@ -848,7 +962,7 @@ public class SettingsActivity extends Activity {
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(android.view.Gravity.START);
+        actions.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
         LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         actionsLp.topMargin = dp(4);
@@ -2384,7 +2498,7 @@ public class SettingsActivity extends Activity {
 
     private LinearLayout stickyEntry() {
         LinearLayout card = card();
-        card.addView(label("Шторка"));
+        card.addView(label("Уведомления"));
         card.addView(title("Не смахивать", 20, true));
         card.addView(body("Белый список уведомлений, которые нельзя смахнуть, в том числе закреплённые. Модуль предлагает то, что сейчас видит в шторке. Можно добавить пакет руками."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
@@ -2451,12 +2565,24 @@ public class SettingsActivity extends Activity {
     private void choiceRow(LinearLayout card, String title, String key, String fallback, String[] values, String[] labels) {
         card.addView(caption(title));
         String current = TargetStore.get(this, key, fallback);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        int per = getResources().getConfiguration().screenWidthDp >= 600 && values.length > 3
+                ? 2 : values.length;
+        LinearLayout row = null;
         for (int i = 0; i < values.length; i++) {
+            if (i % per == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setTag(key);
+                card.addView(row);
+            }
             final String value = values[i];
+            final LinearLayout chips = row;
             boolean picked = value.equals(current);
             Button item = button(labels[i], picked ? Look.onAccent : Look.text, picked ? Look.accent : Look.chip);
+            item.setSingleLine(false);
+            item.setMaxLines(2);
+            item.setMinHeight(dp(40));
+            item.setTag(key);
             item.setOnClickListener(v -> {
                 TargetStore.put(this, key, value);
                 PrefsBus.send(this);
@@ -2464,26 +2590,36 @@ public class SettingsActivity extends Activity {
                     recreate();
                     return;
                 }
-                for (int c = 0; c < row.getChildCount(); c++) {
-                    View child = row.getChildAt(c);
-                    if (child instanceof Button) {
-                        boolean on = child == v;
-                        GradientDrawable bg = new GradientDrawable();
-                        bg.setColor(on ? Look.accent : Look.chip);
-                        bg.setCornerRadius(dp(24));
-                        child.setBackground(bg);
-                        ((Button) child).setTextColor(on ? Look.onAccent : Look.text);
+                android.view.ViewParent host = chips.getParent();
+                if (host instanceof ViewGroup) {
+                    ViewGroup box = (ViewGroup) host;
+                    for (int r = 0; r < box.getChildCount(); r++) {
+                        View line = box.getChildAt(r);
+                        if (!(line instanceof LinearLayout) || !key.equals(line.getTag())) {
+                            continue;
+                        }
+                        LinearLayout lineBox = (LinearLayout) line;
+                        for (int c = 0; c < lineBox.getChildCount(); c++) {
+                            View child = lineBox.getChildAt(c);
+                            if (child instanceof Button && key.equals(child.getTag())) {
+                                boolean on = child == v;
+                                GradientDrawable bg = new GradientDrawable();
+                                bg.setColor(on ? Look.accent : Look.chip);
+                                bg.setCornerRadius(dp(24));
+                                child.setBackground(bg);
+                                ((Button) child).setTextColor(on ? Look.onAccent : Look.text);
+                            }
+                        }
                     }
                 }
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) {
+            if (i % per != 0) {
                 lp.leftMargin = dp(8);
             }
             lp.topMargin = dp(6);
             row.addView(item, lp);
         }
-        card.addView(row);
     }
 
     private LinearLayout airplaneCard() {
