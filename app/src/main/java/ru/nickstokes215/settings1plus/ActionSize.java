@@ -100,10 +100,30 @@ public final class ActionSize {
         if (count == 0) {
             return;
         }
+        int side = px(row, 8);
+        int leftEdge = side;
+        int rightEdge = row.getWidth() - side;
+        View card = findCard(row);
+        if (card != null && card.getWidth() > 0) {
+            int[] rowAt = new int[2];
+            int[] cardAt = new int[2];
+            row.getLocationOnScreen(rowAt);
+            card.getLocationOnScreen(cardAt);
+            int left = cardAt[0] + side - rowAt[0];
+            int right = cardAt[0] + card.getWidth() - side - rowAt[0];
+            if (right - left > px(row, 80) && right - left < row.getWidth() + px(row, 72)) {
+                leftEdge = left;
+                rightEdge = right;
+                row.setClipChildren(false);
+                row.setClipToPadding(false);
+                if (row.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) row.getParent()).setClipChildren(false);
+                }
+            }
+        }
+        int innerW = rightEdge - leftEdge;
         int gap = px(row, 8);
-        int innerW = row.getWidth() - row.getPaddingLeft() - row.getPaddingRight();
-        int innerH = row.getHeight() - row.getPaddingTop() - row.getPaddingBottom();
-        if (innerW < px(row, 48) || innerH < px(row, 16)) {
+        if (innerW < px(row, 48)) {
             return;
         }
         int each = (innerW - gap * Math.max(0, count - 1)) / count;
@@ -111,11 +131,19 @@ public final class ActionSize {
             return;
         }
         int top = row.getPaddingTop();
-        int corner = px(row, 22);
-        int limit = row.getHeight() - corner;
-        int buttonH = Math.min(px(row, targetDp()), Math.max(1, limit - top));
+        int wantH = px(row, targetDp());
+        int keep = px(row, 8);
+        if (row.getParent() instanceof View) {
+            View parent = (View) row.getParent();
+            int room = parent.getHeight() - row.getBottom() - parent.getPaddingBottom();
+            int need = top + wantH + keep - row.getHeight();
+            if (room > 0 && need > 0) {
+                row.setBottom(row.getBottom() + Math.min(room, need));
+            }
+        }
+        int buttonH = Math.min(wantH, Math.max(1, row.getHeight() - keep - top));
         boolean rtl = row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-        int x = rtl ? row.getWidth() - row.getPaddingRight() : row.getPaddingLeft();
+        int x = rtl ? rightEdge : leftEdge;
         int bottom = top + buttonH;
         BUSY.set(Boolean.TRUE);
         try {
@@ -144,8 +172,8 @@ public final class ActionSize {
                     text.setGravity(Gravity.CENTER);
                     text.setSingleLine(true);
                     text.setEllipsize(TextUtils.TruncateAt.END);
-                    int side = px(row, 8);
-                    text.setPadding(side, 0, side, 0);
+                    int pad = px(row, 8);
+                    text.setPadding(pad, 0, pad, 0);
                     text.setIncludeFontPadding(false);
                     int sp = textSp();
                     if (sp <= 0) {
@@ -222,7 +250,7 @@ public final class ActionSize {
                         if (minDp() <= 0) {
                             return;
                         }
-                        int extra = px((View) param.thisObject, 12);
+                        int extra = px((View) param.thisObject, padDp());
                         param.setResult(Integer.valueOf(((Integer) param.getResult()).intValue() + extra));
                     } catch (Throwable ignored) {
                     }
@@ -509,13 +537,28 @@ public final class ActionSize {
     private static int targetDp() {
         int mode = minDp();
         if (mode >= 64) {
-            return 48;
+            return 56;
         }
         if (mode >= 56) {
-            return 44;
+            return 48;
         }
         if (mode > 0) {
             return 40;
+        }
+        return 0;
+    }
+
+    /** Насколько карточка подрастает снизу, чтобы выбранный размер вообще поместился. */
+    private static int padDp() {
+        int mode = minDp();
+        if (mode >= 64) {
+            return 24;
+        }
+        if (mode >= 56) {
+            return 14;
+        }
+        if (mode > 0) {
+            return 6;
         }
         return 0;
     }
