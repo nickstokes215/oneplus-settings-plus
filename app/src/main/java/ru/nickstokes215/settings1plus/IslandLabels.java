@@ -121,7 +121,14 @@ public final class IslandLabels {
                         if (!(param.getResult() instanceof CharSequence)) {
                             return;
                         }
-                        String raw = param.getResult().toString();
+                        CharSequence cs = (CharSequence) param.getResult();
+                        if (cs.length() == 0 || cs.length() > 80) {
+                            return;
+                        }
+                        if (cs instanceof String && !worth((String) cs)) {
+                            return;
+                        }
+                        String raw = cs.toString();
                         String next = swap(raw);
                         if (next == null) {
                             return;
@@ -148,15 +155,20 @@ public final class IslandLabels {
             XposedBridge.hookAllMethods(viewClass, "draw", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    if (param.thisObject instanceof View && hasCanvas(param)) {
+                    if (param.thisObject instanceof View && hasCanvas(param)
+                            && trackDraw((View) param.thisObject)) {
                         drawing().add((View) param.thisObject);
                     }
                 }
 
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof View) || !hasCanvas(param)
+                            || !trackDraw((View) param.thisObject)) {
+                        return;
+                    }
                     ArrayList<View> stack = drawing();
-                    if (!stack.isEmpty() && param.thisObject instanceof View && hasCanvas(param)) {
+                    if (!stack.isEmpty()) {
                         stack.remove(stack.size() - 1);
                     }
                 }
@@ -164,6 +176,48 @@ public final class IslandLabels {
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: стек отрисовки острова не хукается");
         }
+    }
+
+    private static final java.util.HashMap<Class<?>, Boolean> TRACK = new java.util.HashMap<Class<?>, Boolean>();
+
+    /** В стек попадают только текст и контейнеры шторки или капсулы. Иконки и фон пропускаем. */
+    private static boolean trackDraw(View view) {
+        Class<?> type = view.getClass();
+        Boolean known = TRACK.get(type);
+        if (known != null) {
+            return known.booleanValue();
+        }
+        String name = type.getName();
+        boolean yes = view instanceof android.widget.TextView
+                || name.contains("Notification")
+                || name.contains("Header")
+                || name.contains("Island")
+                || name.contains("Capsule")
+                || name.contains("Seed")
+                || name.contains("Fluid")
+                || name.contains("StatusBar");
+        if (TRACK.size() < 500) {
+            TRACK.put(type, Boolean.valueOf(yes));
+        }
+        return yes;
+    }
+
+    /** Чужой текст шторки не разбираем: это и есть тормоз при опускании. */
+    private static boolean worth(String raw) {
+        if (raw == null) {
+            return false;
+        }
+        int n = raw.length();
+        if (n == 0 || n > 80) {
+            return false;
+        }
+        return raw.indexOf("заряд") >= 0 || raw.indexOf("Заряд") >= 0
+                || raw.indexOf("звук") >= 0 || raw.indexOf("Звук") >= 0
+                || raw.indexOf("вибр") >= 0 || raw.indexOf("Вибр") >= 0
+                || raw.indexOf("звон") >= 0 || raw.indexOf("Звон") >= 0
+                || raw.indexOf("нерго") >= 0 || raw.indexOf("изк") >= 0
+                || raw.indexOf("ишин") >= 0 || raw.indexOf("атар") >= 0
+                || raw.indexOf("Без") >= 0 || raw.indexOf("без") >= 0;
     }
 
     private static boolean hasCanvas(XC_MethodHook.MethodHookParam param) {
@@ -282,7 +336,10 @@ public final class IslandLabels {
         if (args == null || args.length == 0 || args[0] == null) {
             return;
         }
-        if (args[0] != null && args[0].getClass().getName().contains("MeasuredText")) {
+        if (args[0] instanceof String && !worth((String) args[0])) {
+            return;
+        }
+        if (args[0] != null && isMeasured(args[0])) {
             rewriteMeasured(param);
             return;
         }
@@ -325,6 +382,9 @@ public final class IslandLabels {
             return;
         }
         String raw = new String(chars, start, end - start);
+        if (!worth(raw)) {
+            return;
+        }
         if (justLow(raw)) {
             hideMeasured(param);
             return;
@@ -414,6 +474,19 @@ public final class IslandLabels {
     }
 
     /** Кусок, который сейчас рисуют. Нужен, чтобы «Идет Зарядка» не терялась. */
+    private static Class<?> measuredType;
+    private static boolean measuredYes;
+
+    private static boolean isMeasured(Object value) {
+        Class<?> type = value.getClass();
+        if (type == measuredType) {
+            return measuredYes;
+        }
+        measuredType = type;
+        measuredYes = type.getName().contains("MeasuredText");
+        return measuredYes;
+    }
+
     private static String drawnPiece(Object[] args) {
         if (args[0] instanceof String || (args[0] instanceof CharSequence && !(args[0] instanceof char[]))) {
             if (args[0] instanceof CharSequence && args.length >= 3
