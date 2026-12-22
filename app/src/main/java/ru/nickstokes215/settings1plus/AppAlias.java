@@ -24,6 +24,7 @@ public final class AppAlias {
 
     public static final String KEY = "app_alias_rows";
 
+    private static final ThreadLocal<Boolean> IN = new ThreadLocal<Boolean>();
     private static boolean hooked;
     private static long readAt;
     private static String blob = "";
@@ -37,28 +38,130 @@ public final class AppAlias {
         if (hooked) {
             return;
         }
-        try {
-            Class<?> clazz = Class.forName("android.content.pm.PackageItemInfo");
-            XC_MethodHook names = new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    applyName(param);
-                }
-            };
-            XposedBridge.hookAllMethods(clazz, "loadLabel", names);
-            try {
-                XposedBridge.hookAllMethods(clazz, "loadSafeLabel", names);
-            } catch (Throwable ignored) {
+        hooked = true;
+        XC_MethodHook names = new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                applyName(param);
             }
-            XposedBridge.hookAllMethods(clazz, "loadIcon", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    applyIcon(param);
-                }
-            });
-            hooked = true;
+        };
+        XC_MethodHook icons = new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                applyIcon(param);
+            }
+        };
+        // ApplicationInfo.loadLabel не вызывает родителя, поэтому хук на PackageItemInfo его не видит.
+        hook("android.content.pm.ApplicationInfo", "loadLabel", names);
+        hook("android.content.pm.ApplicationInfo", "loadIcon", icons);
+        hook("android.content.pm.PackageItemInfo", "loadLabel", names);
+        hook("android.content.pm.PackageItemInfo", "loadSafeLabel", names);
+        hook("android.content.pm.PackageItemInfo", "loadIcon", icons);
+        hook("android.content.pm.LauncherActivityInfo", "getLabel", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                applyLauncherName(param);
+            }
+        });
+        hook("android.content.pm.LauncherActivityInfo", "getIcon", iconsForLauncher());
+        hook("android.content.pm.LauncherActivityInfo", "getBadgedIcon", iconsForLauncher());
+        hook("android.app.ApplicationPackageManager", "getApplicationLabel", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                applyPmName(param);
+            }
+        });
+        hook("android.app.ApplicationPackageManager", "getApplicationIcon", iconsForPm());
+        hook("android.app.ApplicationPackageManager", "getActivityIcon", iconsForPm());
+        XposedBridge.log((String) "SettingsPlus: имена приложений слушаются");
+    }
+
+    private static void hook(String className, String method, XC_MethodHook callback) {
+        try {
+            Class<?> clazz = Class.forName(className);
+            XposedBridge.hookAllMethods(clazz, method, callback);
         } catch (Throwable ignored) {
         }
+    }
+
+    private static XC_MethodHook iconsForLauncher() {
+        return new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                String pkg = packageOf(param.thisObject);
+                putIcon(param, pkg);
+            }
+        };
+    }
+
+    private static XC_MethodHook iconsForPm() {
+        return new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (param.args == null || param.args.length == 0) {
+                    return;
+                }
+                Object arg = param.args[0];
+                String pkg = null;
+                if (arg instanceof String) {
+                    pkg = (String) arg;
+                } else if (arg instanceof ApplicationInfo) {
+                    pkg = ((ApplicationInfo) arg).packageName;
+                } else if (arg instanceof android.content.ComponentName) {
+                    pkg = ((android.content.ComponentName) arg).getPackageName();
+                }
+                putIcon(param, pkg);
+            }
+        };
+    }
+
+    private static void applyLauncherName(XC_MethodHook.MethodHookParam param) {
+        try {
+            String pkg = packageOf(param.thisObject);
+            Rule rule = rule(pkg);
+            if (rule == null || rule.name.length() == 0) {
+                return;
+            }
+            param.setResult(rule.name);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void applyPmName(XC_MethodHook.MethodHookParam param) {
+        try {
+            if (param.args == null || param.args.length == 0) {
+                return;
+            }
+            Object arg = param.args[0];
+            String pkg = arg instanceof ApplicationInfo ? ((ApplicationInfo) arg).packageName : null;
+            Rule rule = rule(pkg);
+            if (rule == null || rule.name.length() == 0) {
+                return;
+            }
+            param.setResult(rule.name);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String packageOf(Object info) {
+        if (info == null) {
+            return null;
+        }
+        try {
+            Object name = info.getClass().getMethod("getComponentName").invoke(info);
+            if (name instanceof android.content.ComponentName) {
+                return ((android.content.ComponentName) name).getPackageName();
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Object app = info.getClass().getMethod("getApplicationInfo").invoke(info);
+            if (app instanceof ApplicationInfo) {
+                return ((ApplicationInfo) app).packageName;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     private static void applyName(XC_MethodHook.MethodHookParam param) {
@@ -79,7 +182,7 @@ public final class AppAlias {
             if (now.equals(rule.name)) {
                 return;
             }
-            if (info instanceof ApplicationInfo || now.equals(rule.original)) {
+            if (info instanceof ApplicationInfo || same(now, rule.original) || same(now, rule.name)) {
                 param.setResult(rule.name);
             }
         } catch (Throwable ignored) {
@@ -100,13 +203,40 @@ public final class AppAlias {
             if (bitmap == null) {
                 return;
             }
-            Resources resources = resources(param.args[0]);
-            if (resources == null) {
-                return;
-            }
-            param.setResult(new BitmapDrawable(resources, bitmap));
+            param.setResult(drawable(bitmap, param.args == null || param.args.length == 0 ? null : param.args[0]));
         } catch (Throwable ignored) {
         }
+    }
+
+    private static void putIcon(XC_MethodHook.MethodHookParam param, String pkg) {
+        try {
+            Rule rule = rule(pkg);
+            if (rule == null || rule.icon.length() == 0) {
+                return;
+            }
+            Bitmap bitmap = icon(pkg, rule.icon);
+            if (bitmap == null) {
+                return;
+            }
+            Object source = param.args != null && param.args.length > 0 ? param.args[0] : param.thisObject;
+            param.setResult(drawable(bitmap, source));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static BitmapDrawable drawable(Bitmap bitmap, Object source) {
+        Resources resources = resources(source);
+        if (resources != null) {
+            return new BitmapDrawable(resources, bitmap);
+        }
+        return new BitmapDrawable(bitmap);
+    }
+
+    private static boolean same(String left, String right) {
+        if (left == null || right == null) {
+            return false;
+        }
+        return left.replace('\u00a0', ' ').trim().equalsIgnoreCase(right.replace('\u00a0', ' ').trim());
     }
 
     private static Resources resources(Object manager) {
@@ -150,8 +280,11 @@ public final class AppAlias {
         if (pkg == null || pkg.length() == 0) {
             return null;
         }
+        if (Boolean.TRUE.equals(IN.get())) {
+            return RULES.get(pkg);
+        }
         long now = SystemClock.uptimeMillis();
-        if (now - readAt > 2000L) {
+        if (now - readAt > 800L) {
             readAt = now;
             String next = readBlob();
             if (!next.equals(blob)) {
@@ -187,7 +320,7 @@ public final class AppAlias {
 
     private static String readBlob() {
         String fromPrefs = xposed();
-        if (fromPrefs != null) {
+        if (fromPrefs != null && fromPrefs.length() > 0) {
             return fromPrefs;
         }
         String[] paths = {
@@ -202,16 +335,56 @@ public final class AppAlias {
             String needle = "name=\"" + KEY + "\">";
             int at = text.indexOf(needle);
             if (at < 0) {
-                return "";
+                continue;
             }
             int start = at + needle.length();
             int end = text.indexOf("</string>", start);
             if (end < start) {
-                return "";
+                continue;
             }
             return unescape(text.substring(start, end));
         }
-        return "";
+        String via = viaProvider();
+        return via == null ? "" : via;
+    }
+
+    private static String viaProvider() {
+        if (android.os.Process.myUid() == 1000 || Boolean.TRUE.equals(IN.get())) {
+            return null;
+        }
+        android.content.Context context = appContext();
+        if (context == null) {
+            return null;
+        }
+        IN.set(Boolean.TRUE);
+        try {
+            android.os.Bundle bundle = context.getContentResolver().call(
+                    android.net.Uri.parse("content://ru.nickstokes215.settings1plus.prefs"),
+                    "get",
+                    KEY,
+                    null);
+            if (bundle == null) {
+                return "";
+            }
+            String value = bundle.getString(KEY);
+            return value == null ? "" : value;
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            IN.set(Boolean.FALSE);
+        }
+    }
+
+    private static android.content.Context appContext() {
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            Object app = thread.getMethod("currentApplication").invoke(null);
+            if (app instanceof android.content.Context) {
+                return (android.content.Context) app;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     private static String xposed() {
