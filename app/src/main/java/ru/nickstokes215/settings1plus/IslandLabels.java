@@ -625,7 +625,11 @@ public final class IslandLabels {
             return;
         }
         CharSequence early = view.getText();
-        boolean charge = early != null && chargeFamily(early.toString());
+        String rawEarly = early == null ? "" : early.toString();
+        if (view.getTag(TAG) == null && !worth(rawEarly)) {
+            return;
+        }
+        boolean charge = chargeFamily(rawEarly);
         if (!charge && tile(view)) {
             return;
         }

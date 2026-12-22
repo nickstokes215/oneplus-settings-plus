@@ -58,6 +58,8 @@ public final class StatusExtras {
     private static Object listener;
     private static boolean loopOn;
     private static boolean panelOpen;
+    private static final int TRAFFIC = 0x51a71031;
+    private static long placeAt;
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static final int MARGIN = 0x51a71024;
     private static long prefsAt;
@@ -169,6 +171,11 @@ public final class StatusExtras {
             strip(parent);
             return;
         }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - placeAt < 200L) {
+            return;
+        }
+        placeAt = now;
         ViewGroup header = findHeader(clock);
         if (header != null) {
             mount(header);
@@ -630,6 +637,9 @@ public final class StatusExtras {
             shownPkg = "";
             return;
         }
+        if (!chip.isShown()) {
+            return;
+        }
         Context context = chip.getContext();
         if (locked(context)) {
             hide(chip);
@@ -824,7 +834,23 @@ public final class StatusExtras {
     }
 
     private static boolean paintTraffic(TextView view, String value) {
-        if (!view.isShown() || value.length() < 4 || !looksTraffic(value)) {
+        boolean hide = "1".equals(flag("traffic_hide", "0"));
+        boolean known = Integer.valueOf(1).equals(view.getTag(TRAFFIC));
+        boolean traffic = value.length() >= 4 && looksTraffic(value);
+        if (hide) {
+            if (!traffic && !known) {
+                return false;
+            }
+            view.setTag(TRAFFIC, Integer.valueOf(1));
+            if (view.getVisibility() != View.GONE) {
+                view.setVisibility(View.GONE);
+            }
+            return false;
+        }
+        if (known && view.getVisibility() != View.VISIBLE) {
+            view.setVisibility(View.VISIBLE);
+        }
+        if (!view.isShown() || !traffic) {
             return false;
         }
         int[] point = new int[2];

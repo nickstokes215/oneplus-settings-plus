@@ -147,6 +147,9 @@ public final class SliderPercent {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             return;
         }
+        if (!sliderClass(view)) {
+            return;
+        }
         int kind = kindOf(view);
         if (kind != KIND_BRIGHT && kind != KIND_VOL) {
             return;
@@ -213,6 +216,24 @@ public final class SliderPercent {
             loggedVol = true;
             XposedBridge.log("SettingsPlus: процент громкости " + label + " " + view.getClass().getName());
         }
+    }
+
+    private static final java.util.HashMap<Class<?>, Boolean> SLIDER = new java.util.HashMap<Class<?>, Boolean>();
+
+    private static boolean sliderClass(View view) {
+        Class<?> type = view.getClass();
+        Boolean known = SLIDER.get(type);
+        if (known != null) {
+            return known.booleanValue();
+        }
+        String name = type.getName().toLowerCase(Locale.ROOT);
+        boolean yes = name.contains("seek") || name.contains("slider") || name.contains("bright")
+                || name.contains("volume") || name.contains("progress") || name.contains("coui")
+                || name.contains("toggle");
+        if (SLIDER.size() < 800) {
+            SLIDER.put(type, Boolean.valueOf(yes));
+        }
+        return yes;
     }
 
     private static final ArrayList<WeakReference<View>> TOUCH = new ArrayList<WeakReference<View>>();

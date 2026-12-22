@@ -41,30 +41,6 @@ public final class ActionSize {
     private static boolean hookList(ClassLoader loader, String name) {
         try {
             Class<?> clazz = XposedHelpers.findClass(name, loader);
-            XposedBridge.hookAllMethods(clazz, "onMeasure", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    try {
-                        if (!(param.thisObject instanceof View) || param.args == null || param.args.length < 2) {
-                            return;
-                        }
-                        if (!(param.args[1] instanceof Integer)) {
-                            return;
-                        }
-                        View view = (View) param.thisObject;
-                        int want = px(view, 8);
-                        if (want <= 0 || minDp() <= 0) {
-                            return;
-                        }
-                        int spec = ((Integer) param.args[1]).intValue();
-                        int mode = View.MeasureSpec.getMode(spec);
-                        if (mode == View.MeasureSpec.EXACTLY) {
-                            return;
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-            });
             XposedBridge.hookAllMethods(clazz, "onLayout", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
@@ -103,23 +79,35 @@ public final class ActionSize {
         int side = px(row, 8);
         int leftEdge = side;
         int rightEdge = row.getWidth() - side;
-        View card = findCard(row);
-        if (card != null && card.getWidth() > 0) {
-            int[] rowAt = new int[2];
-            int[] cardAt = new int[2];
-            row.getLocationOnScreen(rowAt);
-            card.getLocationOnScreen(cardAt);
-            int left = cardAt[0] + side - rowAt[0];
-            int right = cardAt[0] + card.getWidth() - side - rowAt[0];
-            if (right - left > px(row, 80) && right - left < row.getWidth() + px(row, 72)) {
-                leftEdge = left;
-                rightEdge = right;
-                row.setClipChildren(false);
-                row.setClipToPadding(false);
-                if (row.getParent() instanceof ViewGroup) {
-                    ((ViewGroup) row.getParent()).setClipChildren(false);
+        int[] saved = row.getTag(ROW) instanceof int[] ? (int[]) row.getTag(ROW) : null;
+        if (saved != null && saved.length >= 5 && saved[0] == row.getWidth() && saved[1] == modeDp && saved[2] == count) {
+            leftEdge = saved[3];
+            rightEdge = saved[4];
+        } else {
+            View card = findCard(row);
+            if (card != null && card.getWidth() > 0) {
+                int[] rowAt = new int[2];
+                int[] cardAt = new int[2];
+                row.getLocationOnScreen(rowAt);
+                card.getLocationOnScreen(cardAt);
+                int left = cardAt[0] + side - rowAt[0];
+                int right = cardAt[0] + card.getWidth() - side - rowAt[0];
+                if (right - left > px(row, 80) && right - left < row.getWidth() + px(row, 72)) {
+                    leftEdge = left;
+                    rightEdge = right;
+                    if (row.getClipChildren()) {
+                        row.setClipChildren(false);
+                        row.setClipToPadding(false);
+                    }
+                    if (row.getParent() instanceof ViewGroup) {
+                        ViewGroup parent = (ViewGroup) row.getParent();
+                        if (parent.getClipChildren()) {
+                            parent.setClipChildren(false);
+                        }
+                    }
                 }
             }
+            row.setTag(ROW, new int[] {row.getWidth(), modeDp, count, leftEdge, rightEdge});
         }
         int innerW = rightEdge - leftEdge;
         if (row.getResources().getConfiguration().screenWidthDp >= 600 && innerW > px(row, 480)) {
@@ -175,22 +163,36 @@ public final class ActionSize {
                 }
                 if (child instanceof TextView) {
                     TextView text = (TextView) child;
-                    text.setGravity(Gravity.CENTER);
-                    text.setSingleLine(true);
-                    text.setEllipsize(TextUtils.TruncateAt.END);
+                    if (text.getGravity() != Gravity.CENTER) {
+                        text.setGravity(Gravity.CENTER);
+                    }
                     int pad = px(row, 8);
-                    text.setPadding(pad, 0, pad, 0);
-                    text.setIncludeFontPadding(false);
+                    if (text.getPaddingLeft() != pad || text.getPaddingRight() != pad) {
+                        text.setPadding(pad, 0, pad, 0);
+                        text.setIncludeFontPadding(false);
+                        text.setSingleLine(true);
+                        text.setEllipsize(TextUtils.TruncateAt.END);
+                    }
                     int sp = textSp();
                     if (sp <= 0) {
                         sp = buttonH >= px(row, 40) ? 15 : 13;
                     }
-                    text.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+                    float wantPx = TypedValue.applyDimension(
+                            TypedValue.COMPLEX_UNIT_SP, sp, row.getResources().getDisplayMetrics());
+                    if (Math.abs(text.getTextSize() - wantPx) > 0.5f) {
+                        text.setTextSize(TypedValue.COMPLEX_UNIT_PX, wantPx);
+                    }
                 }
-                child.measure(
-                        View.MeasureSpec.makeMeasureSpec(Math.max(1, right - left), View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(Math.max(1, bottom - top), View.MeasureSpec.EXACTLY));
-                child.layout(left, top, right, bottom);
+                int w = Math.max(1, right - left);
+                int h = Math.max(1, bottom - top);
+                if (child.getMeasuredWidth() != w || child.getMeasuredHeight() != h) {
+                    child.measure(
+                            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+                }
+                if (child.getLeft() != left || child.getTop() != top || child.getRight() != right || child.getBottom() != bottom) {
+                    child.layout(left, top, right, bottom);
+                }
             }
         } finally {
             BUSY.set(Boolean.FALSE);
@@ -509,13 +511,31 @@ public final class ActionSize {
         return 0;
     }
 
-    private static int textSp() {
-        String raw = flag("ntf_action_sp", "0");
+    private static int cachedMode = -1;
+    private static int cachedSp = Integer.MIN_VALUE;
+    private static long cachedAt;
+
+    private static void readPrefs() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (cachedMode >= 0 && now - cachedAt < 1500L) {
+            return;
+        }
+        cachedAt = now;
+        cachedMode = parse(flag("ntf_action_dp", "48"), 48);
+        cachedSp = parse(flag("ntf_action_sp", "0"), 0);
+    }
+
+    private static int parse(String raw, int fallback) {
         try {
             return Integer.parseInt(raw.trim());
         } catch (Throwable ignored) {
-            return 0;
+            return fallback;
         }
+    }
+
+    private static int textSp() {
+        readPrefs();
+        return cachedSp;
     }
 
     private static void raise(View view, String field, int want) {
@@ -570,12 +590,8 @@ public final class ActionSize {
     }
 
     private static int minDp() {
-        String raw = flag("ntf_action_dp", "48");
-        try {
-            return Integer.parseInt(raw.trim());
-        } catch (Throwable ignored) {
-            return 48;
-        }
+        readPrefs();
+        return cachedMode;
     }
 
     private static int px(View view, int dp) {
