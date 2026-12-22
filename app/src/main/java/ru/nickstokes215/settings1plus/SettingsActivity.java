@@ -2966,7 +2966,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Экран"));
         card.addView(title("Боковая панель", 20, true));
-        card.addView(body("Кнопка «Все» внизу умной боковой панели. По умолчанию её нет. Вернуть можно здесь. В LSPosed должна быть отмечена умная боковая панель, иначе уже стоящий модуль новый пакет сам не подхватит."));
+        card.addView(body("Кнопка «Все» внизу умной боковой панели. По умолчанию её нет. Подписи у кнопок можно сделать мельче или чуть крупнее. Панель после смены размера открой заново."));
         boolean hide = !"0".equals(TargetStore.get(this, "side_all_hide", "1"));
         Switch toggle = new Switch(this);
         toggle.setChecked(hide);
@@ -2979,6 +2979,9 @@ public class SettingsActivity extends Activity {
             toggle.setText(checked ? "Кнопка убрана" : "Кнопка на месте");
         });
         card.addView(toggle, topGap());
+        choiceRow(card, "Подписи", "side_label_pct", "100",
+                new String[] {"70", "80", "90", "100", "115"},
+                new String[] {"70%", "80%", "90%", "Как есть", "Крупнее"});
         return card;
     }
 

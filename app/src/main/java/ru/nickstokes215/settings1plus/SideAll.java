@@ -3,6 +3,7 @@ package ru.nickstokes215.settings1plus;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -11,8 +12,12 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
-/** Убирает кнопку «Все» внизу умной боковой панели. */
+/** Убирает кнопку «Все» и меняет размер подписей у кнопок умной боковой панели. */
 public final class SideAll {
+
+    private static final java.util.WeakHashMap<TextView, Float> BASE = new java.util.WeakHashMap<TextView, Float>();
+    private static int cachedPct = 100;
+    private static long cachedAt;
 
     private SideAll() {
     }
@@ -23,7 +28,9 @@ public final class SideAll {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     if (param.thisObject instanceof TextView) {
-                        hideIfAll((TextView) param.thisObject);
+                        TextView view = (TextView) param.thisObject;
+                        hideIfAll(view);
+                        scaleLabel(view);
                     }
                 }
             });
@@ -34,13 +41,95 @@ public final class SideAll {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     if (param.thisObject instanceof TextView) {
-                        hideIfAll((TextView) param.thisObject);
+                        TextView view = (TextView) param.thisObject;
+                        hideIfAll(view);
+                        scaleLabel(view);
                     }
                 }
             });
         } catch (Throwable ignored) {
         }
-        XposedBridge.log((String) "SettingsPlus: боковая панель без «Все»");
+        XposedBridge.log((String) "SettingsPlus: боковая панель");
+    }
+
+    /** Подпись рядом со значком. Исходный размер запоминается, чтобы шкала не сжималась повторно. */
+    private static void scaleLabel(TextView view) {
+        if (!labelCell(view)) {
+            return;
+        }
+        int pct = percent(view.getContext());
+        Float known = BASE.get(view);
+        float base = known != null ? known.floatValue() : view.getTextSize();
+        if (known == null && base > 0f) {
+            BASE.put(view, Float.valueOf(base));
+        }
+        if (base <= 0f) {
+            return;
+        }
+        float next = base * pct / 100f;
+        if (Math.abs(view.getTextSize() - next) < 0.4f) {
+            return;
+        }
+        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, next);
+    }
+
+    private static boolean labelCell(TextView view) {
+        CharSequence text = view.getText();
+        if (text == null) {
+            return false;
+        }
+        String value = text.toString().trim();
+        if (value.length() == 0 || value.length() > 48) {
+            return false;
+        }
+        ViewParent parent = view.getParent();
+        if (parent instanceof ViewGroup && hasIcon((ViewGroup) parent, 0)) {
+            return true;
+        }
+        if (parent != null && parent.getParent() instanceof ViewGroup) {
+            ViewGroup up = (ViewGroup) parent.getParent();
+            if (up.getChildCount() <= 4 && hasIcon(up, 0)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasIcon(ViewGroup group, int depth) {
+        if (group.getChildCount() > 8) {
+            return false;
+        }
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof android.widget.ImageView) {
+                return true;
+            }
+            if (depth < 2 && child instanceof ViewGroup && hasIcon((ViewGroup) child, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int percent(Context context) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - cachedAt < 1000L) {
+            return cachedPct;
+        }
+        int pct = 100;
+        String value = read(context, "side_label_pct");
+        if (value != null && value.length() > 0) {
+            try {
+                pct = Integer.parseInt(value.trim());
+            } catch (Throwable ignored) {
+            }
+        }
+        if (pct < 60 || pct > 140) {
+            pct = 100;
+        }
+        cachedPct = pct;
+        cachedAt = now;
+        return pct;
     }
 
     private static void hideIfAll(TextView view) {
