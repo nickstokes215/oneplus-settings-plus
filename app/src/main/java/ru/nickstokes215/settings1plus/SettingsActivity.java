@@ -2733,6 +2733,11 @@ public class SettingsActivity extends Activity {
         toggle.setPadding(0, dp(8), 0, 0);
         toggle.setOnCheckedChangeListener((button, checked) -> saveAirplaneConfirm(checked));
         card.addView(toggle, topGap());
+        card.addView(title("Что выключать", 20, true));
+        card.addView(body("При включении авиарежима гаснут только отмеченные модули. В диалоге Настроек те же три пункта, и выбор оттуда запоминается. Если диалог выключен, берётся этот список."));
+        card.addView(airSwitch("air_cell", "Сотовая связь"), topGap());
+        card.addView(airSwitch("air_wifi", "Wi-Fi"), topGap());
+        card.addView(airSwitch("air_bt", "Bluetooth"), topGap());
         View split = new View(this);
         split.setBackgroundColor(dividerColor);
         LinearLayout.LayoutParams splitLp = new LinearLayout.LayoutParams(
@@ -2755,6 +2760,18 @@ public class SettingsActivity extends Activity {
         });
         card.addView(pass, topGap());
         return card;
+    }
+
+    private Switch airSwitch(String key, String title) {
+        boolean on = !"0".equals(TargetStore.get(this, key, "1"));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(on);
+        toggle.setText(title);
+        toggle.setTextColor(titleColor);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setPadding(0, dp(8), 0, 0);
+        toggle.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, key, checked ? "1" : "0"));
+        return toggle;
     }
 
     private void saveAirplaneConfirm(boolean checked) {

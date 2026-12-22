@@ -19,6 +19,20 @@ public class PrefsProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
+        if ("put".equals(method) && arg != null && extras != null && getContext() != null
+                && arg.startsWith("air_") && arg.length() < 24) {
+            String value = extras.getString("value");
+            if (!"0".equals(value) && !"1".equals(value)) {
+                return null;
+            }
+            getContext()
+                    .getSharedPreferences(TargetStore.PREF, android.content.Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(arg, value)
+                    .commit();
+            TargetStore.expose(getContext());
+            return new Bundle();
+        }
         if ("seen".equals(method) && extras != null && getContext() != null) {
             String list = extras.getString("list");
             if (list == null) {

@@ -16,6 +16,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import de.robv.android.xposed.XC_MethodHook;
@@ -117,6 +118,9 @@ public final class AirplaneGuard {
         final Activity activity = activityOf(context);
         Context source = context != null ? context : activity;
         if (!confirmOn(source)) {
+            if (kind == Kind.AIR && enabling && source != null) {
+                applyRadios(source, prefOn(source, "air_cell"), prefOn(source, "air_wifi"), prefOn(source, "air_bt"));
+            }
             return false;
         }
         if (activity == null || activity.isFinishing()) {
@@ -195,6 +199,21 @@ public final class AirplaneGuard {
         body.setLineSpacing(dp(activity, 3), 1f);
         panel.addView(body);
 
+        final CheckBox cellBox = kind == Kind.AIR && enabling ? radioBox(activity, "Сотовая связь", prefOn(activity, "air_cell"), onSurface) : null;
+        final CheckBox wifiBox = kind == Kind.AIR && enabling ? radioBox(activity, "Wi-Fi", prefOn(activity, "air_wifi"), onSurface) : null;
+        final CheckBox btBox = kind == Kind.AIR && enabling ? radioBox(activity, "Bluetooth", prefOn(activity, "air_bt"), onSurface) : null;
+        if (cellBox != null) {
+            LinearLayout picks = new LinearLayout(activity);
+            picks.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams picksLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            picksLp.topMargin = dp(activity, 14);
+            panel.addView(picks, picksLp);
+            picks.addView(cellBox);
+            picks.addView(wifiBox);
+            picks.addView(btBox);
+        }
+
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
@@ -229,6 +248,15 @@ public final class AirplaneGuard {
                 showing = false;
                 dialog.setOnDismissListener(null);
                 dialog.dismiss();
+                if (cellBox != null) {
+                    boolean cell = cellBox.isChecked();
+                    boolean wifi = wifiBox.isChecked();
+                    boolean bt = btBox.isChecked();
+                    applyRadios(activity, cell, wifi, bt);
+                    writePref(activity, "air_cell", cell);
+                    writePref(activity, "air_wifi", wifi);
+                    writePref(activity, "air_bt", bt);
+                }
                 PASS.set(Boolean.TRUE);
                 try {
                     replay.run();
@@ -310,8 +338,73 @@ public final class AirplaneGuard {
                     : "Сейчас выключится NFC. Оплата телефоном и быстрый обмен перестанут работать, пока его не включат.";
         }
         return enabling
-                ? "Сейчас включится авиарежим. Сотовая связь, Wi-Fi и Bluetooth отключатся, звонки и мобильный интернет пропадут."
+                ? "Отметь, что выключить вместе с авиарежимом. Неотмеченное останется работать."
                 : "Сейчас выключится авиарежим. Связь сможет включиться снова. Это занимает несколько секунд.";
+    }
+
+    private static CheckBox radioBox(Context context, String label, boolean on, int color) {
+        CheckBox box = new CheckBox(context);
+        box.setText(label);
+        box.setChecked(on);
+        box.setTextColor(color);
+        box.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        box.setPadding(dp(context, 8), dp(context, 6), 0, dp(context, 6));
+        return box;
+    }
+
+    private static boolean prefOn(Context context, String key) {
+        String value = readPref(context, key);
+        return value == null || value.length() == 0 || !"0".equals(value);
+    }
+
+    private static void writePref(Context context, String key, boolean on) {
+        try {
+            Bundle extras = new Bundle();
+            extras.putString("value", on ? "1" : "0");
+            context.getContentResolver().call(
+                    Uri.parse("content://ru.nickstokes215.settings1plus.prefs"), "put", key, extras);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** В списке авиарежима оставляем NFC и прочее как было. Сотовая связь, Wi-Fi и Bluetooth — как отметили. */
+    private static void applyRadios(Context context, boolean cell, boolean wifi, boolean bt) {
+        try {
+            String current = android.provider.Settings.Global.getString(
+                    context.getContentResolver(), "airplane_mode_radios");
+            if (current == null || current.length() == 0) {
+                current = "cell,bluetooth,wifi,nfc,wimax";
+            }
+            java.util.LinkedHashSet<String> radios = new java.util.LinkedHashSet<String>();
+            String[] parts = current.split(",");
+            for (int i = 0; i < parts.length; i++) {
+                String part = parts[i].trim().toLowerCase(java.util.Locale.US);
+                if (part.length() == 0 || "cell".equals(part) || "wifi".equals(part) || "bluetooth".equals(part)) {
+                    continue;
+                }
+                radios.add(part);
+            }
+            if (cell) {
+                radios.add("cell");
+            }
+            if (wifi) {
+                radios.add("wifi");
+            }
+            if (bt) {
+                radios.add("bluetooth");
+            }
+            StringBuilder built = new StringBuilder();
+            for (String radio : radios) {
+                if (built.length() > 0) {
+                    built.append(',');
+                }
+                built.append(radio);
+            }
+            android.provider.Settings.Global.putString(
+                    context.getContentResolver(), "airplane_mode_radios", built.toString());
+        } catch (Throwable throwable) {
+            XposedBridge.log((String) ("SettingsPlus: радио авиарежима " + throwable));
+        }
     }
 
     /** Пустое значение и «1» — диалоги включены. «0» — выключены. Один ключ на все пять переключателей. */
