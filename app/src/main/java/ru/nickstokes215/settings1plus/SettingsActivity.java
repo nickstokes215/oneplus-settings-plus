@@ -478,7 +478,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "status", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "cast", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -491,7 +491,8 @@ public class SettingsActivity extends Activity {
         if ("pct".equals(id)) return "Проценты шкал";
         if ("sticky".equals(id)) return "Не смахивать";
         if ("actions".equals(id)) return "Кнопки уведомлений";
-        if ("status".equals(id)) return "Статус-бар и трансляция";
+        if ("ticker".equals(id)) return "Текущее приложение";
+        if ("cast".equals(id)) return "Трансляция экрана";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
         if ("order".equals(id)) return "Порядок разделов";
@@ -561,7 +562,8 @@ public class SettingsActivity extends Activity {
         if ("pct".equals(id)) return pctCard();
         if ("sticky".equals(id)) return stickyEntry();
         if ("actions".equals(id)) return actionCard();
-        if ("status".equals(id)) return statusCard();
+        if ("ticker".equals(id)) return tickerCard();
+        if ("cast".equals(id)) return castCard();
         if ("theme".equals(id)) return themeCard();
         if ("launcher".equals(id)) return launcherIconCard();
         if ("order".equals(id)) return moduleOrderEntry();
@@ -2869,13 +2871,21 @@ public class SettingsActivity extends Activity {
     }
 
     /** Тикер текущего приложения и автоподтверждение трансляции экрана. */
-    private LinearLayout statusCard() {
+    private LinearLayout tickerCard() {
         LinearLayout card = card();
-        card.addView(label("SystemUI"));
-        card.addView(title("Статус-бар и трансляция", 20, true));
-        card.addView(body("Тикер показывает иконку и имя текущего приложения сразу после часов. На рабочем столе и на экране блокировки его нет. Трансляция сама нажимает «Начать» и выбирает весь экран: Связь с телефоном и AnyDesk. Оба пункта по умолчанию выключены. После первого включения нажми SystemUI один раз."));
-        card.addView(flagSwitch("ticker_app", "Тикер приложения"), topGap());
-        card.addView(flagSwitch("cast_auto", "Автотрансляция экрана"), topGap());
+        card.addView(label("Шторка"));
+        card.addView(title("Текущее приложение", 20, true));
+        card.addView(body("Иконка и имя приложения строкой выше часов в шапке шторки. На статус-бар и его значки уведомлений не влияет. На рабочем столе и на блокировке строка скрыта."));
+        card.addView(flagSwitch("ticker_app", "Показывать"), topGap());
+        return card;
+    }
+
+    private LinearLayout castCard() {
+        LinearLayout card = card();
+        card.addView(label("Экран"));
+        card.addView(title("Трансляция экрана", 20, true));
+        card.addView(body("Диалог «Начать» на Android 15 подтверждается сам и выбирает весь экран. Нужно Связи с телефоном и AnyDesk. По умолчанию выключено."));
+        card.addView(flagSwitch("cast_auto", "Подтверждать самой"), topGap());
         return card;
     }
 
