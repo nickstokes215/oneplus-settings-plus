@@ -169,8 +169,100 @@ public final class ActionSize {
                         View.MeasureSpec.makeMeasureSpec(Math.max(1, bottom - top), View.MeasureSpec.EXACTLY));
                 child.layout(left, top, right, bottom);
             }
+            reveal(row);
         } finally {
             BUSY.set(Boolean.FALSE);
+        }
+    }
+
+    /** Низ кнопок не должен выходить за скругление карточки. Карточка подрастает, кнопки поднимаются внутрь. */
+    private static void reveal(ViewGroup row) {
+        View card = findCard(row);
+        if (card == null) {
+            return;
+        }
+        int[] rowAt = new int[2];
+        int[] cardAt = new int[2];
+        row.getLocationOnScreen(rowAt);
+        card.getLocationOnScreen(cardAt);
+        int limit = cardAt[1] + card.getHeight() - px(row, 12);
+        int lowest = rowAt[1] + row.getHeight();
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            if (child == null || child.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            int[] at = new int[2];
+            child.getLocationOnScreen(at);
+            lowest = Math.max(lowest, at[1] + child.getHeight());
+        }
+        int overflow = lowest - limit;
+        if (overflow > px(row, 2)) {
+            Integer marked = card.getTag(CARD) instanceof Integer ? (Integer) card.getTag(CARD) : 0;
+            int need = Math.max(marked, overflow + px(row, 8));
+            if (need > marked) {
+                stretch(card, need - marked);
+                card.setTag(CARD, Integer.valueOf(need));
+            }
+            card.getLocationOnScreen(cardAt);
+            limit = cardAt[1] + card.getHeight() - px(row, 12);
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (child == null || child.getVisibility() != View.VISIBLE) {
+                    continue;
+                }
+                int[] at = new int[2];
+                child.getLocationOnScreen(at);
+                int over = at[1] + child.getHeight() - limit;
+                if (over > 0) {
+                    child.offsetTopAndBottom(-over);
+                }
+            }
+        }
+    }
+
+    private static View findCard(View row) {
+        View host = row;
+        ViewParent parent = row.getParent();
+        int guard = 0;
+        while (parent instanceof View && guard < 12) {
+            View view = (View) parent;
+            host = view;
+            String name = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("expandable") || name.contains("notificationrow")) {
+                return view;
+            }
+            if (name.contains("stackscroll") || name.contains("notificationscroll")) {
+                return host;
+            }
+            parent = view.getParent();
+            guard++;
+        }
+        return host == row ? null : host;
+    }
+
+    private static void stretch(View card, int extra) {
+        if (extra <= 0) {
+            return;
+        }
+        card.setBottom(card.getBottom() + extra);
+        raise(card, "mActualHeight", card.getHeight());
+        if (card instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) card;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                if (child == null) {
+                    continue;
+                }
+                String name = child.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+                if (name.contains("background") || name.contains("clipping") || name.contains("content")) {
+                    child.setBottom(child.getBottom() + extra);
+                }
+            }
+        }
+        try {
+            XposedHelpers.callMethod(card, "notifyHeightChanged", Boolean.FALSE);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -245,10 +337,15 @@ public final class ActionSize {
                         if (!(param.getResult() instanceof Integer) || !(param.thisObject instanceof View)) {
                             return;
                         }
-                        if (!expanded(param.thisObject)) {
-                            return;
+                        View view = (View) param.thisObject;
+                        int extra = 0;
+                        Object tag = view.getTag(CARD);
+                        if (tag instanceof Integer) {
+                            extra = ((Integer) tag).intValue();
                         }
-                        int extra = cardExtra((View) param.thisObject);
+                        if (expanded(view)) {
+                            extra = Math.max(extra, cardExtra(view));
+                        }
                         if (extra <= 0) {
                             return;
                         }
