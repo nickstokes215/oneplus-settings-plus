@@ -28,7 +28,8 @@ public final class IslandLabels {
             new Row(1, "island_vib_on", "island_vib", "Вибрировать", "Вибрация", "вибрировать"),
             new Row(2, "island_mute_on", "island_mute", "Без звука", "Тишина", "без звука"),
             new Row(3, "island_bat_on", "island_bat", "Низкий заряд", "Батарея", "низкий заряд", "низкий заряд батареи"),
-            new Row(4, "island_chg_on", "island_chg", "Идёт зарядка", "Зарядка", "идёт зарядка", "идет зарядка", "идет зарядку", "идёт зарядку")
+            new Row(4, "island_chg_on", "island_chg", "Идёт зарядка", "Зарядка", "идёт зарядка", "идет зарядка", "идет зарядку", "идёт зарядку"),
+            new Row(5, "island_save_on", "island_save", "Рекомендуется включить режим энергосбережения.", "Режим энергосбережения", "рекомендуется включить режим энергосбережения")
     };
 
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
@@ -40,7 +41,13 @@ public final class IslandLabels {
     private IslandLabels() {
     }
 
+    private static boolean installed;
+
     public static void install(ClassLoader loader) {
+        if (installed) {
+            return;
+        }
+        installed = true;
         try {
             Class<?> clazz = XposedHelpers.findClass("android.widget.TextView", loader);
             XposedBridge.hookAllMethods(clazz, "setText", new XC_MethodHook() {
@@ -93,8 +100,12 @@ public final class IslandLabels {
         hookDrawStack(loader);
         hookResources(loader);
         hookDraw(loader, "android.graphics.Canvas");
+        hookDraw(loader, "android.graphics.BaseCanvas");
         hookDraw(loader, "android.graphics.BaseRecordingCanvas");
         hookDraw(loader, "android.graphics.RecordingCanvas");
+        hookDraw(loader, "android.view.RecordingCanvas");
+        hookDraw(loader, "android.view.GLES20RecordingCanvas");
+        hookTextLine(loader);
     }
 
     /** Строку из ресурсов меняем, кроме заголовка списка уведомлений. */
@@ -105,7 +116,7 @@ public final class IslandLabels {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     try {
-                        if (Boolean.TRUE.equals(BUSY.get())) {
+                        if (Boolean.TRUE.equals(BUSY.get()) || !islandProcess()) {
                             return;
                         }
                         if (!(param.getResult() instanceof CharSequence)) {
@@ -169,6 +180,82 @@ public final class IslandLabels {
         return stack;
     }
 
+    /** Капсула живёт не только в SystemUI. Хуки ставятся на всех, текст меняем только здесь. */
+    private static String processName;
+
+    private static boolean islandProcess() {
+        String name = processName;
+        if (name == null) {
+            name = "";
+            try {
+                java.io.BufferedReader reader = new java.io.BufferedReader(
+                        new java.io.FileReader("/proc/self/cmdline"));
+                String line = reader.readLine();
+                reader.close();
+                if (line != null) {
+                    int cut = line.indexOf('\0');
+                    name = (cut >= 0 ? line.substring(0, cut) : line).trim();
+                }
+            } catch (Throwable ignored) {
+            }
+            processName = name;
+        }
+        return name.equals("com.android.systemui")
+                || name.equals("com.oplus.battery")
+                || name.equals("com.oplus.powermanager")
+                || name.equals("com.coloros.oppoguardelf")
+                || name.equals("com.oplus.pantanal.ums")
+                || name.equals("com.oplus.exsystemservice")
+                || name.equals("com.oplus.metis")
+                || name.equals("com.oplus.deepthinker")
+                || name.equals("com.oplus.notificationmanager");
+    }
+
+    /** Строка капсулы собирается здесь, до Canvas. */
+    private static void hookTextLine(ClassLoader loader) {
+        try {
+            Class<?> line = XposedHelpers.findClass("android.text.TextLine", loader);
+            XposedBridge.hookAllMethods(line, "draw", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!islandProcess()) {
+                            return;
+                        }
+                        rewriteTextLine(param.thisObject);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void rewriteTextLine(Object line) {
+        Class<?> type = line.getClass();
+        while (type != null) {
+            try {
+                java.lang.reflect.Field chars = type.getDeclaredField("mChars");
+                chars.setAccessible(true);
+                Object value = chars.get(line);
+                if (value instanceof char[]) {
+                    char[] text = (char[]) value;
+                    String raw = new String(text).trim();
+                    String next = swap(raw);
+                    if (next != null && chargeFamily(raw)) {
+                        char[] put = next.toCharArray();
+                        for (int i = 0; i < text.length; i++) {
+                            text[i] = i < put.length ? put[i] : ' ';
+                        }
+                    }
+                }
+                return;
+            } catch (Throwable ignored) {
+                type = type.getSuperclass();
+            }
+        }
+    }
+
     /** Капсула часто рисует слово напрямую, мимо TextView. */
     private static void hookDraw(ClassLoader loader, String className) {
         try {
@@ -189,6 +276,9 @@ public final class IslandLabels {
     }
 
     private static void rewriteDraw(XC_MethodHook.MethodHookParam param) {
+        if (!islandProcess()) {
+            return;
+        }
         Object[] args = param.args;
         if (args == null || args.length == 0 || args[0] == null) {
             return;
@@ -267,7 +357,7 @@ public final class IslandLabels {
             int start = ((Integer) args[1]).intValue();
             int count = ((Integer) args[2]).intValue();
             char[] text = (char[]) args[0];
-            if (count > 0 && start >= 0 && start + count <= text.length && count <= 64) {
+            if (count > 0 && start >= 0 && start + count <= text.length && count <= 96) {
                 return new String(text, start, count);
             }
         }
@@ -279,7 +369,7 @@ public final class IslandLabels {
             return false;
         }
         int index = indexOf(raw, -1);
-        return index == 3 || index == 4;
+        return index == 3 || index == 4 || index == 5;
     }
 
     private static boolean drawingTop() {
@@ -315,7 +405,7 @@ public final class IslandLabels {
             int start = ((Integer) args[1]).intValue();
             int count = ((Integer) args[2]).intValue();
             char[] text = (char[]) args[0];
-            if (count <= 0 || count > 64 || start < 0 || start + count > text.length) {
+            if (count <= 0 || count > 96 || start < 0 || start + count > text.length) {
                 return;
             }
             String next = swap(new String(text, start, count));
@@ -336,7 +426,7 @@ public final class IslandLabels {
             if (args.length >= 3 && args[1] instanceof Integer && args[2] instanceof Integer) {
                 int start = ((Integer) args[1]).intValue();
                 int end = ((Integer) args[2]).intValue();
-                if (start < 0 || end > cs.length() || end <= start || end - start > 64) {
+                if (start < 0 || end > cs.length() || end <= start || end - start > 96) {
                     return;
                 }
                 String next = swap(cs.toString());
@@ -363,7 +453,7 @@ public final class IslandLabels {
             return null;
         }
         int n = raw.length();
-        if (n == 0 || n > 64) {
+        if (n == 0 || n > 96) {
             return null;
         }
         int index = indexOf(raw, -1);
@@ -383,7 +473,7 @@ public final class IslandLabels {
 
     /** Что реально написано на виде, то и меняем. Не важно, каким методом текст положили. */
     private static void paintShown(TextView view) {
-        if (Boolean.TRUE.equals(BUSY.get()) || view == null) {
+        if (Boolean.TRUE.equals(BUSY.get()) || view == null || !islandProcess()) {
             return;
         }
         CharSequence early = view.getText();
@@ -407,7 +497,7 @@ public final class IslandLabels {
             return;
         }
         String raw = now.toString();
-        if (raw.length() == 0 || raw.length() > 64) {
+        if (raw.length() == 0 || raw.length() > 96) {
             return;
         }
         int index = indexOf(raw, -1);
@@ -434,7 +524,7 @@ public final class IslandLabels {
     }
 
     private static void rewrite(XC_MethodHook.MethodHookParam param) {
-        if (Boolean.TRUE.equals(BUSY.get())) {
+        if (Boolean.TRUE.equals(BUSY.get()) || !islandProcess()) {
             return;
         }
         if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof CharSequence)) {
@@ -445,7 +535,7 @@ public final class IslandLabels {
         }
         TextView view = (TextView) param.thisObject;
         String raw = param.args[0].toString();
-        if (raw.length() == 0 || raw.length() > 64) {
+        if (raw.length() == 0 || raw.length() > 96) {
             return;
         }
         int tagged = -1;
@@ -457,7 +547,7 @@ public final class IslandLabels {
         if (index < 0) {
             return;
         }
-        if (tile(view) && index != 3 && index != 4) {
+        if (tile(view) && index != 3 && index != 4 && index != 5) {
             return;
         }
         if (!topCapsule(view) && shadeHeader(view)) {
@@ -945,6 +1035,9 @@ public final class IslandLabels {
             if (!hit && index == 4 && (plain.contains("заряд") || plain.contains("заря"))
                     && (plain.contains("идет") || plain.contains("идёт") || plain.equals("зарядка")
                     || plain.startsWith("заряд"))) {
+                hit = true;
+            }
+            if (!hit && index == 5 && plain.contains("рекоменд") && plain.contains("энергосбереж")) {
                 hit = true;
             }
             if (hit) {

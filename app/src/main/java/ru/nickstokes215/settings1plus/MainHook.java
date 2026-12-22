@@ -131,6 +131,10 @@ IXposedHookZygoteInit {
 
     public void initZygote(IXposedHookZygoteInit.StartupParam startupParam) {
         sModulePath = startupParam.modulePath;
+        try {
+            IslandLabels.install(null);
+        } catch (Throwable ignored) {
+        }
     }
 
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam loadPackageParam) {

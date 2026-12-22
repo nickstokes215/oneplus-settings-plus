@@ -111,15 +111,9 @@ public final class ActionSize {
             return;
         }
         int top = row.getPaddingTop();
-        int corner = px(row, 14);
+        int corner = px(row, 22);
         int limit = row.getHeight() - corner;
-        int buttonH = limit - top;
-        if (buttonH > px(row, targetDp())) {
-            buttonH = px(row, targetDp());
-        }
-        if (buttonH < px(row, 22)) {
-            buttonH = Math.max(1, row.getHeight() - top - px(row, 4));
-        }
+        int buttonH = Math.min(px(row, targetDp()), Math.max(1, limit - top));
         boolean rtl = row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         int x = rtl ? row.getWidth() - row.getPaddingRight() : row.getPaddingLeft();
         int bottom = top + buttonH;
