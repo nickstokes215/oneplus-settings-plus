@@ -33,10 +33,8 @@ public final class ActionSize {
         if (hookList(loader, "com.oplus.systemui.statusbar.notification.row.OplusNotificationActionListLayout")) {
             hooked++;
         }
-        hookRowHeight(loader, "com.android.systemui.statusbar.notification.row.ExpandableNotificationRow");
-        hookRowHeight(loader, "com.oplus.systemui.statusbar.notification.row.OplusExpandableNotificationRow");
-        hookActual(loader, "com.android.systemui.statusbar.notification.row.ExpandableNotificationRow");
-        hookActual(loader, "com.oplus.systemui.statusbar.notification.row.OplusExpandableNotificationRow");
+        hookPad(loader, "com.android.systemui.statusbar.notification.row.ExpandableNotificationRow");
+        hookPad(loader, "com.oplus.systemui.statusbar.notification.row.OplusExpandableNotificationRow");
         XposedBridge.log("SettingsPlus: ряды кнопок уведомлений, классов " + hooked);
     }
 
@@ -59,11 +57,9 @@ public final class ActionSize {
                             return;
                         }
                         int spec = ((Integer) param.args[1]).intValue();
-                        int size = View.MeasureSpec.getSize(spec);
                         int mode = View.MeasureSpec.getMode(spec);
-                        if (mode != View.MeasureSpec.EXACTLY && size > 0 && size < px(view, 36)) {
-                            param.args[1] = Integer.valueOf(
-                                    View.MeasureSpec.makeMeasureSpec(size + want, View.MeasureSpec.AT_MOST));
+                        if (mode == View.MeasureSpec.EXACTLY) {
+                            return;
                         }
                     } catch (Throwable ignored) {
                     }
@@ -115,33 +111,14 @@ public final class ActionSize {
             return;
         }
         int top = row.getPaddingTop();
-        View host = clipHost(row);
-        int limit = row.getHeight() - px(row, 4);
-        if (host != null) {
-            int[] rowAt = new int[2];
-            int[] hostAt = new int[2];
-            row.getLocationOnScreen(rowAt);
-            host.getLocationOnScreen(hostAt);
-            int visible = hostAt[1] + host.getHeight() - rowAt[1] - px(row, 8);
-            int need = top + px(row, targetDp()) + px(row, 8);
-            int deficit = need - (hostAt[1] + host.getHeight() - rowAt[1]);
-            if (deficit > px(row, 2)) {
-                int grow = Math.min(deficit, px(row, 16));
-                stretch(host, grow);
-                host.setTag(CARD, Integer.valueOf(grow));
-                try {
-                    host.invalidateOutline();
-                } catch (Throwable ignored) {
-                }
-                visible += grow;
-            }
-            if (visible > top + px(row, 16)) {
-                limit = Math.min(limit, visible);
-            }
+        int corner = px(row, 14);
+        int limit = row.getHeight() - corner;
+        int buttonH = limit - top;
+        if (buttonH > px(row, targetDp())) {
+            buttonH = px(row, targetDp());
         }
-        int buttonH = Math.min(px(row, targetDp()), Math.max(1, limit - top));
-        if (top + buttonH > limit) {
-            buttonH = Math.max(1, limit - top);
+        if (buttonH < px(row, 22)) {
+            buttonH = Math.max(1, row.getHeight() - top - px(row, 4));
         }
         boolean rtl = row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         int x = rtl ? row.getWidth() - row.getPaddingRight() : row.getPaddingLeft();
@@ -178,7 +155,7 @@ public final class ActionSize {
                     text.setIncludeFontPadding(false);
                     int sp = textSp();
                     if (sp <= 0) {
-                        sp = 16;
+                        sp = buttonH >= px(row, 40) ? 15 : 13;
                     }
                     text.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
                 }
@@ -235,6 +212,29 @@ public final class ActionSize {
                     child.offsetTopAndBottom(-over);
                 }
             }
+        }
+    }
+
+    private static void hookPad(ClassLoader loader, String name) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass(name, loader);
+            XposedBridge.hookAllMethods(clazz, "getExtraBottomPadding", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.getResult() instanceof Integer) || !(param.thisObject instanceof View)) {
+                            return;
+                        }
+                        if (minDp() <= 0) {
+                            return;
+                        }
+                        int extra = px((View) param.thisObject, 12);
+                        param.setResult(Integer.valueOf(((Integer) param.getResult()).intValue() + extra));
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
         }
     }
 

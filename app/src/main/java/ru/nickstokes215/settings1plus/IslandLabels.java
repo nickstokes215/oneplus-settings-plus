@@ -108,14 +108,15 @@ public final class IslandLabels {
                         if (Boolean.TRUE.equals(BUSY.get())) {
                             return;
                         }
-                        if (param.args == null || param.args.length != 1) {
-                            return;
-                        }
                         if (!(param.getResult() instanceof CharSequence)) {
                             return;
                         }
-                        String next = swap(param.getResult().toString());
-                        if (next == null || callerIsShade() || drawingShade() || drawingMuteShade()) {
+                        String raw = param.getResult().toString();
+                        String next = swap(raw);
+                        if (next == null) {
+                            return;
+                        }
+                        if (!chargeFamily(raw) && (callerIsShade() || drawingShade() || drawingMuteShade())) {
                             return;
                         }
                         param.setResult(next);
@@ -192,6 +193,10 @@ public final class IslandLabels {
         if (args == null || args.length == 0 || args[0] == null) {
             return;
         }
+        if (args[0] != null && args[0].getClass().getName().contains("MeasuredText")) {
+            rewriteMeasured(args);
+            return;
+        }
         if (chargeFamily(drawnPiece(args))) {
             applyDrawn(param);
             return;
@@ -201,6 +206,46 @@ public final class IslandLabels {
             return;
         }
         applyDrawn(param);
+    }
+
+    /** Капсула часто рисует уже собранный текст, без setText. */
+    private static void rewriteMeasured(Object[] args) {
+        if (args.length < 3 || !(args[1] instanceof Integer) || !(args[2] instanceof Integer)) {
+            return;
+        }
+        int start = ((Integer) args[1]).intValue();
+        int end = ((Integer) args[2]).intValue();
+        char[] chars = measuredChars(args[0]);
+        if (chars == null || start < 0 || end > chars.length || end - start <= 0 || end - start > 80) {
+            return;
+        }
+        String raw = new String(chars, start, end - start);
+        String next = swap(raw);
+        if (next == null || !chargeFamily(raw)) {
+            return;
+        }
+        char[] put = next.toCharArray();
+        for (int i = start; i < end; i++) {
+            int at = i - start;
+            chars[i] = at < put.length ? put[at] : ' ';
+        }
+    }
+
+    private static char[] measuredChars(Object measured) {
+        Class<?> type = measured.getClass();
+        while (type != null) {
+            try {
+                java.lang.reflect.Field field = type.getDeclaredField("mChars");
+                field.setAccessible(true);
+                Object value = field.get(measured);
+                if (value instanceof char[]) {
+                    return (char[]) value;
+                }
+            } catch (Throwable ignored) {
+            }
+            type = type.getSuperclass();
+        }
+        return null;
     }
 
     /** Кусок, который сейчас рисуют. Нужен, чтобы «Идет Зарядка» не терялась. */
@@ -894,11 +939,12 @@ public final class IslandLabels {
                     }
                 }
             }
-            if (!hit && index == 3 && plain.contains("низк") && plain.contains("заряд")) {
+            if (!hit && index == 3 && plain.contains("низк") && plain.contains("заря")) {
                 hit = true;
             }
-            if (!hit && index == 4 && plain.contains("заряд")
-                    && (plain.contains("идет") || plain.contains("идёт") || plain.equals("зарядка"))) {
+            if (!hit && index == 4 && (plain.contains("заряд") || plain.contains("заря"))
+                    && (plain.contains("идет") || plain.contains("идёт") || plain.equals("зарядка")
+                    || plain.startsWith("заряд"))) {
                 hit = true;
             }
             if (hit) {
