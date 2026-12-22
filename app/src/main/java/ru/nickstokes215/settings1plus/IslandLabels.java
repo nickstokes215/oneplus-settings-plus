@@ -29,7 +29,7 @@ public final class IslandLabels {
             new Row(2, "island_mute_on", "island_mute", "Без звука", "Тишина", "без звука"),
             new Row(3, "island_bat_on", "island_bat", "Низкий заряд", "Батарея", "низкий заряд", "низкий заряд батареи"),
             new Row(4, "island_chg_on", "island_chg", "Идёт зарядка", "Зарядка", "идёт зарядка", "идет зарядка", "идет зарядку", "идёт зарядку"),
-            new Row(5, "island_save_on", "island_save", "Рекомендуется включить режим энергосбережения.", "Режим энергосбережения", "рекомендуется включить режим энергосбережения")
+            new Row(5, "island_save_on", "island_save", "Рекомендуется включить режим энергосбережения.", "Энергосбережение", "рекомендуется включить режим энергосбережения")
     };
 
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
@@ -105,7 +105,6 @@ public final class IslandLabels {
         hookDraw(loader, "android.graphics.RecordingCanvas");
         hookDraw(loader, "android.view.RecordingCanvas");
         hookDraw(loader, "android.view.GLES20RecordingCanvas");
-        hookTextLine(loader);
     }
 
     /** Строку из ресурсов меняем, кроме заголовка списка уведомлений. */
@@ -284,7 +283,7 @@ public final class IslandLabels {
             return;
         }
         if (args[0] != null && args[0].getClass().getName().contains("MeasuredText")) {
-            rewriteMeasured(args);
+            rewriteMeasured(param);
             return;
         }
         if (chargeFamily(drawnPiece(args))) {
@@ -298,15 +297,22 @@ public final class IslandLabels {
         applyDrawn(param);
     }
 
-    /** Капсула часто рисует уже собранный текст, без setText. */
-    private static void rewriteMeasured(Object[] args) {
-        if (args.length < 3 || !(args[1] instanceof Integer) || !(args[2] instanceof Integer)) {
+    /** Уже собранную строку не переписываем по буквам: от этого «Низкий заряд» рисуется дважды. */
+    private static void rewriteMeasured(XC_MethodHook.MethodHookParam param) {
+        Object[] args = param.args;
+        if (args.length < 9 || !(args[1] instanceof Integer) || !(args[2] instanceof Integer)) {
+            return;
+        }
+        if (!(args[5] instanceof Float) || !(args[6] instanceof Float) || !(args[8] instanceof android.graphics.Paint)) {
+            return;
+        }
+        if (!(param.thisObject instanceof android.graphics.Canvas) || Boolean.TRUE.equals(BUSY.get())) {
             return;
         }
         int start = ((Integer) args[1]).intValue();
         int end = ((Integer) args[2]).intValue();
         char[] chars = measuredChars(args[0]);
-        if (chars == null || start < 0 || end > chars.length || end - start <= 0 || end - start > 80) {
+        if (chars == null || start < 0 || end > chars.length || end <= start || end - start > 96) {
             return;
         }
         String raw = new String(chars, start, end - start);
@@ -314,10 +320,16 @@ public final class IslandLabels {
         if (next == null || !chargeFamily(raw)) {
             return;
         }
-        char[] put = next.toCharArray();
-        for (int i = start; i < end; i++) {
-            int at = i - start;
-            chars[i] = at < put.length ? put[at] : ' ';
+        BUSY.set(Boolean.TRUE);
+        try {
+            ((android.graphics.Canvas) param.thisObject).drawText(
+                    next,
+                    ((Float) args[5]).floatValue(),
+                    ((Float) args[6]).floatValue(),
+                    (android.graphics.Paint) args[8]);
+            param.setResult(null);
+        } finally {
+            BUSY.set(Boolean.FALSE);
         }
     }
 
@@ -514,6 +526,9 @@ public final class IslandLabels {
         BUSY.set(Boolean.TRUE);
         try {
             view.setText(next);
+            view.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            view.setSelected(false);
+            view.setHorizontallyScrolling(false);
             if (!LOGGED[index]) {
                 LOGGED[index] = true;
                 XposedBridge.log("SettingsPlus: остров «" + raw + "» → «" + next + "»");
@@ -884,7 +899,7 @@ public final class IslandLabels {
     private static String paint(Row row, String raw) {
         boolean on = !"0".equals(flag(row.onKey, "1"));
         String word = flag(row.textKey, "");
-        if (word.length() == 0) {
+        if (word.length() == 0 || "Режим энергосбережения".equals(word)) {
             word = row.fallback;
         }
         word = word.replace('\n', ' ').trim();

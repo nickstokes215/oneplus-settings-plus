@@ -23,7 +23,7 @@ public final class IslandActivity extends Activity {
             new Line("Без звука", "island_mute_on", "island_mute", "Тишина"),
             new Line("Низкий заряд", "island_bat_on", "island_bat", "Батарея"),
             new Line("Идёт зарядка", "island_chg_on", "island_chg", "Зарядка"),
-            new Line("Рекомендуется включить режим энергосбережения.", "island_save_on", "island_save", "Режим энергосбережения")
+            new Line("Рекомендуется включить режим энергосбережения.", "island_save_on", "island_save", "Энергосбережение")
     };
 
     @Override
@@ -39,7 +39,7 @@ public final class IslandActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.addView(text("Динамический остров", 24, true, Look.text));
-        TextView lead = text("Короткие слова капсулы сверху. «Вибрировать» становится «Вибрация», «Без звука» — «Тишина», «Низкий заряд» — «Батарея», «Идёт зарядка» — «Зарядка». Длинное «Рекомендуется включить режим энергосбережения» становится «Режим энергосбережения».", 14, false, Look.body);
+        TextView lead = text("Короткие слова капсулы сверху. «Низкий заряд» становится «Батарея», «Идёт зарядка» — «Зарядка». Длинная рекомендация становится «Энергосбережение», без бегущей строки.", 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
