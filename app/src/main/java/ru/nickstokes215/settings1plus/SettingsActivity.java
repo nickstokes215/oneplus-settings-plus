@@ -2661,8 +2661,7 @@ public class SettingsActivity extends Activity {
     private void choiceRow(LinearLayout card, String title, String key, String fallback, String[] values, String[] labels) {
         card.addView(caption(title));
         String current = TargetStore.get(this, key, fallback);
-        int per = getResources().getConfiguration().screenWidthDp >= 600 && values.length > 3
-                ? 2 : values.length;
+        int per = values.length <= 2 ? values.length : 2;
         LinearLayout row = null;
         for (int i = 0; i < values.length; i++) {
             if (i % per == 0) {
@@ -2709,7 +2708,8 @@ public class SettingsActivity extends Activity {
                     }
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, "2 строки".equals(labels[i]) ? 1.35f : 1f);
             if (i % per != 0) {
                 lp.leftMargin = dp(8);
             }
@@ -2909,11 +2909,10 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Строка состояния"));
         card.addView(title("Мобильный трафик", 20, true));
-        card.addView(body("Правая строка на раскрытой панели быстрых настроек. Можно оставить как есть, показать только день или месяц, собрать оба числа в одну строку или разложить на две. Подписи перед числами правятся. «Скрыть» убирает строку целиком."));
-        card.addView(flagSwitch("traffic_hide", "Скрыть"), topGap());
+        card.addView(body("Правая строка на раскрытой панели быстрых настроек. Можно оставить как есть, показать только день или месяц, собрать оба числа в одну строку, разложить на две или скрыть целиком. Подписи перед числами правятся."));
         choiceRow(card, "Что показать", "traffic_mode", "off",
-                new String[] {"off", "day", "month", "both", "lines"},
-                new String[] {"Как есть", "День", "Месяц", "Оба", "2 строки"});
+                new String[] {"off", "day", "month", "both", "lines", "hide"},
+                new String[] {"Как есть", "День", "Месяц", "Оба", "2 строки", "Скрыть"});
         card.addView(caption("Текст дня"));
         EditText day = field(TargetStore.get(this, "traffic_day", "Трафик. Сегодня: "));
         remember(day, "traffic_day");
@@ -2929,8 +2928,14 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Дата", 20, true));
-        card.addView(body("Короткая дата в шапке шторки меняется на полную: «вторник, 22 декабря» вместо «вт, 22 дек.». К тикеру не относится. На внутреннем экране строка не тянется через центр."));
+        card.addView(body("Короткая дата в шапке шторки меняется на полную. К тикеру не относится. Свой текст пишется шаблоном, по умолчанию «EEEE, d MMMM»."));
         card.addView(flagSwitch("shade_date", "Полная дата"), topGap());
+        card.addView(caption("Свой шаблон"));
+        EditText pattern = field(TargetStore.get(this, "shade_date_pat", "EEEE, d MMMM"));
+        pattern.setHint("EEEE, d MMMM");
+        remember(pattern, "shade_date_pat");
+        card.addView(pattern, topGap());
+        card.addView(body("EEEE — день целиком, вторник. EEE — коротко, вт. d — число. MMMM — месяц целиком, декабря. MMM — коротко, дек. MM — месяц числом. yyyy — год."));
         return card;
     }
 

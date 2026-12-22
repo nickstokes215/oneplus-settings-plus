@@ -632,12 +632,14 @@ public final class StatusExtras {
             shownPkg = "";
             return;
         }
+        View host = chip.getParent() instanceof View ? (View) chip.getParent() : chip;
+        if (!host.isShown()) {
+            return;
+        }
         if (!"1".equals(flag("ticker_app", "0"))) {
             hide(chip);
             shownPkg = "";
-            return;
-        }
-        if (!chip.isShown()) {
+            tune(chip);
             return;
         }
         Context context = chip.getContext();
@@ -834,7 +836,7 @@ public final class StatusExtras {
     }
 
     private static boolean paintTraffic(TextView view, String value) {
-        boolean hide = "1".equals(flag("traffic_hide", "0"));
+        boolean hide = "hide".equals(flag("traffic_mode", "off"));
         boolean known = Integer.valueOf(1).equals(view.getTag(TRAFFIC));
         boolean traffic = value.length() >= 4 && looksTraffic(value);
         if (hide) {
@@ -988,19 +990,40 @@ public final class StatusExtras {
             return;
         }
         CharSequence text = view.getText();
-        if (!isShortDate(text)) {
+        boolean ours = Integer.valueOf(1).equals(view.getTag(DATE_MARK));
+        if (!ours && !isShortDate(text)) {
             return;
         }
-        String full = new java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault())
-                .format(new java.util.Date());
-        if (full.contentEquals(text)) {
+        String full = formatDate();
+        if (full == null || full.length() == 0 || (text != null && full.contentEquals(text))) {
             return;
         }
+        view.setTag(DATE_MARK, Integer.valueOf(1));
         view.setEllipsize(null);
         view.setSingleLine(true);
         float fraction = wide(view) ? 0.42f : 0.72f;
         view.setMaxWidth(Math.round(view.getResources().getDisplayMetrics().widthPixels * fraction));
         view.setText(full);
+    }
+
+    private static final int DATE_MARK = 0x51a71032;
+
+    private static String formatDate() {
+        String pattern = flag("shade_date_pat", "EEEE, d MMMM");
+        if (pattern == null || pattern.trim().length() == 0) {
+            pattern = "EEEE, d MMMM";
+        }
+        try {
+            return new java.text.SimpleDateFormat(pattern.trim(), java.util.Locale.getDefault())
+                    .format(new java.util.Date());
+        } catch (Throwable ignored) {
+            try {
+                return new java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault())
+                        .format(new java.util.Date());
+            } catch (Throwable again) {
+                return null;
+            }
+        }
     }
 
     private static boolean isShortDate(CharSequence text) {
