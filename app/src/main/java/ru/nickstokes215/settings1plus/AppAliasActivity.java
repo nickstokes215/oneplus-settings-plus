@@ -27,6 +27,8 @@ import java.util.ArrayList;
 public final class AppAliasActivity extends Activity {
 
     private static final int PICK_ICON = 42;
+    private static final int PICK_APP_ICON = 43;
+    private static final int PICK_PACK_ICON = 44;
     private final ArrayList<AppAlias.Row> rows = new ArrayList<AppAlias.Row>();
     private LinearLayout host;
     private int iconAt = -1;
@@ -45,7 +47,7 @@ public final class AppAliasActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.addView(text("Имена и значки", 24, true, Look.text));
-        TextView lead = text("Имя подменяется в Настройках, боковой панели, недавних и на рабочем столе лаунчера. Лаунчер больше не оставляют с его собственной подписью, если она совпадает с настоящим именем. После обновления смахни Настройки и нажми «Лаунчер» внизу модуля. Чтобы имя дошло до всех остальных программ, один раз перезагрузи телефон.", 14, false, Look.body);
+        TextView lead = text("Имя подменяется в боковой панели, недавних и на рабочем столе. Алфавит лаунчера тоже берёт новое имя: перезапусти лаунчер кнопкой внизу модуля. Список в системных Настройках по-прежнему может показывать настоящее имя.", 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
         host = new LinearLayout(this);
@@ -94,13 +96,17 @@ public final class AppAliasActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != PICK_ICON || resultCode != RESULT_OK || data == null || data.getData() == null) {
+        if ((requestCode != PICK_ICON && requestCode != PICK_APP_ICON && requestCode != PICK_PACK_ICON)
+                || resultCode != RESULT_OK || data == null) {
             return;
         }
         if (iconAt < 0 || iconAt >= rows.size()) {
             return;
         }
-        String encoded = encode(data.getData());
+        String encoded = data.getStringExtra(IconSourceActivity.EXTRA_ICON);
+        if ((encoded == null || encoded.length() == 0) && data.getData() != null) {
+            encoded = IconEncode.fromUri(this, data.getData());
+        }
         if (encoded == null) {
             android.widget.Toast.makeText(this, "Картинка не подошла", android.widget.Toast.LENGTH_SHORT).show();
             return;
@@ -171,7 +177,7 @@ public final class AppAliasActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nameLp.topMargin = dp(8);
         card.addView(name, nameLp);
-        Button icon = button(row.icon.length() == 0 ? "Свой значок" : "Заменить значок", Look.text, Look.chip);
+        Button icon = button(row.icon.length() == 0 ? "Из файла" : "Другой файл", Look.text, Look.chip);
         icon.setOnClickListener(v -> {
             iconAt = index;
             Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
@@ -180,6 +186,22 @@ public final class AppAliasActivity extends Activity {
             startActivityForResult(Intent.createChooser(intent, "Значок"), PICK_ICON);
         });
         card.addView(icon, gap());
+        Button fromApp = button("Из приложений", Look.text, Look.chip);
+        fromApp.setOnClickListener(v -> {
+            iconAt = index;
+            Intent intent = new Intent(this, IconSourceActivity.class);
+            intent.putExtra(IconSourceActivity.EXTRA_MODE, "apps");
+            startActivityForResult(intent, PICK_APP_ICON);
+        });
+        card.addView(fromApp, gap());
+        Button fromPack = button("Из иконопака", Look.text, Look.chip);
+        fromPack.setOnClickListener(v -> {
+            iconAt = index;
+            Intent intent = new Intent(this, IconSourceActivity.class);
+            intent.putExtra(IconSourceActivity.EXTRA_MODE, "packs");
+            startActivityForResult(intent, PICK_PACK_ICON);
+        });
+        card.addView(fromPack, gap());
         if (row.icon.length() > 0) {
             Button clear = button("Убрать значок", Look.text, Look.chip);
             clear.setOnClickListener(v -> {
@@ -212,37 +234,6 @@ public final class AppAliasActivity extends Activity {
         } catch (Throwable ignored) {
         }
         return pkg;
-    }
-
-    private String encode(Uri uri) {
-        InputStream in = null;
-        try {
-            in = getContentResolver().openInputStream(uri);
-            Bitmap src = BitmapFactory.decodeStream(in);
-            if (src == null) {
-                return null;
-            }
-            int max = 96;
-            int width = src.getWidth();
-            int height = src.getHeight();
-            float scale = Math.min(1f, max / (float) Math.max(width, height));
-            Bitmap out = src;
-            if (scale < 1f) {
-                out = Bitmap.createScaledBitmap(src, Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), true);
-            }
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            out.compress(Bitmap.CompressFormat.PNG, 100, bytes);
-            return Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP);
-        } catch (Throwable ignored) {
-            return null;
-        } finally {
-            if (in != null) {
-                try {
-                    in.close();
-                } catch (Throwable ignored) {
-                }
-            }
-        }
     }
 
     private void persist() {

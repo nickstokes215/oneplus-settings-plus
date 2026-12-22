@@ -194,11 +194,229 @@ public final class AppAlias {
     }
 
     private static String nameForOriginal(String raw) {
+        if (raw == null || raw.length() == 0 || raw.length() > 80) {
+            return null;
+        }
         rule("android");
         for (Rule found : RULES.values()) {
-            if (found.name.length() > 0 && same(raw, found.original) && !same(raw, found.name)) {
+            if (found.original.length() > 0 && found.name.length() > 0
+                    && same(raw, found.original) && !same(raw, found.name)) {
                 return found.name;
             }
+        }
+        return null;
+    }
+
+    private static boolean sortHooked;
+
+    /** Лаунчер рисует новое имя, а алфавит считает по старому полю. Поле тоже меняем. */
+    public static void installSort(ClassLoader loader) {
+        if (sortHooked || loader == null) {
+            return;
+        }
+        sortHooked = true;
+        XC_MethodHook lists = new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                rewriteGraph(param.thisObject);
+                if (param.args == null) {
+                    return;
+                }
+                for (int i = 0; i < param.args.length; i++) {
+                    rewriteGraph(param.args[i]);
+                }
+            }
+        };
+        XC_MethodHook compare = new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                rewriteArgs(param);
+            }
+        };
+        String[] holders = {
+                "com.android.launcher3.allapps.AlphabeticalAppsList",
+                "com.android.launcher3.allapps.AllAppsStore",
+                "com.android.launcher3.allapps.OplusAlphabeticalAppsList",
+                "com.oplus.launcher.allapps.OplusAlphabeticalAppsList",
+                "com.android.launcher.allapps.AlphabeticalAppsList"
+        };
+        for (int i = 0; i < holders.length; i++) {
+            hookLoaded(loader, holders[i], "setApps", lists);
+            hookLoaded(loader, holders[i], "onAppsUpdated", lists);
+            hookLoaded(loader, holders[i], "updateItemSections", lists);
+        }
+        String[] comparators = {
+                "com.android.launcher3.allapps.AppInfoComparator",
+                "com.android.launcher3.util.LabelComparator",
+                "com.android.launcher.allapps.AppInfoComparator",
+                "com.oplus.launcher.allapps.AppInfoComparator"
+        };
+        for (int i = 0; i < comparators.length; i++) {
+            hookLoaded(loader, comparators[i], "compare", compare);
+        }
+        hookBoot("java.text.Collator", compare);
+        hookBoot("java.text.RuleBasedCollator", compare);
+        hookBoot("android.icu.text.Collator", compare);
+        hookBoot("android.icu.text.RuleBasedCollator", compare);
+        try {
+            XposedBridge.hookAllMethods(java.util.Collections.class, "sort", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.args != null && param.args.length > 0) {
+                        rewriteGraph(param.args[0]);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        XposedBridge.log((String) "SettingsPlus: сортировка лаунчера по новому имени");
+    }
+
+    private static void hookLoaded(ClassLoader loader, String className, String method, XC_MethodHook callback) {
+        try {
+            Class<?> clazz = Class.forName(className, false, loader);
+            XposedBridge.hookAllMethods(clazz, method, callback);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void hookBoot(String className, XC_MethodHook callback) {
+        try {
+            Class<?> clazz = Class.forName(className);
+            XposedBridge.hookAllMethods(clazz, "compare", callback);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void rewriteArgs(XC_MethodHook.MethodHookParam param) {
+        if (param.args == null) {
+            return;
+        }
+        for (int i = 0; i < param.args.length; i++) {
+            Object arg = param.args[i];
+            if (arg instanceof String) {
+                String next = nameForOriginal((String) arg);
+                if (next != null) {
+                    param.args[i] = next;
+                }
+            } else {
+                rewriteGraph(arg);
+            }
+        }
+    }
+
+    private static void rewriteGraph(Object value) {
+        if (value == null) {
+            return;
+        }
+        if (value instanceof java.util.List) {
+            java.util.List list = (java.util.List) value;
+            for (int i = 0; i < list.size() && i < 400; i++) {
+                rewriteTitles(list.get(i));
+            }
+            return;
+        }
+        rewriteTitles(value);
+        try {
+            Class<?> type = value.getClass();
+            int depth = 0;
+            while (type != null && depth < 3 && !type.getName().startsWith("android.view.")) {
+                java.lang.reflect.Field[] fields = type.getDeclaredFields();
+                for (int i = 0; i < fields.length; i++) {
+                    if ((fields[i].getModifiers() & java.lang.reflect.Modifier.STATIC) != 0) {
+                        continue;
+                    }
+                    if (!java.util.List.class.isAssignableFrom(fields[i].getType())) {
+                        continue;
+                    }
+                    fields[i].setAccessible(true);
+                    Object nested = fields[i].get(value);
+                    if (nested instanceof java.util.List) {
+                        java.util.List list = (java.util.List) nested;
+                        for (int n = 0; n < list.size() && n < 400; n++) {
+                            rewriteTitles(list.get(n));
+                        }
+                    }
+                }
+                type = type.getSuperclass();
+                depth++;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void rewriteTitles(Object item) {
+        String pkg = itemPackage(item);
+        if (pkg == null) {
+            return;
+        }
+        Rule found = rule(pkg);
+        if (found == null || found.original.length() == 0 || found.name.length() == 0) {
+            return;
+        }
+        try {
+            Class<?> type = item.getClass();
+            int depth = 0;
+            while (type != null && depth < 6) {
+                java.lang.reflect.Field[] fields = type.getDeclaredFields();
+                for (int i = 0; i < fields.length; i++) {
+                    java.lang.reflect.Field field = fields[i];
+                    if ((field.getModifiers() & java.lang.reflect.Modifier.STATIC) != 0) {
+                        continue;
+                    }
+                    Class<?> kind = field.getType();
+                    if (kind != String.class && !CharSequence.class.isAssignableFrom(kind)) {
+                        continue;
+                    }
+                    field.setAccessible(true);
+                    Object current = field.get(item);
+                    if (!(current instanceof CharSequence)) {
+                        continue;
+                    }
+                    String text = current.toString();
+                    if (!same(text, found.original) || same(text, found.name)) {
+                        continue;
+                    }
+                    try {
+                        field.set(item, found.name);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                type = type.getSuperclass();
+                depth++;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String itemPackage(Object item) {
+        if (item == null) {
+            return null;
+        }
+        try {
+            Object name = null;
+            try {
+                name = item.getClass().getMethod("getTargetComponent").invoke(item);
+            } catch (Throwable ignored) {
+            }
+            if (!(name instanceof android.content.ComponentName)) {
+                Class<?> type = item.getClass();
+                int depth = 0;
+                while (type != null && depth < 6 && !(name instanceof android.content.ComponentName)) {
+                    try {
+                        java.lang.reflect.Field field = type.getDeclaredField("componentName");
+                        field.setAccessible(true);
+                        name = field.get(item);
+                    } catch (NoSuchFieldException ignored) {
+                    }
+                    type = type.getSuperclass();
+                    depth++;
+                }
+            }
+            if (name instanceof android.content.ComponentName) {
+                return ((android.content.ComponentName) name).getPackageName();
+            }
+        } catch (Throwable ignored) {
         }
         return null;
     }

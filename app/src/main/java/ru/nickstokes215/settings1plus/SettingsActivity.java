@@ -480,7 +480,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "lock", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -499,6 +499,7 @@ public class SettingsActivity extends Activity {
         if ("cast".equals(id)) return "Трансляция экрана";
         if ("side".equals(id)) return "Боковая панель";
         if ("alias".equals(id)) return "Имена и значки";
+        if ("lock".equals(id)) return "Кнопка блокировки";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
         if ("order".equals(id)) return "Порядок разделов";
@@ -543,6 +544,9 @@ public class SettingsActivity extends Activity {
         }
         if (rawOrder && raw.indexOf("alias") < 0) {
             placeAfter(order, "side", "alias");
+        }
+        if (rawOrder && raw.indexOf("lock") < 0) {
+            placeAfter(order, "alias", "lock");
         }
         return order;
     }
@@ -597,6 +601,7 @@ public class SettingsActivity extends Activity {
         if ("cast".equals(id)) return castCard();
         if ("side".equals(id)) return sideCard();
         if ("alias".equals(id)) return aliasCard();
+        if ("lock".equals(id)) return lockCard();
         if ("theme".equals(id)) return themeCard();
         if ("launcher".equals(id)) return launcherIconCard();
         if ("order".equals(id)) return moduleOrderEntry();
@@ -2971,9 +2976,20 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Приложения"));
         card.addView(title("Имена и значки", 20, true));
-        card.addView(body("Имя и значок для Настроек, боковой панели, недавних и рабочего стола. После обновления смахни Настройки и перезапусти лаунчер кнопкой внизу. Остальным программам нужна одна перезагрузка телефона."));
+        card.addView(body("Имя и значок для боковой панели, недавних и рабочего стола. Алфавит лаунчера берёт новое имя, для этого нажми «Лаунчер» внизу. Список в системных Настройках может остаться со старым именем. Значок берётся из файла, из приложений или из иконопака."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, AppAliasActivity.class)));
+        card.addView(open, topGap());
+        return card;
+    }
+
+    private LinearLayout lockCard() {
+        LinearLayout card = card();
+        card.addView(label("Экран блокировки"));
+        card.addView(title("Левая кнопка", 20, true));
+        card.addView(body("Справа остаётся камера. Слева можно поставить Телефон от Google или любое приложение и свой значок. После смены нажми «Интерфейс» внизу."));
+        Button open = button("Настроить кнопку", Look.onAccent, Look.accent);
+        open.setOnClickListener(v -> startActivity(new Intent(this, LockButtonActivity.class)));
         card.addView(open, topGap());
         return card;
     }

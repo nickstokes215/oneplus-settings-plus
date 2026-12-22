@@ -213,6 +213,7 @@ IXposedHookZygoteInit {
         XposedBridge.log((String)("SettingsPlus: \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d \u0432 " + string));
         if (bl) {
             DrawerShow.install(loadPackageParam.classLoader);
+            AppAlias.installSort(loadPackageParam.classLoader);
         }
         if (systemui) {
             QsLabels.install(loadPackageParam.classLoader);
@@ -222,6 +223,7 @@ IXposedHookZygoteInit {
             ActionSize.install(loadPackageParam.classLoader);
             StatusExtras.install(loadPackageParam.classLoader);
             AirplaneGuard.watch(loadPackageParam.classLoader);
+            LockLeft.install();
             return;
         }
         if (bl2 || bl3) {
