@@ -21,7 +21,6 @@ public final class ActionSize {
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static final int ROW = 0x51a71026;
     private static final int CARD = 0x51a71027;
-    private static final int CARD_TAG = 0x51a71042;
 
     private ActionSize() {
     }
@@ -42,6 +41,30 @@ public final class ActionSize {
     private static boolean hookList(ClassLoader loader, String name) {
         try {
             Class<?> clazz = XposedHelpers.findClass(name, loader);
+            XposedBridge.hookAllMethods(clazz, "onMeasure", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof View) || param.args == null || param.args.length < 2) {
+                            return;
+                        }
+                        if (!(param.args[1] instanceof Integer)) {
+                            return;
+                        }
+                        View view = (View) param.thisObject;
+                        int want = px(view, 8);
+                        if (want <= 0 || minDp() <= 0) {
+                            return;
+                        }
+                        int spec = ((Integer) param.args[1]).intValue();
+                        int mode = View.MeasureSpec.getMode(spec);
+                        if (mode == View.MeasureSpec.EXACTLY) {
+                            return;
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
             XposedBridge.hookAllMethods(clazz, "onLayout", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
@@ -80,23 +103,21 @@ public final class ActionSize {
         int side = px(row, 8);
         int leftEdge = side;
         int rightEdge = row.getWidth() - side;
-        View card = row.getTag(CARD_TAG) instanceof View ? (View) row.getTag(CARD_TAG) : findCard(row);
-        if (card != null) {
-            row.setTag(CARD_TAG, card);
-            int dx = 0;
-            View walk = row;
-            int guard = 0;
-            while (walk != card && walk.getParent() instanceof View && guard < 8) {
-                dx += walk.getLeft();
-                walk = (View) walk.getParent();
-                guard++;
-            }
-            if (walk == card && card.getWidth() > 0) {
-                int left = side - dx;
-                int right = card.getWidth() - side - dx;
-                if (right - left > px(row, 80) && right - left < row.getWidth() + px(row, 72)) {
-                    leftEdge = left;
-                    rightEdge = right;
+        View card = findCard(row);
+        if (card != null && card.getWidth() > 0) {
+            int[] rowAt = new int[2];
+            int[] cardAt = new int[2];
+            row.getLocationOnScreen(rowAt);
+            card.getLocationOnScreen(cardAt);
+            int left = cardAt[0] + side - rowAt[0];
+            int right = cardAt[0] + card.getWidth() - side - rowAt[0];
+            if (right - left > px(row, 80) && right - left < row.getWidth() + px(row, 72)) {
+                leftEdge = left;
+                rightEdge = right;
+                row.setClipChildren(false);
+                row.setClipToPadding(false);
+                if (row.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) row.getParent()).setClipChildren(false);
                 }
             }
         }
