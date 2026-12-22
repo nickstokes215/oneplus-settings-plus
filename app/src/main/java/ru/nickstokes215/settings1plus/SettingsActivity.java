@@ -491,7 +491,7 @@ public class SettingsActivity extends Activity {
         if ("pct".equals(id)) return "Проценты шкал";
         if ("sticky".equals(id)) return "Не смахивать";
         if ("actions".equals(id)) return "Кнопки уведомлений";
-        if ("ticker".equals(id)) return "Текущее приложение";
+        if ("ticker".equals(id)) return "Тикер";
         if ("cast".equals(id)) return "Трансляция экрана";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
@@ -2874,9 +2874,9 @@ public class SettingsActivity extends Activity {
     private LinearLayout tickerCard() {
         LinearLayout card = card();
         card.addView(label("Шторка"));
-        card.addView(title("Текущее приложение", 20, true));
-        card.addView(body("Иконка и имя приложения строкой выше часов в шапке шторки. На статус-бар и его значки уведомлений не влияет. На рабочем столе и на блокировке строка скрыта."));
-        card.addView(flagSwitch("ticker_app", "Показывать"), topGap());
+        card.addView(title("Тикер", 20, true));
+        card.addView(body("Иконка и имя текущего приложения. В статус-баре строка стоит сразу после часов. В шторке — отдельно, выше времени и даты. На рабочем столе и на блокировке тикера нет."));
+        card.addView(flagSwitch("ticker_app", "Тикер"), topGap());
         return card;
     }
 

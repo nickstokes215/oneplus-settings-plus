@@ -41,9 +41,13 @@ public final class StatusExtras {
     private static final int LABEL = 0x51a71023;
 
     private static View chip;
+    private static View barChip;
     private static ViewGroup chipHost;
     private static View pushedRow;
     private static String shownPkg = "";
+    private static String lastPkg = "";
+    private static long lastPkgAt;
+    private static long placeAt;
     private static boolean loopOn;
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static final int MARGIN = 0x51a71024;
@@ -60,7 +64,7 @@ public final class StatusExtras {
                 refresh();
             } catch (Throwable ignored) {
             }
-            if (loopOn && chip != null) {
+            if (loopOn && (chip != null || barChip != null)) {
                 MAIN.postDelayed(this, 1000L);
             }
         }
@@ -111,49 +115,21 @@ public final class StatusExtras {
         }
     }
 
-    /** Имя только в шапке шторки, строкой выше часов. В статус-бар не встраиваем: иконки уведомлений остаются. */
+    /** Тикер: в статус-баре после часов и отдельной строкой выше крупных часов в шторке. */
     private static void place(View clock) {
         if (Boolean.TRUE.equals(BUSY.get())) {
             return;
         }
+        long now = SystemClock.uptimeMillis();
+        if (now - placeAt < 250L && barChip != null) {
+            return;
+        }
+        placeAt = now;
         BUSY.set(Boolean.TRUE);
         try {
-            pullOutOfFlow(clock);
             float density = density(clock);
-            boolean shadeClock = clock.getHeight() >= Math.round(32f * density);
-            ViewGroup host = shadeClock ? headerOf(clock, density) : null;
-            if (!shadeClock || host == null) {
-                if (chip != null) {
-                    chip.setVisibility(View.GONE);
-                }
-                return;
-            }
-            ensureChip(clock.getContext(), density);
-            if (chipHost != host) {
-                if (chipHost != null) {
-                    chipHost.getOverlay().remove(chip);
-                }
-                host.getOverlay().add(chip);
-                host.setClipChildren(false);
-                chipHost = host;
-            }
-            chip.measure(
-                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-            int width = Math.max(chip.getMeasuredWidth(), Math.round(48f * density));
-            int height = Math.max(chip.getMeasuredHeight(), Math.round(18f * density));
-            int[] clockAt = new int[2];
-            int[] hostAt = new int[2];
-            clock.getLocationInWindow(clockAt);
-            host.getLocationInWindow(hostAt);
-            int left = Math.max(Math.round(12f * density), clockAt[0] - hostAt[0]);
-            int gap = Math.round(4f * density);
-            int room = clockAt[1] - hostAt[1];
-            if (room < height + gap) {
-                pushClock(clock, height + gap - Math.max(0, room) + gap);
-            }
-            int top = Math.max(gap, clockAt[1] - hostAt[1] - height - gap);
-            chip.layout(left, top, left + width, top + height);
+            ensureBar(clock, density);
+            placeShade(clock, density);
             arm();
         } catch (Throwable ignored) {
         } finally {
@@ -161,87 +137,115 @@ public final class StatusExtras {
         }
     }
 
-    private static void pullOutOfFlow(View clock) {
-        View node = clock;
-        for (int i = 0; i < 8 && node != null; i++) {
-            if (node instanceof ViewGroup) {
-                View old = ((ViewGroup) node).findViewById(CHIP);
-                if (old != null && old.getParent() == node) {
-                    ((ViewGroup) node).removeView(old);
-                }
-            }
-            if (!(node.getParent() instanceof View)) {
-                break;
-            }
-            node = (View) node.getParent();
+    private static void ensureBar(View clock, float density) {
+        if (!(clock.getParent() instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup group = (ViewGroup) clock.getParent();
+        View existing = group.findViewById(0x51a71026);
+        if (existing instanceof View) {
+            barChip = existing;
+            return;
+        }
+        barChip = buildChip(clock.getContext(), density, 0x51a71026, 12f, 10f, 72f);
+        int index = group.indexOfChild(clock);
+        if (index < 0) {
+            group.addView(barChip);
+        } else {
+            group.addView(barChip, index + 1);
         }
     }
 
-    private static ViewGroup headerOf(View clock, float density) {
-        View node = clock;
-        ViewGroup best = null;
-        for (int i = 0; i < 8 && node.getParent() instanceof ViewGroup; i++) {
-            ViewGroup group = (ViewGroup) node.getParent();
-            int height = group.getHeight();
-            if (height >= Math.round(80f * density) && height <= Math.round(460f * density)) {
-                best = group;
-                break;
+    private static void placeShade(View anchor, float density) {
+        TextView big = findBig(anchor.getRootView(), density, null, 0);
+        if (big == null || !big.isShown() || !(big.getParent() instanceof ViewGroup)) {
+            if (chip != null) {
+                chip.setVisibility(View.GONE);
             }
-            node = group;
+            return;
+        }
+        ViewGroup parent = (ViewGroup) big.getParent();
+        if (chip == null || chip.getId() != CHIP) {
+            chip = buildChip(anchor.getContext(), density, CHIP, 16f, 13f, 200f);
+        }
+        if (chip.getParent() != parent) {
+            if (chip.getParent() instanceof ViewGroup) {
+                ((ViewGroup) chip.getParent()).removeView(chip);
+            }
+            ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = Math.round(16f * density);
+            lp.bottomMargin = Math.round(2f * density);
+            int at = parent.indexOfChild(big);
+            if (at < 0) {
+                at = 0;
+            }
+            parent.addView(chip, at, lp);
+        }
+        boolean horizontal = parent instanceof LinearLayout
+                && ((LinearLayout) parent).getOrientation() == LinearLayout.HORIZONTAL;
+        if (horizontal) {
+            int extra = Math.round(22f * density);
+            Object saved = parent.getTag(MARGIN);
+            int base = saved instanceof Integer ? ((Integer) saved).intValue() : parent.getPaddingTop();
+            if (!(saved instanceof Integer)) {
+                parent.setTag(MARGIN, Integer.valueOf(parent.getPaddingTop()));
+            }
+            if (parent.getPaddingTop() != base + extra) {
+                parent.setPadding(parent.getPaddingLeft(), base + extra,
+                        parent.getPaddingRight(), parent.getPaddingBottom());
+                parent.setClipToPadding(false);
+            }
+            chip.setTranslationY(-extra);
+            pushedRow = parent;
+        }
+    }
+
+    private static TextView findBig(View node, float density, TextView best, int depth) {
+        if (node == null || depth > 14) {
+            return best;
+        }
+        if (node instanceof TextView && node.getId() != LABEL && node.getId() != 0x51a71026) {
+            float px = ((TextView) node).getTextSize();
+            if (px >= 20f * density && node.getWidth() > 0 && node.getHeight() > 0) {
+                if (best == null || px > best.getTextSize()) {
+                    best = (TextView) node;
+                }
+            }
+        }
+        if (node instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) node;
+            int count = Math.min(group.getChildCount(), 24);
+            for (int i = 0; i < count; i++) {
+                best = findBig(group.getChildAt(i), density, best, depth + 1);
+            }
         }
         return best;
     }
 
-    private static void pushClock(View clock, int extra) {
-        if (!(clock.getParent() instanceof View)) {
-            return;
-        }
-        View row = (View) clock.getParent();
-        if (!(row.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) {
-            return;
-        }
-        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) row.getLayoutParams();
-        int base = lp.topMargin;
-        Object saved = row.getTag(MARGIN);
-        if (saved instanceof Integer) {
-            base = ((Integer) saved).intValue();
-        } else {
-            row.setTag(MARGIN, Integer.valueOf(lp.topMargin));
-        }
-        pushedRow = row;
-        int want = base + Math.max(0, extra);
-        if (lp.topMargin != want) {
-            lp.topMargin = want;
-            row.setLayoutParams(lp);
-        }
-    }
-
-    private static void ensureChip(Context context, float density) {
-        if (chip != null) {
-            return;
-        }
+    private static LinearLayout buildChip(Context context, float density, int id, float iconDp, float textSp, float maxDp) {
         LinearLayout row = new LinearLayout(context);
-        row.setId(CHIP);
+        row.setId(id);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setVisibility(View.GONE);
         ImageView icon = new ImageView(context);
-        icon.setId(ICON);
-        int size = Math.round(16f * density);
+        icon.setId(id == CHIP ? ICON : id + 1);
+        int size = Math.round(iconDp * density);
         row.addView(icon, new LinearLayout.LayoutParams(size, size));
         TextView label = new TextView(context);
-        label.setId(LABEL);
+        label.setId(id == CHIP ? LABEL : id + 2);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setTextColor(Color.WHITE);
         label.setShadowLayer(3f, 0f, 1f, 0xCC000000);
-        label.setTextSize(TypedValue.COMPLEX_UNIT_PX, 13f * density);
-        label.setMaxWidth(Math.round(180f * density));
+        label.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSp * density);
+        label.setMaxWidth(Math.round(maxDp * density));
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        textLp.leftMargin = Math.round(6f * density);
+        textLp.leftMargin = Math.round(4f * density);
         row.addView(label, textLp);
-        chip = row;
+        return row;
     }
 
     private static float density(View view) {
@@ -259,71 +263,107 @@ public final class StatusExtras {
     }
 
     private static void refresh() {
-        View row = chip;
-        if (chip == null || chipHost == null) {
+        if (barChip == null && chip == null) {
             loopOn = false;
             return;
         }
-        if (!chipHost.isAttachedToWindow()) {
-            chip = null;
-            chipHost = null;
-            loopOn = false;
-            shownPkg = "";
-            return;
-        }
+        View any = barChip != null ? barChip : chip;
         if (!"1".equals(flag("ticker_app", "0"))) {
-            row.setVisibility(View.GONE);
+            hide(barChip);
+            hide(chip);
             shownPkg = "";
             restoreClock();
             return;
         }
-        Context context = row.getContext();
+        Context context = any.getContext();
         if (locked(context)) {
-            row.setVisibility(View.GONE);
+            hide(barChip);
+            hide(chip);
             return;
         }
-        ComponentName top = top(context);
-        if (top == null || skip(top.getPackageName())) {
-            row.setVisibility(View.GONE);
+        String pkg = foreground(context);
+        if (pkg == null) {
+            hide(barChip);
+            hide(chip);
             shownPkg = "";
             return;
         }
-        TextView label = row.findViewById(LABEL);
-        ImageView icon = row.findViewById(ICON);
-        if (label == null || icon == null) {
-            return;
+        boolean shade = chip != null && chip.getParent() != null && chip.isShown();
+        TextView big = null;
+        try {
+            big = findBig(any.getRootView(), density(any), null, 0);
+        } catch (Throwable ignored) {
         }
-        if (!top.getPackageName().equals(shownPkg)) {
-            shownPkg = top.getPackageName();
+        boolean shadeOpen = big != null && big.isShown();
+        if (!pkg.equals(shownPkg)) {
+            shownPkg = pkg;
             try {
                 PackageManager pm = context.getPackageManager();
-                ApplicationInfo info = pm.getApplicationInfo(shownPkg, 0);
+                ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
                 CharSequence name = info.loadLabel(pm);
-                label.setText(name == null ? "" : name.toString());
                 Drawable drawable = info.loadIcon(pm);
-                icon.setImageDrawable(drawable);
+                fill(barChip, name, drawable);
+                fill(chip, name, drawable);
             } catch (Throwable t) {
-                row.setVisibility(View.GONE);
+                hide(barChip);
+                hide(chip);
                 return;
             }
         }
-        row.setVisibility(View.VISIBLE);
+        if (barChip != null) {
+            barChip.setVisibility(shadeOpen ? View.GONE : View.VISIBLE);
+        }
+        if (chip != null) {
+            chip.setVisibility(shadeOpen ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private static String foreground(Context context) {
+        ComponentName top = top(context);
+        if (top != null && !skip(top.getPackageName())) {
+            lastPkg = top.getPackageName();
+            lastPkgAt = SystemClock.uptimeMillis();
+            return lastPkg;
+        }
+        if (lastPkg.length() > 0 && SystemClock.uptimeMillis() - lastPkgAt < 20000L) {
+            return lastPkg;
+        }
+        return null;
+    }
+
+    private static void fill(View row, CharSequence name, Drawable drawable) {
+        if (!(row instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup group = (ViewGroup) row;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof ImageView) {
+                ((ImageView) child).setImageDrawable(drawable);
+            } else if (child instanceof TextView) {
+                ((TextView) child).setText(name == null ? "" : name.toString());
+            }
+        }
+    }
+
+    private static void hide(View row) {
+        if (row != null) {
+            row.setVisibility(View.GONE);
+        }
     }
 
     private static void restoreClock() {
         View row = pushedRow;
-        if (row == null || !(row.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) {
+        if (row == null) {
             return;
         }
         Object saved = row.getTag(MARGIN);
         if (!(saved instanceof Integer)) {
             return;
         }
-        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) row.getLayoutParams();
         int base = ((Integer) saved).intValue();
-        if (lp.topMargin != base) {
-            lp.topMargin = base;
-            row.setLayoutParams(lp);
+        if (row.getPaddingTop() != base) {
+            row.setPadding(row.getPaddingLeft(), base, row.getPaddingRight(), row.getPaddingBottom());
         }
     }
 

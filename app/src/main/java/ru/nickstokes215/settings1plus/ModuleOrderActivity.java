@@ -298,7 +298,7 @@ public final class ModuleOrderActivity extends Activity {
         if ("pct".equals(id)) return "Проценты шкал";
         if ("sticky".equals(id)) return "Не смахивать";
         if ("actions".equals(id)) return "Кнопки уведомлений";
-        if ("ticker".equals(id)) return "Текущее приложение";
+        if ("ticker".equals(id)) return "Тикер";
         if ("cast".equals(id)) return "Трансляция экрана";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
