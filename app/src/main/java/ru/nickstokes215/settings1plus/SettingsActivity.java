@@ -2580,7 +2580,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Названия быстрых настроек", 20, true));
-        card.addView(body("Свои подписи плиток. Каждую можно включить и написать двумя строками. Кнопки питания в шторке больше нет."));
+        card.addView(body("Свои подписи плиток и общий размер этих подписей. Каждую можно включить и написать двумя строками. Кнопки питания в шторке больше нет."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, QsNamesActivity.class)));
         card.addView(open, topGap());

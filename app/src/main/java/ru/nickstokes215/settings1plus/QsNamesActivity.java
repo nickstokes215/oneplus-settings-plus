@@ -44,7 +44,7 @@ public final class QsNamesActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         TextView titleView = text("Названия быстрых настроек", 24, true, Look.text);
         root.addView(titleView);
-        TextView lead = text("Первая строка и вторая. Пустая вторая — подпись в одну строку. Пока замена выключена, плитка остаётся системной. Стрелки у пунктов не трогаются.", 14, false, Look.body);
+        TextView lead = text("Первая строка и вторая. Пустая вторая — подпись в одну строку. Размер ниже относится ко всем подписям плиток, не только к этим шести. Пока замена выключена, текст плитки остаётся системным.", 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -55,6 +55,7 @@ public final class QsNamesActivity extends Activity {
         bgDrawable.setColor(Look.card);
         bgDrawable.setCornerRadius(dp(16));
         card.setBackground(bgDrawable);
+        addSizes(card);
         for (int i = 0; i < ROWS.length; i++) {
             addRow(card, ROWS[i]);
         }
@@ -78,6 +79,64 @@ public final class QsNamesActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);
         Screen.apply(this, scroll);
+    }
+
+    private void addSizes(LinearLayout card) {
+        card.addView(text("Размер подписей", 13, false, Look.muted));
+        String current = TargetStore.get(this, "qs_label_scale", "100");
+        String[] values = {"70", "80", "90", "100", "115"};
+        String[] labels = {"70%", "80%", "90%", "Как есть", "Крупнее"};
+        LinearLayout row = null;
+        for (int i = 0; i < values.length; i++) {
+            if (i % 2 == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setTag("qs_label_scale");
+                card.addView(row, gap());
+            }
+            final String value = values[i];
+            boolean picked = value.equals(current);
+            Button item = new Button(this);
+            item.setAllCaps(false);
+            item.setText(labels[i]);
+            item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            item.setMinHeight(dp(44));
+            item.setTag("qs_label_scale");
+            paintSize(item, picked);
+            item.setOnClickListener(v -> {
+                TargetStore.put(this, "qs_label_scale", value);
+                try {
+                    PrefsBus.send(this);
+                } catch (Throwable ignored) {
+                }
+                ViewGroup host = (ViewGroup) v.getParent().getParent();
+                for (int r = 0; r < host.getChildCount(); r++) {
+                    View line = host.getChildAt(r);
+                    if (!(line instanceof LinearLayout) || !"qs_label_scale".equals(line.getTag())) {
+                        continue;
+                    }
+                    LinearLayout lineBox = (LinearLayout) line;
+                    for (int c = 0; c < lineBox.getChildCount(); c++) {
+                        View child = lineBox.getChildAt(c);
+                        if (child instanceof Button) {
+                            paintSize((Button) child, child == v);
+                        }
+                    }
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.leftMargin = i % 2 == 0 ? 0 : dp(8);
+            lp.topMargin = dp(8);
+            row.addView(item, lp);
+        }
+    }
+
+    private void paintSize(Button item, boolean on) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(on ? Look.accent : Look.chip);
+        bg.setCornerRadius(dp(24));
+        item.setBackground(bg);
+        item.setTextColor(on ? Look.onAccent : Look.text);
     }
 
     private void addRow(LinearLayout card, Row row) {

@@ -13,6 +13,7 @@ import java.io.FileInputStream;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.WeakHashMap;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -39,6 +40,7 @@ public final class QsLabels {
 
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static final ArrayList<WeakReference<TextView>> SEEN = new ArrayList<WeakReference<TextView>>();
+    private static final WeakHashMap<TextView, Float> BASE = new WeakHashMap<TextView, Float>();
     private static boolean receiverOn;
     private static long prefsAt;
     private static String prefsXml = "";
@@ -86,18 +88,24 @@ public final class QsLabels {
             tagged = ((Integer) mark).intValue();
         }
         int index = indexOf(raw, tagged);
-        if (index < 0 || islandish(view)) {
+        if (islandish(view)) {
+            return;
+        }
+        if (index < 0) {
+            scheduleScale(view);
             return;
         }
         if (!tile(view)) {
             final int found = index;
             view.post(() -> retile(view, found));
+            scheduleScale(view);
             return;
         }
         String next = desired(ITEMS[index]);
         view.setTag(TAG_ITEM, Integer.valueOf(index));
         LAST[index] = next;
         if (next.equals(raw)) {
+            scheduleScale(view);
             return;
         }
         param.args[0] = next;
@@ -109,6 +117,92 @@ public final class QsLabels {
         }
         remember(view);
         ensureReceiver(view.getContext());
+        scheduleScale(view);
+    }
+
+    /** Кегль подписи плитки. Исходный размер запоминается, дерево SystemUI не трогается. */
+    private static void scheduleScale(TextView view) {
+        view.post(new Runnable() {
+            @Override
+            public void run() {
+                applyScale(view);
+            }
+        });
+    }
+
+    private static void applyScale(TextView view) {
+        if (view == null || !tileLabel(view)) {
+            return;
+        }
+        int pct = labelPct();
+        Float known = BASE.get(view);
+        float base = known != null ? known.floatValue() : view.getTextSize();
+        if (known == null && base > 0f) {
+            BASE.put(view, Float.valueOf(base));
+        }
+        if (base <= 0f) {
+            return;
+        }
+        float next = base * pct / 100f;
+        if (Math.abs(view.getTextSize() - next) < 0.4f) {
+            remember(view);
+            return;
+        }
+        view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, next);
+        remember(view);
+        ensureReceiver(view.getContext());
+    }
+
+    private static boolean tileLabel(TextView view) {
+        try {
+            if (islandish(view)) {
+                return false;
+            }
+            CharSequence text = view.getText();
+            if (text == null) {
+                return false;
+            }
+            String value = text.toString().trim();
+            if (value.length() == 0 || value.length() > 48) {
+                return false;
+            }
+            if (value.endsWith("%") && value.length() <= 5) {
+                return false;
+            }
+            String id = entry(view);
+            if (id.contains("clock") || id.contains("date") || id.contains("carrier")
+                    || id.contains("percent") || id.contains("traffic") || id.contains("marquee")) {
+                return false;
+            }
+            if (id.contains("tile") && (id.contains("label") || id.contains("name") || id.contains("text"))) {
+                return true;
+            }
+            android.view.ViewParent parent = view.getParent();
+            for (int i = 0; i < 6 && parent != null; i++) {
+                String name = parent.getClass().getName().toLowerCase(Locale.ROOT);
+                if (name.contains("tile")) {
+                    return true;
+                }
+                parent = parent.getParent();
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static int labelPct() {
+        String raw = flag("qs_label_scale", "100");
+        if (raw == null) {
+            return 100;
+        }
+        try {
+            int pct = Integer.parseInt(raw.trim());
+            if (pct >= 60 && pct <= 140) {
+                return pct;
+            }
+        } catch (Throwable ignored) {
+        }
+        return 100;
     }
 
     private static int indexOf(String raw, int tagged) {
@@ -376,26 +470,25 @@ public final class QsLabels {
                         continue;
                     }
                     Object mark = view.getTag(TAG_ITEM);
-                    String next;
+                    String next = null;
                     if (mark instanceof Integer) {
                         int index = ((Integer) mark).intValue();
-                        if (index < 0 || index >= ITEMS.length) {
-                            continue;
+                        if (index >= 0 && index < ITEMS.length) {
+                            next = desired(ITEMS[index]);
+                            LAST[index] = next;
                         }
-                        next = desired(ITEMS[index]);
-                        LAST[index] = next;
                     } else {
                         int index = indexOf(now.toString(), -1);
-                        if (index < 0) {
-                            continue;
+                        if (index >= 0) {
+                            next = desired(ITEMS[index]);
+                            view.setTag(TAG_ITEM, Integer.valueOf(index));
+                            LAST[index] = next;
                         }
-                        next = desired(ITEMS[index]);
-                        view.setTag(TAG_ITEM, Integer.valueOf(index));
-                        LAST[index] = next;
                     }
-                    if (!next.equals(now.toString())) {
+                    if (next != null && !next.equals(now.toString())) {
                         view.setText(next);
                     }
+                    applyScale(view);
                 } catch (Throwable ignored) {
                 }
             }
