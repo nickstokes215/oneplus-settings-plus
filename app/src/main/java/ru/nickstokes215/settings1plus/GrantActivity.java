@@ -102,7 +102,7 @@ public final class GrantActivity extends Activity {
         root.setBackgroundColor(Look.bg);
         root.setPadding(pad, pad, pad, 0);
         root.addView(text("Права", 22, true, Look.text));
-        TextView lead = text("Отметь приложения, которым доверяешь. Старые галочки сняты, «Снять все галочки» очищает список снова. Команды идут в окне ниже. Специальный доступ ставится из системного процесса, затем запасными командами root. Если мост молчит, на пару секунд откроются Настройки. NFC-метка по-прежнему только вручную.", 13, false, Look.body);
+        TextView lead = text("Отметь приложения, которым доверяешь. «ОК» и VERIFY OK — это режим appops, не галочка на странице OxygenOS. VERIFY FAIL — галочки нет, режим default. SKIP — система прямо запретила менять этот тип. Батарея в логе — белый список Android. Страница «Энергосбережение» OxygenOS живёт отдельно, её этот список не переключает.", 13, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(8));
         root.addView(lead);
         Switch system = toggle("Показывать системные", showSystem);
@@ -492,7 +492,7 @@ public final class GrantActivity extends Activity {
                 out.append("case \"$wl\" in *").append(pkg).append("*) echo \"BATTERY ").append(pkg)
                         .append(" whitelist\";; *) echo \"FAIL battery ").append(pkg).append(" нет в белом списке\";; esac\n");
                 out.append("case \"$bucket\" in *exempt*|*EXEMPT*|5) echo \"BATTERY ").append(pkg)
-                        .append(" exempted\";; *) echo \"FAIL battery ").append(pkg).append(" bucket $bucket\";; esac\n");
+                        .append(" список Android есть, корзина 5. Страница энергосбережения OxygenOS этим не переключается.\";; *) echo \"FAIL battery ").append(pkg).append(" bucket $bucket\";; esac\n");
             }
         }
         out.append("if [ \"$restoremon\" = 1 ]; then\n");

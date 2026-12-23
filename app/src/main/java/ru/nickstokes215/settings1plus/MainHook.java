@@ -253,10 +253,6 @@ IXposedHookZygoteInit {
             StatusExtras.install(loadPackageParam.classLoader);
             AirplaneGuard.watch(loadPackageParam.classLoader);
             LockLeft.install();
-            try {
-                VolumeZen.install();
-            } catch (Throwable ignored) {
-            }
             return;
         }
         if (bl2 || bl3) {

@@ -65,69 +65,7 @@ public final class LockLeft {
                 XposedBridge.hookAllMethods(ImageView.class, "setImageIcon", images);
             } catch (Throwable ignored) {
             }
-            XposedBridge.hookAllMethods(View.class, "setOnClickListener", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    View view = viewOf(param);
-                    if (view == null || !owns(view)) {
-                        return;
-                    }
-                    param.args[0] = (View.OnClickListener) v -> open(v);
-                }
-            });
-            XposedBridge.hookAllMethods(View.class, "setOnTouchListener", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    View view = viewOf(param);
-                    if (view == null || !owns(view)) {
-                        return;
-                    }
-                    param.args[0] = (View.OnTouchListener) (v, event) -> tap(v, event);
-                }
-            });
-            XposedBridge.hookAllMethods(View.class, "onTouchEvent", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    try {
-                        if (!(param.thisObject instanceof View) || param.args == null || param.args.length == 0
-                                || !(param.args[0] instanceof MotionEvent)) {
-                            return;
-                        }
-                        View view = (View) param.thisObject;
-                        if (!owns(view)) {
-                            return;
-                        }
-                        if (tap(view, (MotionEvent) param.args[0])) {
-                            param.setResult(Boolean.TRUE);
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-            });
-            XposedBridge.hookAllMethods(ViewGroup.class, "onInterceptTouchEvent", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    try {
-                        if (!(param.thisObject instanceof ViewGroup)) {
-                            return;
-                        }
-                        ViewGroup group = (ViewGroup) param.thisObject;
-                        String name = group.getClass().getName();
-                        if (!name.contains("eyguard") && !name.contains("fford") && !name.contains("ock")) {
-                            return;
-                        }
-                        int count = group.getChildCount();
-                        for (int i = 0; i < count && i < 8; i++) {
-                            if (owns(group.getChildAt(i))) {
-                                param.setResult(Boolean.FALSE);
-                                return;
-                            }
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-            });
-            XposedBridge.log((String) "SettingsPlus: левая кнопка блокировки");
+            XposedBridge.log((String) "SettingsPlus: левая кнопка блокировки, только значок");
         } catch (Throwable t) {
             XposedBridge.log((String) ("SettingsPlus: кнопка блокировки не встала: " + t));
         }
@@ -152,7 +90,6 @@ public final class LockLeft {
         if (!owns(view)) {
             return;
         }
-        arm(view);
         Drawable drawable = icon(view.getContext());
         if (drawable == null || view.getDrawable() == drawable) {
             return;

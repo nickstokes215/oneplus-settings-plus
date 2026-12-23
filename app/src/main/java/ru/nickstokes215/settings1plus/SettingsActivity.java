@@ -480,7 +480,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "zen", "cast", "side", "alias", "lock", "grant", "idle", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "lock", "grant", "idle", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -496,7 +496,6 @@ public class SettingsActivity extends Activity {
         if ("ticker".equals(id)) return "Тикер";
         if ("traffic".equals(id)) return "Мобильный трафик";
         if ("shade".equals(id)) return "Дата в шторке";
-        if ("zen".equals(id)) return "Не беспокоить";
         if ("cast".equals(id)) return "Трансляция экрана";
         if ("side".equals(id)) return "Боковая панель";
         if ("alias".equals(id)) return "Имена и значки";
@@ -541,9 +540,6 @@ public class SettingsActivity extends Activity {
         }
         if (rawOrder && raw.indexOf("shade") < 0) {
             placeAfter(order, "traffic", "shade");
-        }
-        if (rawOrder && raw.indexOf("zen") < 0) {
-            placeAfter(order, "shade", "zen");
         }
         if (rawOrder && raw.indexOf("side") < 0) {
             placeAfter(order, "cast", "side");
@@ -610,7 +606,6 @@ public class SettingsActivity extends Activity {
         if ("ticker".equals(id)) return tickerCard();
         if ("traffic".equals(id)) return trafficCard();
         if ("shade".equals(id)) return shadeDateCard();
-        if ("zen".equals(id)) return zenCard();
         if ("cast".equals(id)) return castCard();
         if ("side".equals(id)) return sideCard();
         if ("alias".equals(id)) return aliasCard();
@@ -2987,27 +2982,6 @@ public class SettingsActivity extends Activity {
         return card;
     }
 
-    private LinearLayout zenCard() {
-        LinearLayout card = card();
-        card.addView(label("Звук"));
-        card.addView(title("Не беспокоить", 20, true));
-        card.addView(body("Над маленькой панелью громкости, не в нижнем ряду. Круглая кнопка того же вида. Одно нажатие включает режим, второе отключает. После смены нажми «Интерфейс»."));
-        boolean on = !"0".equals(TargetStore.get(this, VolumeZen.KEY, "1"));
-        Switch toggle = new Switch(this);
-        toggle.setChecked(on);
-        toggle.setText(on ? "Кнопка на громкости" : "Кнопка спрятана");
-        toggle.setTextColor(titleColor);
-        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        toggle.setPadding(0, dp(8), 0, 0);
-        toggle.setOnCheckedChangeListener((button, checked) -> {
-            TargetStore.put(this, VolumeZen.KEY, checked ? "1" : "0");
-            PrefsBus.send(this);
-            toggle.setText(checked ? "Кнопка на громкости" : "Кнопка спрятана");
-        });
-        card.addView(toggle, topGap());
-        return card;
-    }
-
     private LinearLayout aliasCard() {
         LinearLayout card = card();
         card.addView(label("Приложения"));
@@ -3023,7 +2997,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Экран блокировки"));
         card.addView(title("Левая кнопка", 20, true));
-        card.addView(body("Справа остаётся камера. Слева можно поставить Телефон от Google или любое приложение и свой значок. После смены нажми «Интерфейс» внизу."));
+        card.addView(body("Справа остаётся камера. Значок слева можно сменить на трубку или на свой рисунок. Само нажатие остаётся системным: OxygenOS не отдаёт эту кнопку как обычный клик, чужой перехват делал её мёртвой. После смены значка нажми «Интерфейс»."));
         Button open = button("Настроить кнопку", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, LockButtonActivity.class)));
         card.addView(open, topGap());
@@ -3034,7 +3008,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Приложения"));
         card.addView(title("Права", 20, true));
-        card.addView(body("Один раз выдаёт доверенным приложениям обычные разрешения и специальный доступ. Здесь же снимается энергосбережение: без ограничений в фоне, не умный режим. После кнопки будет видно, что не встало."));
+        card.addView(body("Один раз выдаёт доверенным приложениям обычные разрешения и то, что appops принимает. Галочка на странице OxygenOS может не встать: часть типов система запрещает менять. Белый список батареи Android ставится отдельно от страницы «Энергосбережение»."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, GrantActivity.class)));
         card.addView(open, topGap());
