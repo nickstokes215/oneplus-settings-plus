@@ -2,6 +2,7 @@
 <resources>
     <!-- Область по умолчанию в LSPosed. -->
     <string-array name="xposed_scope">
+        <item>android</item>
         <item>com.android.settings</item>
         <item>com.android.settings.intelligence</item>
         <item>com.android.launcher</item>

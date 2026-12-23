@@ -16,6 +16,9 @@ import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -33,28 +36,26 @@ public final class GrantActivity extends Activity {
     public static final String KEY = "grant_pkgs";
     public static final String BATTERY = "grant_battery";
 
-    /** Пакетный режим. Список «специальный доступ» читает его, uid-режим рядом ломает ответ. */
-    private static final String[][] PKG_OPS = {
-            {"android:write_settings", "WRITE_SETTINGS"},
-            {"android:get_usage_stats", "GET_USAGE_STATS"},
-            {"android:system_alert_window", "SYSTEM_ALERT_WINDOW"},
-            {"android:request_install_packages", "REQUEST_INSTALL_PACKAGES"},
-            {"android:access_notifications", "ACCESS_NOTIFICATIONS"},
-            {"android:sms_financial_transactions", "SMS_FINANCIAL_TRANSACTIONS"},
-            {"android:start_foreground", "START_FOREGROUND"},
-            {"android:picture_in_picture", "PICTURE_IN_PICTURE"},
-            {"android:change_wifi_state", "CHANGE_WIFI_STATE"}
-    };
-
-    /** Uid-режим. Будильник, все файлы, полный экран, включение экрана, всплывающие окна в фоне. */
-    private static final String[][] UID_OPS = {
-            {"android:manage_external_storage", "MANAGE_EXTERNAL_STORAGE"},
-            {"android:schedule_exact_alarm", "SCHEDULE_EXACT_ALARM"},
-            {"android:use_full_screen_intent", "USE_FULL_SCREEN_INTENT"},
-            {"android:turn_screen_on", "TURN_SCREEN_ON"},
-            {"android:manage_media", "MANAGE_MEDIA"},
-            {"android:interact_across_profiles", "INTERACT_ACROSS_PROFILES"},
-            {"android:system_exempt_from_activity_bg_start_restriction", "SYSTEM_EXEMPT_FROM_ACTIVITY_BG_START_RESTRICTION"}
+    /** Короткое имя, длинное имя, разрешение. Прочерк — разрешения нет, только appop. */
+    private static final String[][] OPS = {
+            {"WRITE_SETTINGS", "android:write_settings", "android.permission.WRITE_SETTINGS"},
+            {"GET_USAGE_STATS", "android:get_usage_stats", "android.permission.PACKAGE_USAGE_STATS"},
+            {"SYSTEM_ALERT_WINDOW", "android:system_alert_window", "android.permission.SYSTEM_ALERT_WINDOW"},
+            {"REQUEST_INSTALL_PACKAGES", "android:request_install_packages", "android.permission.REQUEST_INSTALL_PACKAGES"},
+            {"ACCESS_NOTIFICATIONS", "android:access_notifications", "android.permission.ACCESS_NOTIFICATIONS"},
+            {"SMS_FINANCIAL_TRANSACTIONS", "android:sms_financial_transactions", "android.permission.SMS_FINANCIAL_TRANSACTIONS"},
+            {"START_FOREGROUND", "android:start_foreground", "-"},
+            {"PICTURE_IN_PICTURE", "android:picture_in_picture", "android.permission.PICTURE_IN_PICTURE"},
+            {"CHANGE_WIFI_STATE", "android:change_wifi_state", "android.permission.CHANGE_WIFI_STATE"},
+            {"MANAGE_EXTERNAL_STORAGE", "android:manage_external_storage", "android.permission.MANAGE_EXTERNAL_STORAGE"},
+            {"SCHEDULE_EXACT_ALARM", "android:schedule_exact_alarm", "android.permission.SCHEDULE_EXACT_ALARM"},
+            {"USE_FULL_SCREEN_INTENT", "android:use_full_screen_intent", "android.permission.USE_FULL_SCREEN_INTENT"},
+            {"TURN_SCREEN_ON", "android:turn_screen_on", "android.permission.TURN_SCREEN_ON"},
+            {"MANAGE_MEDIA", "android:manage_media", "android.permission.MANAGE_MEDIA"},
+            {"INTERACT_ACROSS_PROFILES", "android:interact_across_profiles", "android.permission.INTERACT_ACROSS_PROFILES"},
+            {"SYSTEM_EXEMPT_FROM_ACTIVITY_BG_START_RESTRICTION", "android:system_exempt_from_activity_bg_start_restriction", "-"},
+            {"RUN_IN_BACKGROUND", "android:run_in_background", "-"},
+            {"RUN_ANY_IN_BACKGROUND", "android:run_any_in_background", "-"}
     };
 
     private static final String[] EXTRA = {
@@ -77,6 +78,10 @@ public final class GrantActivity extends Activity {
     private final HashSet<String> picked = new HashSet<String>();
     private ListView list;
     private BaseAdapter adapter;
+    private TextView term;
+    private ScrollView termScroll;
+    private final StringBuilder termLog = new StringBuilder();
+    private boolean granting;
     private boolean showSystem = true;
     private String query = "";
 
@@ -84,6 +89,10 @@ public final class GrantActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Look.apply(this);
+        if (!"1".equals(TargetStore.get(this, "grant_cleared_373", ""))) {
+            TargetStore.put(this, KEY, "");
+            TargetStore.put(this, "grant_cleared_373", "1");
+        }
         loadPicked();
         int pad = dp(16);
         LinearLayout root = new LinearLayout(this);
@@ -91,7 +100,7 @@ public final class GrantActivity extends Activity {
         root.setBackgroundColor(Look.bg);
         root.setPadding(pad, pad, pad, 0);
         root.addView(text("Права", 22, true, Look.text));
-        TextView lead = text("Отметь приложения, которым доверяешь, включая системные. Кнопка выдаёт обычные разрешения и специальный доступ: настройки, статистику, все файлы, поверх окон, всплывающие окна в фоне, будильники, полный экран, включение экрана, Wi-Fi, уведомления. Запуск NFC-меткой система командой не отдаёт. В конце будет, что именно не встало.", 13, false, Look.body);
+        TextView lead = text("Отметь приложения, которым доверяешь. Старые галочки сняты, «Снять все галочки» очищает список снова. Команды идут в окне ниже. Специальный доступ ставится из системного процесса, затем запасными командами root. Если мост молчит, на пару секунд откроются Настройки. NFC-метка по-прежнему только вручную.", 13, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(8));
         root.addView(lead);
         Switch system = toggle("Показывать системные", showSystem);
@@ -113,11 +122,43 @@ public final class GrantActivity extends Activity {
         root.addView(search);
         Button run = button("Выдать выбранным");
         run.setOnClickListener(v -> grant());
-        LinearLayout.LayoutParams runLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        runLp.topMargin = dp(8);
-        runLp.bottomMargin = dp(8);
-        root.addView(run, runLp);
+        Button clear = button("Снять все галочки");
+        clear.setTextColor(Look.text);
+        GradientDrawable clearBg = new GradientDrawable();
+        clearBg.setColor(Look.card);
+        clearBg.setCornerRadius(dp(24));
+        clear.setBackground(clearBg);
+        clear.setOnClickListener(v -> {
+            picked.clear();
+            save();
+            show();
+            appendTerm("Галочки сняты.\n");
+        });
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        half.topMargin = dp(8);
+        half.bottomMargin = dp(8);
+        LinearLayout.LayoutParams halfGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        halfGap.topMargin = dp(8);
+        halfGap.bottomMargin = dp(8);
+        halfGap.leftMargin = dp(8);
+        actions.addView(run, half);
+        actions.addView(clear, halfGap);
+        root.addView(actions);
+        term = new TextView(this);
+        term.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        term.setTypeface(Typeface.MONOSPACE);
+        term.setTextColor(Color.parseColor("#D7E6D4"));
+        term.setText("Ждёт команду.\n");
+        termScroll = new ScrollView(this);
+        termScroll.setBackgroundColor(Color.parseColor("#121410"));
+        termScroll.setPadding(dp(8), dp(8), dp(8), dp(8));
+        termScroll.addView(term);
+        LinearLayout.LayoutParams termLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(176));
+        termLp.bottomMargin = dp(8);
+        root.addView(termScroll, termLp);
         list = new ListView(this);
         list.setDividerHeight(0);
         adapter = new BaseAdapter() {
@@ -227,80 +268,122 @@ public final class GrantActivity extends Activity {
     }
 
     private void grant() {
+        if (granting) {
+            return;
+        }
         if (picked.size() == 0) {
             Toast.makeText(this, "Сначала отметь приложения", Toast.LENGTH_SHORT).show();
             return;
         }
+        granting = true;
+        termLog.setLength(0);
+        term.setText("");
         boolean battery = !"0".equals(TargetStore.get(this, BATTERY, "1"));
         String script = script(battery);
-        Toast.makeText(this, "Выдаю права…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            String out = execRoot(script);
-            runOnUiThread(() -> showResult(out, battery));
+            String error = execRoot(script);
+            runOnUiThread(() -> {
+                granting = false;
+                if (error != null) {
+                    appendTerm(error + "\n");
+                }
+            });
         }).start();
     }
 
-    private void showResult(String out, boolean battery) {
-        String message;
-        if (out == null || out.startsWith("ROOT_FAIL")) {
-            message = out == null
-                    ? "Root не дан. Разреши «Настройки 1+» в KernelSU."
-                    : out.replace("ROOT_FAIL\n", "Root не дан. Разреши «Настройки 1+» в KernelSU.\n");
-        } else {
-            String result = "";
-            StringBuilder fails = new StringBuilder();
-            boolean batteryOk = false;
-            String[] lines = out.split("\n");
-            for (int i = 0; i < lines.length; i++) {
-                String line = lines[i].trim();
-                if (line.startsWith("RESULT ")) {
-                    result = line.substring(7);
-                } else if (line.startsWith("FAIL ") && fails.length() < 900) {
-                    fails.append(line.substring(5)).append('\n');
-                } else if (line.startsWith("BATTERY ") && line.endsWith(" ok")) {
-                    batteryOk = true;
-                }
-            }
-            StringBuilder msg = new StringBuilder();
-            msg.append(result.length() == 0 ? "Команды отработали." : result);
-            if (battery) {
-                msg.append('\n');
-                msg.append(batteryOk
-                        ? "Батарея: без ограничений, не умный режим."
-                        : "Батарея: белый список не подтвердился.");
-            }
-            if (fails.length() == 0) {
-                msg.append("\nСпециальный доступ записан. Открой список заново: страница могла держать старое состояние.");
-            } else {
-                msg.append("\nНе встало:\n").append(fails);
-            }
-            message = msg.toString();
+    private void appendTerm(String chunk) {
+        if (chunk == null || chunk.length() == 0 || term == null) {
+            return;
         }
-        new android.app.AlertDialog.Builder(this)
-                .setMessage(message)
-                .setPositiveButton("Понятно", null)
-                .show();
+        termLog.append(chunk);
+        if (termLog.length() > 16000) {
+            termLog.delete(0, termLog.length() - 12000);
+        }
+        term.setText(termLog.toString());
+        termScroll.post(() -> termScroll.fullScroll(View.FOCUS_DOWN));
     }
 
     private String script(boolean battery) {
         StringBuilder out = new StringBuilder();
-        out.append("ok=0\n");
-        out.append("bad=0\n");
-        out.append("say() { if [ \"$bad\" -lt 14 ]; then echo \"FAIL $*\"; fi; bad=$((bad+1)); }\n");
-        out.append("mark() {\n");
+        out.append("ok=0\nbad=0\nsysdead=0\nseq=0\n");
+        out.append("echo \"id $(id 2>/dev/null)\"\n");
+        out.append("echo \"ctx $(id -Z 2>/dev/null || true)\"\n");
+        out.append("hitone() {\n");
         out.append("  got=$(cmd appops get --user 0 \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
-        out.append("  case \"$got\" in *allow*) ok=$((ok+1)); return;; esac\n");
-        out.append("  got=$(cmd appops get --user 0 \"$1\" \"$3\" 2>&1 | tr '\\n' ' ')\n");
-        out.append("  case \"$got\" in *allow*) ok=$((ok+1)); return;; esac\n");
-        out.append("  say \"$1 $3 $got\"\n");
+        out.append("  ugot=$(cmd appops get --user 0 --uid \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
+        out.append("  case \"$ugot\" in *\"Uid mode: $2: allow\"*|*\"Uid mode:$2: allow\"*|*\"Uid mode: $2:allow\"*) return 0;; esac\n");
+        out.append("  case \"$got\" in *\"Uid mode: $2: allow\"*|*\"Uid mode:$2: allow\"*) return 0;; esac\n");
+        out.append("  stripped=$(printf '%s' \"$got $ugot\" | sed \"s/[Dd]efault mode: *$2: *[A-Za-z]*//g\")\n");
+        out.append("  case \"$stripped\" in *\"$2: allow\"*|*\"" + "$2:allow\"*) return 0;; esac\n");
+        out.append("  return 1\n");
         out.append("}\n");
-        out.append("pkgop() {\n");
-        out.append("  cmd appops set --user 0 \"$1\" \"$2\" allow >/dev/null 2>&1 || cmd appops set --user 0 \"$1\" \"$3\" allow >/dev/null 2>&1 || true\n");
-        out.append("  mark \"$1\" \"$2\" \"$3\"\n");
+        out.append("hit() {\n");
+        out.append("  hitone \"$1\" \"$2\" && return 0\n");
+        out.append("  if [ -n \"$3\" ] && [ \"$3\" != \"-\" ]; then hitone \"$1\" \"$3\" && return 0; fi\n");
+        out.append("  return 1\n");
         out.append("}\n");
-        out.append("uidop() {\n");
-        out.append("  cmd appops set --user 0 --uid \"$1\" \"$2\" allow >/dev/null 2>&1 || cmd appops set --user 0 --uid \"$1\" \"$3\" allow >/dev/null 2>&1 || true\n");
-        out.append("  mark \"$1\" \"$2\" \"$3\"\n");
+        out.append("runtry() {\n");
+        out.append("  echo \"+ $*\"\n");
+        out.append("  out=$(\"$@\" 2>&1) || true\n");
+        out.append("  if [ -n \"$out\" ]; then echo \"$out\" | head -n 3; fi\n");
+        out.append("}\n");
+        out.append("ask() {\n");
+        out.append("  if [ \"$sysdead\" = 1 ]; then return 1; fi\n");
+        out.append("  seq=$((seq+1))\n");
+        out.append("  settings put global s1p_grant_out WAIT\n");
+        out.append("  echo \"+ system $*\"\n");
+        out.append("  settings put global s1p_grant \"$* allow $seq\"\n");
+        out.append("  i=0\n");
+        out.append("  while [ \"$i\" -lt 24 ]; do\n");
+        out.append("    got=$(settings get global s1p_grant_out 2>/dev/null)\n");
+        out.append("    case \"$got\" in OK*\" $seq\") echo \"  $got\"; return 0;; ERR*) echo \"  $got\"; return 1;; esac\n");
+        out.append("    i=$((i+1))\n");
+        out.append("    sleep 0.15\n");
+        out.append("  done\n");
+        out.append("  echo \"  system нет ответа. В LSPosed отметь android и перезагрузи телефон.\"\n");
+        out.append("  sysdead=1\n");
+        out.append("  return 1\n");
+        out.append("}\n");
+        out.append("echo \"+ проверка моста\"\n");
+        out.append("ask PING x x\n");
+        out.append("if [ \"$sysdead\" = 1 ]; then\n");
+        out.append("  echo \"+ перезапуск Настроек, чтобы мост загрузился\"\n");
+        out.append("  am force-stop com.android.settings >/dev/null 2>&1 || true\n");
+        out.append("  if am start -a android.settings.SETTINGS >/dev/null 2>&1; then\n");
+        out.append("    sleep 2\n");
+        out.append("    sysdead=0\n");
+        out.append("    ask PING x x\n");
+        out.append("    input keyevent 4 >/dev/null 2>&1 || true\n");
+        out.append("  fi\n");
+        out.append("fi\n");
+        out.append("force() {\n");
+        out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
+        out.append("  ask SET \"$1\" \"$2\" \"$3\" \"$4\"\n");
+        out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
+        out.append("  if [ \"$4\" != \"-\" ]; then ask GRANT \"$1\" \"$4\"; fi\n");
+        out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
+        out.append("  runtry cmd appops set --user 0 \"$1\" \"$2\" allow\n");
+        out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
+        out.append("  runtry cmd appops set --user 0 --uid \"$1\" \"$2\" allow\n");
+        out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
+        out.append("  runtry cmd appops set --user 0 \"$1\" \"$3\" allow\n");
+        out.append("  runtry cmd appops set --user 0 --uid \"$1\" \"$3\" allow\n");
+        out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
+        out.append("  runtry appops set \"$1\" \"$2\" allow\n");
+        out.append("  runtry appops set --uid \"$1\" \"$2\" allow\n");
+        out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
+        out.append("  runtry su 1000 -c \"cmd appops set --user 0 --uid $1 $2 allow\"\n");
+        out.append("  runtry su 1000 -c \"cmd appops set --user 0 $1 $3 allow\"\n");
+        out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
+        out.append("  runtry runcon u:r:shell:s0 cmd appops set --user 0 --uid \"$1\" \"$2\" allow\n");
+        out.append("  runtry su --context u:r:shell:s0 -c \"cmd appops set --user 0 --uid $1 $2 allow\"\n");
+        out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
+        out.append("  if [ \"$4\" != \"-\" ]; then runtry pm grant --user 0 \"$1\" \"$4\"; fi\n");
+        out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
+        out.append("  left=$(cmd appops get --user 0 \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
+        out.append("  uleft=$(cmd appops get --user 0 --uid \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
+        out.append("  echo \"FAIL $1 $2 $left | uid $uleft\"\n");
+        out.append("  bad=$((bad+1))\n");
         out.append("}\n");
         PackageManager pm = getPackageManager();
         for (String pkg : picked) {
@@ -318,17 +401,17 @@ public final class GrantActivity extends Activity {
                     if (!safePerm(perm)) {
                         continue;
                     }
-                    out.append("pm grant --user 0 ").append(pkg).append(' ').append(perm).append(" >/dev/null 2>&1 || true\n");
+                    out.append("out=$(pm grant --user 0 ").append(pkg).append(' ').append(perm)
+                            .append(" 2>&1) || true\n");
+                    out.append("if [ -n \"$out\" ]; then echo \"pm ").append(pkg).append(' ')
+                            .append(perm).append("\"; echo \"$out\" | head -n 2; fi\n");
                 }
             }
-            for (int i = 0; i < EXTRA.length; i++) {
-                out.append("pm grant --user 0 ").append(pkg).append(' ').append(EXTRA[i]).append(" >/dev/null 2>&1 || true\n");
-            }
-            for (int i = 0; i < PKG_OPS.length; i++) {
-                out.append("pkgop ").append(pkg).append(' ').append(PKG_OPS[i][0]).append(' ').append(PKG_OPS[i][1]).append('\n');
-            }
-            for (int i = 0; i < UID_OPS.length; i++) {
-                out.append("uidop ").append(pkg).append(' ').append(UID_OPS[i][0]).append(' ').append(UID_OPS[i][1]).append('\n');
+            for (int i = 0; i < OPS.length; i++) {
+                out.append("force ").append(pkg).append(' ')
+                        .append(OPS[i][0]).append(' ')
+                        .append(OPS[i][1]).append(' ')
+                        .append(OPS[i][2]).append('\n');
             }
             if (info != null && info.services != null) {
                 for (int i = 0; i < info.services.length; i++) {
@@ -339,6 +422,7 @@ public final class GrantActivity extends Activity {
                         continue;
                     }
                     String component = pkg + "/" + service.name;
+                    out.append("echo \"+ listener ").append(component).append("\"\n");
                     out.append("cur=$(settings get secure enabled_notification_listeners); ");
                     out.append("if [ \"$cur\" = \"null\" ]; then cur=\"\"; fi; ");
                     out.append("case \":$cur:\" in *:")
@@ -349,15 +433,13 @@ public final class GrantActivity extends Activity {
                 }
             }
             if (battery) {
-                // exempted — это «без ограничений». active — тот самый умный режим, его ставить нельзя.
-                out.append("cmd appops set --user 0 ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1 || true\n");
-                out.append("cmd appops set --user 0 ").append(pkg).append(" RUN_IN_BACKGROUND allow >/dev/null 2>&1 || true\n");
-                out.append("cmd appops set --user 0 ").append(pkg).append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore >/dev/null 2>&1 || true\n");
+                out.append("echo \"+ батарея ").append(pkg).append("\"\n");
                 out.append("dumpsys deviceidle whitelist +").append(pkg).append(" >/dev/null 2>&1 || true\n");
                 out.append("cmd deviceidle whitelist +").append(pkg).append(" >/dev/null 2>&1 || true\n");
                 out.append("am set-standby-bucket --user 0 ").append(pkg).append(" exempted >/dev/null 2>&1 || true\n");
                 out.append("wl=$(dumpsys deviceidle whitelist 2>/dev/null)\n");
-                out.append("case \"$wl\" in *").append(pkg).append("*) echo \"BATTERY ").append(pkg).append(" ok\";; *) say \"battery ").append(pkg).append("\";; esac\n");
+                out.append("case \"$wl\" in *").append(pkg).append("*) echo \"BATTERY ").append(pkg)
+                        .append(" ok\";; *) echo \"FAIL battery ").append(pkg).append("\";; esac\n");
             }
         }
         out.append("echo \"RESULT встало $ok, не встало $bad\"\n");
@@ -429,16 +511,14 @@ public final class GrantActivity extends Activity {
         for (int i = 0; i < bins.length; i++) {
             try {
                 Process process = new ProcessBuilder(bins[i]).redirectErrorStream(true).start();
-                StringBuilder log = new StringBuilder();
                 Thread reader = new Thread(() -> {
                     try {
-                        byte[] buf = new byte[2048];
+                        byte[] buf = new byte[1024];
                         java.io.InputStream in = process.getInputStream();
                         int n;
                         while ((n = in.read(buf)) >= 0) {
-                            if (log.length() < 12000) {
-                                log.append(new String(buf, 0, n, StandardCharsets.UTF_8));
-                            }
+                            String chunk = new String(buf, 0, n, StandardCharsets.UTF_8);
+                            runOnUiThread(() -> appendTerm(chunk));
                         }
                     } catch (Throwable ignored) {
                     }
@@ -457,14 +537,14 @@ public final class GrantActivity extends Activity {
                     continue;
                 }
                 if (process.exitValue() == 0) {
-                    return log.toString();
+                    return null;
                 }
-                details.append(bins[i]).append(" код ").append(process.exitValue()).append('\n').append(log);
+                details.append(bins[i]).append(" код ").append(process.exitValue()).append('\n');
             } catch (Throwable t) {
                 details.append(bins[i]).append(": нет\n");
             }
         }
-        return "ROOT_FAIL\n" + details;
+        return "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details;
     }
 
     private Switch toggle(String label, boolean on) {

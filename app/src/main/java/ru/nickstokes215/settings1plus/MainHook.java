@@ -173,6 +173,13 @@ IXposedHookZygoteInit {
         boolean bl4 = bl = "com.android.launcher".equals(string)
                 || "com.oplus.launcher".equals(string)
                 || "com.oplus.uxdesign".equals(string);
+        if ("android".equals(string)) {
+            try {
+                GrantBridge.install();
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
         boolean perms = "com.google.android.permissioncontroller".equals(string)
                 || "com.android.permissioncontroller".equals(string)
                 || "com.oplus.securitypermission".equals(string);
@@ -181,6 +188,12 @@ IXposedHookZygoteInit {
         if (bl2 || perms || battery || safeCenter) {
             try {
                 IdleDup.install(loadPackageParam.classLoader);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (bl2 || perms) {
+            try {
+                GrantBridge.install();
             } catch (Throwable ignored) {
             }
         }
