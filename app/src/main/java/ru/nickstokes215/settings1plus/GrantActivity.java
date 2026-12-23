@@ -102,7 +102,7 @@ public final class GrantActivity extends Activity {
         root.setBackgroundColor(Look.bg);
         root.setPadding(pad, pad, pad, 0);
         root.addView(text("Права", 22, true, Look.text));
-        TextView lead = text("Отметь приложения, которым доверяешь. «ОК» и VERIFY OK — это режим appops, не галочка на странице OxygenOS. VERIFY FAIL — галочки нет, режим default. SKIP — система прямо запретила менять этот тип. Батарея в логе — белый список Android. Страница «Энергосбережение» OxygenOS живёт отдельно, её этот список не переключает.", 13, false, Look.body);
+        TextView lead = text("Отметь приложения и нажми «Выдать выбранным». Красные кнопки выдают права. Серо-синие внизу — только диагностика, права они не меняют.", 13, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(8));
         root.addView(lead);
         Switch system = toggle("Показывать системные", showSystem);
@@ -148,54 +148,6 @@ public final class GrantActivity extends Activity {
         actions.addView(run, half);
         actions.addView(clear, halfGap);
         root.addView(actions);
-        term = new TextView(this);
-        term.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        term.setTypeface(Typeface.MONOSPACE);
-        term.setTextColor(Color.parseColor("#D7E6D4"));
-        term.setText("Ждёт команду.\n");
-        termScroll = new ScrollView(this);
-        termScroll.setBackgroundColor(Color.parseColor("#121410"));
-        termScroll.setPadding(dp(8), dp(8), dp(8), dp(8));
-        termScroll.addView(term);
-        LinearLayout.LayoutParams termLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(260));
-        termLp.topMargin = dp(8);
-        termLp.bottomMargin = dp(14);
-        root.addView(termScroll, termLp);
-        Button copy = button("Скопировать лог");
-        copy.setOnClickListener(v -> {
-            String text = termLog.length() == 0 ? term.getText().toString() : termLog.toString();
-            ClipboardManager clips = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (clips != null) {
-                clips.setPrimaryClip(ClipData.newPlainText("settings1plus", text));
-                Toast.makeText(this, "Лог скопирован", Toast.LENGTH_SHORT).show();
-            }
-        });
-        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        copyLp.bottomMargin = dp(12);
-        root.addView(copy, copyLp);
-        Button before = button("Срез батареи");
-        before.setOnClickListener(v -> probe(0));
-        Button afterBtn = button("Что изменилось");
-        afterBtn.setOnClickListener(v -> probe(1));
-        Button textBtn = button("Текст файлов");
-        textBtn.setOnClickListener(v -> probe(2));
-        LinearLayout probeRow = new LinearLayout(this);
-        probeRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams probeHalf = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams probeGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        probeGap.leftMargin = dp(12);
-        probeRow.addView(before, probeHalf);
-        probeRow.addView(afterBtn, probeGap);
-        LinearLayout.LayoutParams probeRowLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        probeRowLp.bottomMargin = dp(12);
-        root.addView(probeRow, probeRowLp);
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        textLp.bottomMargin = dp(12);
-        root.addView(textBtn, textLp);
         list = new ListView(this);
         list.setDividerHeight(0);
         adapter = new BaseAdapter() {
@@ -243,6 +195,54 @@ public final class GrantActivity extends Activity {
         list.setAdapter(adapter);
         root.addView(list, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        TextView diag = text("Диагностика. Сюда смотри, если что-то не встало, и присылай лог. «Скопировать лог» кладёт весь текст в буфер обмена. «Срез батареи» только запоминает файлы. Потом вручную переключи тумблер энергосбережения и нажми «Что изменилось»: покажет, какой файл сменился. «Текст файлов» печатает эти XML. Для обычной выдачи прав эти кнопки не нужны.", 12, false, Look.muted);
+        diag.setPadding(0, dp(10), 0, dp(6));
+        root.addView(diag);
+        term = new TextView(this);
+        term.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        term.setTypeface(Typeface.MONOSPACE);
+        term.setTextColor(Color.parseColor("#D7E6D4"));
+        term.setText("Ждёт команду.\n");
+        termScroll = new ScrollView(this);
+        termScroll.setBackgroundColor(Color.parseColor("#121410"));
+        termScroll.setPadding(dp(8), dp(8), dp(8), dp(8));
+        termScroll.addView(term);
+        LinearLayout.LayoutParams termLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(112));
+        root.addView(termScroll, termLp);
+        Button copy = quiet("Скопировать лог");
+        copy.setOnClickListener(v -> {
+            String text = termLog.length() == 0 ? term.getText().toString() : termLog.toString();
+            ClipboardManager clips = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clips != null) {
+                clips.setPrimaryClip(ClipData.newPlainText("settings1plus", text));
+                Toast.makeText(this, "Лог скопирован", Toast.LENGTH_SHORT).show();
+            }
+        });
+        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        copyLp.topMargin = dp(8);
+        copyLp.bottomMargin = dp(8);
+        root.addView(copy, copyLp);
+        Button before = quiet("Срез батареи");
+        before.setOnClickListener(v -> probe(0));
+        Button afterBtn = quiet("Что изменилось");
+        afterBtn.setOnClickListener(v -> probe(1));
+        Button textBtn = quiet("Текст файлов");
+        textBtn.setOnClickListener(v -> probe(2));
+        LinearLayout probeRow = new LinearLayout(this);
+        probeRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams probeHalf = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams probeGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        probeGap.leftMargin = dp(8);
+        probeRow.addView(before, probeHalf);
+        probeRow.addView(afterBtn, probeGap);
+        root.addView(probeRow);
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        textLp.topMargin = dp(8);
+        textLp.bottomMargin = dp(8);
+        root.addView(textBtn, textLp);
         setContentView(root);
         Screen.apply(this, root);
         search.addTextChangedListener(new android.text.TextWatcher() {
@@ -832,6 +832,22 @@ public final class GrantActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Look.accent);
         bg.setCornerRadius(dp(24));
+        view.setBackground(bg);
+        return view;
+    }
+
+    /** Не красная: это не выдача прав, а разведка. */
+    private Button quiet(String label) {
+        Button view = new Button(this);
+        view.setAllCaps(false);
+        view.setText(label);
+        view.setTextColor(0xFFD6E4FF);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        view.setMinHeight(dp(40));
+        view.setMinimumHeight(dp(40));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF243044);
+        bg.setCornerRadius(dp(20));
         view.setBackground(bg);
         return view;
     }
