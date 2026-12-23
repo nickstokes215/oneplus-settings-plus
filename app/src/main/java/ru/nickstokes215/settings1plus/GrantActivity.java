@@ -59,7 +59,8 @@ public final class GrantActivity extends Activity {
             {"RUN_IN_BACKGROUND", "android:run_in_background", "-"},
             {"RUN_ANY_IN_BACKGROUND", "android:run_any_in_background", "-"},
             {"ACCESS_RESTRICTED_SETTINGS", "android:access_restricted_settings", "-"},
-            {"RUN_USER_INITIATED_JOBS", "android:run_user_initiated_jobs", "android.permission.RUN_USER_INITIATED_JOBS"}
+            {"RUN_USER_INITIATED_JOBS", "android:run_user_initiated_jobs", "android.permission.RUN_USER_INITIATED_JOBS"},
+            {"BACKGROUND_START_ACTIVITY", "BACKGROUND_START_ACTIVITY", "-"}
     };
 
     private static final String[] EXTRA = {
@@ -709,7 +710,7 @@ public final class GrantActivity extends Activity {
         out.append("echo \"WHY энергосбережение: белый список Android страница OxygenOS не читает. Тумблер живёт в XML /data/oplus/os/battery. Дописываем пакет в те же файлы, заводские списки не трогаем.\"\n");
         out.append("echo \"+ службы батареи и фона\"\n");
         out.append("service list 2>/dev/null | grep -iE 'oplus|hans|athena|battery|power' | head -n 20\n");
-        out.append("echo \"NOTE всплывающие окна из фона этой командой не включаю. alert_permission_apps.xml — заводской фильтр чужих приложений, не этот тумблер. Где он лежит, покажет «Срез окон» и «Дифф окон».\"\n");
+        out.append("echo \"NOTE всплывающие окна из фона на этом телефоне — режим BACKGROUND_START_ACTIVITY. Дифф ручного тумблера сменил его с ignore на allow. XML не трогаю.\"\n");
         PackageManager pm = getPackageManager();
         ArrayList<String> pkgs = new ArrayList<String>(picked);
         boolean dropped = false;
