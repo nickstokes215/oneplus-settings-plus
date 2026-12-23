@@ -65,16 +65,22 @@ public final class ActionSize {
             return;
         }
         int modeDp = minDp();
-        // Свёрнутая карточка кнопок не показывает. Не трогаем её на каждом кадре прокрутки.
-        if (modeDp <= 0 || row.getWidth() <= 0 || row.getHeight() < px(row, 24) || !row.isShown()) {
+        boolean light = lightPace();
+        // Лёгкий режим пропускает свёрнутые и невидимые ряды: шторка не считает их на каждом кадре.
+        if (modeDp <= 0 || row.getWidth() <= 0 || row.getHeight() <= 0) {
+            return;
+        }
+        if (light && (row.getHeight() < px(row, 24) || !row.isShown())) {
             return;
         }
         if (incomingCall(row)) {
             return;
         }
-        View host = findCard(row);
-        if (host != null && host != row && !expanded(host)) {
-            return;
+        if (light) {
+            View host = findCard(row);
+            if (host != null && host != row && !expanded(host)) {
+                return;
+            }
         }
         int count = 0;
         for (int i = 0; i < row.getChildCount(); i++) {
@@ -265,7 +271,10 @@ public final class ActionSize {
                         if (!(param.getResult() instanceof Integer) || !(param.thisObject instanceof View)) {
                             return;
                         }
-                        if (minDp() <= 0 || !expanded(param.thisObject) || incomingCall((View) param.thisObject)) {
+                        if (minDp() <= 0 || incomingCall((View) param.thisObject)) {
+                            return;
+                        }
+                        if (lightPace() && !expanded(param.thisObject)) {
                             return;
                         }
                         int extra = px((View) param.thisObject, padDp());
@@ -281,6 +290,9 @@ public final class ActionSize {
     /** Входящий звонок: кнопки «Ответить» и «Отклонить» остаются системной высоты.
      *  Ответ кэшируется на виде вместе с записью уведомления, чтобы прокрутка шторки не ходила в отражение каждый кадр. */
     private static boolean incomingCall(View start) {
+        if (!lightPace()) {
+            return incomingCallRaw(start);
+        }
         long now = android.os.SystemClock.uptimeMillis();
         Object cached = start.getTag(CALL);
         if (cached instanceof Object[]) {
@@ -611,6 +623,7 @@ public final class ActionSize {
 
     private static int cachedMode = -1;
     private static int cachedSp = Integer.MIN_VALUE;
+    private static boolean cachedLight = true;
     private static long cachedAt;
 
     private static void readPrefs() {
@@ -621,6 +634,13 @@ public final class ActionSize {
         cachedAt = now;
         cachedMode = parse(flag("ntf_action_dp", "48"), 48);
         cachedSp = parse(flag("ntf_action_sp", "0"), 0);
+        cachedLight = !"full".equals(flag("ntf_action_pace", "light"));
+    }
+
+    /** Лёгкий режим — пропуски ради шторки. Полный — каждая карточка, без этих пропусков. */
+    private static boolean lightPace() {
+        readPrefs();
+        return cachedLight;
     }
 
     private static int parse(String raw, int fallback) {
