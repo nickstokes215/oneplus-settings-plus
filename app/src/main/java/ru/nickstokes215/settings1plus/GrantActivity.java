@@ -139,12 +139,12 @@ public final class GrantActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        half.topMargin = dp(8);
-        half.bottomMargin = dp(8);
+        half.topMargin = dp(14);
+        half.bottomMargin = dp(6);
         LinearLayout.LayoutParams halfGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        halfGap.topMargin = dp(8);
-        halfGap.bottomMargin = dp(8);
-        halfGap.leftMargin = dp(8);
+        halfGap.topMargin = dp(14);
+        halfGap.bottomMargin = dp(6);
+        halfGap.leftMargin = dp(12);
         actions.addView(run, half);
         actions.addView(clear, halfGap);
         root.addView(actions);
@@ -158,8 +158,9 @@ public final class GrantActivity extends Activity {
         termScroll.setPadding(dp(8), dp(8), dp(8), dp(8));
         termScroll.addView(term);
         LinearLayout.LayoutParams termLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(176));
-        termLp.bottomMargin = dp(8);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(260));
+        termLp.topMargin = dp(8);
+        termLp.bottomMargin = dp(14);
         root.addView(termScroll, termLp);
         Button copy = button("Скопировать лог");
         copy.setOnClickListener(v -> {
@@ -170,7 +171,10 @@ public final class GrantActivity extends Activity {
                 Toast.makeText(this, "Лог скопирован", Toast.LENGTH_SHORT).show();
             }
         });
-        root.addView(copy);
+        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        copyLp.bottomMargin = dp(12);
+        root.addView(copy, copyLp);
         Button before = button("Срез батареи");
         before.setOnClickListener(v -> probe(0));
         Button afterBtn = button("Что изменилось");
@@ -181,11 +185,17 @@ public final class GrantActivity extends Activity {
         probeRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams probeHalf = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams probeGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        probeGap.leftMargin = dp(8);
+        probeGap.leftMargin = dp(12);
         probeRow.addView(before, probeHalf);
         probeRow.addView(afterBtn, probeGap);
-        root.addView(probeRow);
-        root.addView(textBtn);
+        LinearLayout.LayoutParams probeRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        probeRowLp.bottomMargin = dp(12);
+        root.addView(probeRow, probeRowLp);
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        textLp.bottomMargin = dp(12);
+        root.addView(textBtn, textLp);
         list = new ListView(this);
         list.setDividerHeight(0);
         adapter = new BaseAdapter() {
@@ -433,8 +443,8 @@ public final class GrantActivity extends Activity {
             return;
         }
         termLog.append(chunk);
-        if (termLog.length() > 16000) {
-            termLog.delete(0, termLog.length() - 12000);
+        if (termLog.length() > 240000) {
+            termLog.delete(0, termLog.length() - 200000);
         }
         term.setText(termLog.toString());
         termScroll.post(() -> termScroll.fullScroll(View.FOCUS_DOWN));
