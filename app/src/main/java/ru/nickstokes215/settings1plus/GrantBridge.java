@@ -10,7 +10,9 @@ import android.os.UserHandle;
 import android.provider.Settings;
 
 import java.lang.reflect.Method;
+import java.util.HashSet;
 
+import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 
 /**
@@ -20,6 +22,9 @@ import de.robv.android.xposed.XposedBridge;
 public final class GrantBridge {
 
     private static boolean started;
+    /** uid:код. Пока процесс системы жив, чужой откат этого режима обратно не проходит. */
+    private static final HashSet<String> HOLD = new HashSet<String>();
+    private static boolean hookedRevert;
 
     private GrantBridge() {
     }
@@ -116,6 +121,9 @@ public final class GrantBridge {
             throws Exception {
         int uid = context.getPackageManager().getPackageUid(pkg, 0);
         int mode = allow ? AppOpsManager.MODE_ALLOWED : AppOpsManager.MODE_IGNORED;
+        if (allow) {
+            holdAll(uid, part, from, to);
+        }
         Object ops = context.getSystemService(Context.APP_OPS_SERVICE);
         Class<?> clazz = ops.getClass();
         boolean called = false;
@@ -146,11 +154,123 @@ public final class GrantBridge {
         }
         called |= serviceSet(uid, pkg, part, from, to, mode);
         called |= localSet(uid, pkg, part, from, to, mode);
+        try {
+            Thread.sleep(180L);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        applyAll(clazz, ops, uid, pkg, part, from, to, mode);
+        localSet(uid, pkg, part, from, to, mode);
         if (!called) {
             throw new IllegalStateException("setMode");
         }
         if (!stuck(ops, uid, pkg, part, from, to)) {
             throw new IllegalStateException("не закрепилось");
+        }
+    }
+
+    /** Повтор той же установки. OxygenOS часто стирает режим сразу после первого вызова. */
+    private static void applyAll(Class<?> clazz, Object ops, int uid, String pkg, String[] part, int from, int to, int mode) {
+        for (int i = from; i < to; i++) {
+            String name = part[i];
+            if (name == null || "-".equals(name)) {
+                continue;
+            }
+            if (name.startsWith("android.permission.")) {
+                continue;
+            }
+            applyName(clazz, ops, uid, pkg, name, mode);
+            applyCode(clazz, ops, uid, pkg, codeOf(name), mode);
+        }
+    }
+
+    private static void holdAll(int uid, String[] part, int from, int to) {
+        for (int i = from; i < to; i++) {
+            String name = part[i];
+            if (name == null || "-".equals(name)) {
+                continue;
+            }
+            if (name.startsWith("android.permission.")) {
+                try {
+                    String pub = AppOpsManager.permissionToOp(name);
+                    if (pub != null) {
+                        hold(uid, codeOf(pub));
+                    }
+                } catch (Throwable ignored) {
+                }
+                continue;
+            }
+            hold(uid, codeOf(name));
+        }
+        ensureHook();
+    }
+
+    private static void hold(int uid, int code) {
+        if (uid > 0 && code >= 0) {
+            HOLD.add(uid + ":" + code);
+        }
+    }
+
+    /** Откат режима на default/ignore для уже выданного права не проходит. */
+    private static void ensureHook() {
+        if (hookedRevert) {
+            return;
+        }
+        hookedRevert = true;
+        try {
+            Class<?> clazz = null;
+            try {
+                Class<?> locals = Class.forName("com.android.server.LocalServices");
+                Class<?> internal = Class.forName("android.app.AppOpsManagerInternal");
+                Object svc = locals.getMethod("getService", Class.class).invoke(null, internal);
+                if (svc != null) {
+                    clazz = svc.getClass();
+                }
+            } catch (Throwable ignored) {
+            }
+            if (clazz == null) {
+                clazz = Class.forName("com.android.server.appop.AppOpsService");
+            }
+            XC_MethodHook guard = new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        Object[] args = param.args;
+                        if (args == null || args.length < 3 || !(args[args.length - 1] instanceof Integer)) {
+                            return;
+                        }
+                        if (!((args[0] instanceof Integer || args[0] instanceof String) && args[1] instanceof Integer)) {
+                            return;
+                        }
+                        int code = args[0] instanceof Integer
+                                ? ((Integer) args[0]).intValue()
+                                : codeOf((String) args[0]);
+                        int uid = ((Integer) args[1]).intValue();
+                        if (code < 0 || !HOLD.contains(uid + ":" + code)) {
+                            return;
+                        }
+                        if (((Integer) args[args.length - 1]).intValue() != AppOpsManager.MODE_ALLOWED) {
+                            args[args.length - 1] = Integer.valueOf(AppOpsManager.MODE_ALLOWED);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            };
+            Class<?> cursor = clazz;
+            while (cursor != null && cursor != Object.class) {
+                try {
+                    XposedBridge.hookAllMethods(cursor, "setUidMode", guard);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    XposedBridge.hookAllMethods(cursor, "setMode", guard);
+                } catch (Throwable ignored) {
+                }
+                cursor = cursor.getSuperclass();
+            }
+            XposedBridge.log((String) "SettingsPlus: откат спецдоступа держится");
+        } catch (Throwable t) {
+            XposedBridge.log((String) ("SettingsPlus: удержание прав не встало: " + t));
         }
     }
 
@@ -220,33 +340,66 @@ public final class GrantBridge {
             return false;
         }
         AppOpsManager manager = (AppOpsManager) ops;
+        boolean saw = false;
         for (int i = from; i < to; i++) {
             String name = part[i];
             if (name == null || "-".equals(name) || name.startsWith("android.permission.")) {
-                if (name != null && name.startsWith("android.permission.")) {
-                    try {
-                        String pub = AppOpsManager.permissionToOp(name);
-                        if (pub != null && rawAllowed(manager, uid, pkg, pub)) {
-                            return true;
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
                 continue;
             }
-            if (rawAllowed(manager, uid, pkg, name)) {
-                return true;
+            int code = codeOf(name);
+            if (code < 0) {
+                continue;
             }
+            saw = true;
+            if (!explicitAllow(manager, uid, pkg, code)) {
+                return false;
+            }
+        }
+        return saw;
+    }
+
+    /** Явный allow в списке пакета. Проверка от имени системы на OxygenOS врёт и отвечает allow. */
+    private static boolean explicitAllow(AppOpsManager manager, int uid, String pkg, int code) {
+        try {
+            Method method = AppOpsManager.class.getMethod("getOpsForPackage", int.class, String.class, int[].class);
+            Object raw = method.invoke(manager, Integer.valueOf(uid), pkg, new int[] {code});
+            if (!(raw instanceof java.util.List)) {
+                return false;
+            }
+            java.util.List<?> packs = (java.util.List<?>) raw;
+            for (int i = 0; i < packs.size(); i++) {
+                Object pack = packs.get(i);
+                Object listed = pack.getClass().getMethod("getOps").invoke(pack);
+                if (!(listed instanceof java.util.List)) {
+                    continue;
+                }
+                java.util.List<?> entries = (java.util.List<?>) listed;
+                for (int j = 0; j < entries.size(); j++) {
+                    if (modeOf(entries.get(j)) == AppOpsManager.MODE_ALLOWED) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
         }
         return false;
     }
 
-    private static boolean rawAllowed(AppOpsManager manager, int uid, String pkg, String name) {
+    private static int modeOf(Object entry) {
         try {
-            return manager.unsafeCheckOpRawNoThrow(name, uid, pkg) == AppOpsManager.MODE_ALLOWED;
+            Object value = entry.getClass().getMethod("getMode").invoke(entry);
+            if (value instanceof Integer) {
+                return ((Integer) value).intValue();
+            }
         } catch (Throwable ignored) {
-            return false;
         }
+        try {
+            java.lang.reflect.Field field = entry.getClass().getDeclaredField("mMode");
+            field.setAccessible(true);
+            return field.getInt(entry);
+        } catch (Throwable ignored) {
+        }
+        return -1;
     }
 
     private static int codeOf(String name) {

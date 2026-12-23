@@ -408,6 +408,7 @@ public final class GrantActivity extends Activity {
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
         out.append("  if [ \"$4\" != \"-\" ]; then runtry pm grant --user 0 \"$1\" \"$4\"; fi\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
+        out.append("  case \"$out\" in *\"not a changeable\"*) echo \"SKIP $1 $2 система не даёт сменить этот тип\"; return;; esac\n");
         out.append("  left=$(cmd appops get --user 0 \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
         out.append("  uleft=$(cmd appops get --user 0 --uid \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
         out.append("  echo \"FAIL $1 $2 $left | uid $uleft\"\n");
@@ -472,6 +473,8 @@ public final class GrantActivity extends Activity {
                 out.append("echo \"+ батарея ").append(pkg).append("\"\n");
                 out.append("runtry dumpsys deviceidle whitelist +").append(pkg).append("\n");
                 out.append("runtry cmd deviceidle whitelist +").append(pkg).append("\n");
+                out.append("runtry am set-standby-bucket --user 0 ").append(pkg).append(" 5\n");
+                out.append("runtry cmd activity set-standby-bucket --user 0 ").append(pkg).append(" 5\n");
                 out.append("runtry am set-standby-bucket --user 0 ").append(pkg).append(" exempted\n");
                 out.append("runtry cmd activity set-standby-bucket --user 0 ").append(pkg).append(" exempted\n");
                 out.append("runtry cmd appops set --user 0 ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow\n");
@@ -479,7 +482,7 @@ public final class GrantActivity extends Activity {
                 out.append("runtry cmd appops set --user 0 ").append(pkg).append(" RUN_IN_BACKGROUND allow\n");
                 out.append("runtry cmd opluspower add-whitelist ").append(pkg).append("\n");
                 out.append("runtry dumpsys opluspower whitelist +").append(pkg).append("\n");
-                out.append("bucket=$(am get-standby-bucket --user 0 ").append(pkg).append(" 2>&1 | tr '\\n' ' ')\n");
+                out.append("bucket=$(am get-standby-bucket --user 0 ").append(pkg).append(" 2>&1 | tr -d '[:space:]')\n");
                 out.append("echo \"CHECK bucket ").append(pkg).append(" $bucket\"\n");
                 out.append("wl=$(dumpsys deviceidle whitelist 2>/dev/null)\n");
                 out.append("case \"$wl\" in *").append(pkg).append("*) echo \"CHECK whitelist ").append(pkg)
@@ -488,8 +491,7 @@ public final class GrantActivity extends Activity {
                 out.append("echo \"CHECK фон ").append(pkg).append(" $bg\"\n");
                 out.append("case \"$wl\" in *").append(pkg).append("*) echo \"BATTERY ").append(pkg)
                         .append(" whitelist\";; *) echo \"FAIL battery ").append(pkg).append(" нет в белом списке\";; esac\n");
-                out.append("case \"$bucket\" in *exempt*|*EXEMPT*) echo \"BATTERY ").append(pkg)
-                        .append(" exempted\";; 5) echo \"BATTERY ").append(pkg)
+                out.append("case \"$bucket\" in *exempt*|*EXEMPT*|5) echo \"BATTERY ").append(pkg)
                         .append(" exempted\";; *) echo \"FAIL battery ").append(pkg).append(" bucket $bucket\";; esac\n");
             }
         }

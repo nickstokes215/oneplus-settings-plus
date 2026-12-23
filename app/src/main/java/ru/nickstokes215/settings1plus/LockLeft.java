@@ -10,8 +10,10 @@ import android.os.SystemClock;
 import android.util.Base64;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 
+import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Locale;
 
@@ -28,6 +30,7 @@ public final class LockLeft {
     public static final String PKG = "lock_left_pkg";
     public static final String ICON = "lock_left_icon";
     private static final int TAG = 0x51a71e11;
+    private static final int ARMED = 0x51a71e12;
 
     private static boolean hooked;
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
@@ -82,6 +85,48 @@ public final class LockLeft {
                     param.args[0] = (View.OnTouchListener) (v, event) -> tap(v, event);
                 }
             });
+            XposedBridge.hookAllMethods(View.class, "onTouchEvent", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof View) || param.args == null || param.args.length == 0
+                                || !(param.args[0] instanceof MotionEvent)) {
+                            return;
+                        }
+                        View view = (View) param.thisObject;
+                        if (!owns(view)) {
+                            return;
+                        }
+                        if (tap(view, (MotionEvent) param.args[0])) {
+                            param.setResult(Boolean.TRUE);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            XposedBridge.hookAllMethods(ViewGroup.class, "onInterceptTouchEvent", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof ViewGroup)) {
+                            return;
+                        }
+                        ViewGroup group = (ViewGroup) param.thisObject;
+                        String name = group.getClass().getName();
+                        if (!name.contains("eyguard") && !name.contains("fford") && !name.contains("ock")) {
+                            return;
+                        }
+                        int count = group.getChildCount();
+                        for (int i = 0; i < count && i < 8; i++) {
+                            if (owns(group.getChildAt(i))) {
+                                param.setResult(Boolean.FALSE);
+                                return;
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
             XposedBridge.log((String) "SettingsPlus: левая кнопка блокировки");
         } catch (Throwable t) {
             XposedBridge.log((String) ("SettingsPlus: кнопка блокировки не встала: " + t));
@@ -107,6 +152,7 @@ public final class LockLeft {
         if (!owns(view)) {
             return;
         }
+        arm(view);
         Drawable drawable = icon(view.getContext());
         if (drawable == null || view.getDrawable() == drawable) {
             return;
@@ -120,6 +166,16 @@ public final class LockLeft {
         }
     }
 
+    private static void arm(View view) {
+        if (Boolean.TRUE.equals(view.getTag(ARMED))) {
+            return;
+        }
+        view.setTag(ARMED, Boolean.TRUE);
+        view.setClickable(true);
+        view.setOnClickListener(v -> open(v));
+        view.setOnTouchListener((v, event) -> tap(v, event));
+    }
+
     private static boolean tap(View view, MotionEvent event) {
         if (event == null) {
             return true;
@@ -127,6 +183,9 @@ public final class LockLeft {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             view.setTag(TAG, new float[] {event.getRawX(), event.getRawY()});
+            if (view.getParent() != null) {
+                view.getParent().requestDisallowInterceptTouchEvent(true);
+            }
             return true;
         }
         if (action == MotionEvent.ACTION_UP) {
@@ -146,39 +205,101 @@ public final class LockLeft {
         return true;
     }
 
+    private static long openedAt;
+
     private static void open(View view) {
+        long now = SystemClock.uptimeMillis();
+        if (now - openedAt < 800L) {
+            return;
+        }
+        openedAt = now;
         try {
             refresh();
             Context context = view.getContext();
-            Intent intent;
-            if ("phone".equals(mode)) {
-                intent = new Intent(Intent.ACTION_DIAL);
-                try {
-                    context.getPackageManager().getPackageInfo("com.google.android.dialer", 0);
-                    intent.setPackage("com.google.android.dialer");
-                } catch (Throwable ignored) {
-                }
-            } else {
-                if (pkg.length() == 0) {
-                    return;
-                }
-                intent = context.getPackageManager().getLaunchIntentForPackage(pkg);
-                if (intent == null) {
-                    return;
-                }
+            Intent intent = intentOf(context);
+            if (intent == null) {
+                return;
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            android.os.Bundle bundle = null;
-            try {
-                ActivityOptions options = ActivityOptions.makeBasic();
-                options.getClass().getMethod("setDismissKeyguard").invoke(options);
-                bundle = options.toBundle();
-            } catch (Throwable ignored) {
+            if (!dismiss(context, intent)) {
+                android.os.Bundle bundle = null;
+                try {
+                    ActivityOptions options = ActivityOptions.makeBasic();
+                    options.getClass().getMethod("setDismissKeyguard").invoke(options);
+                    bundle = options.toBundle();
+                } catch (Throwable ignored) {
+                }
+                context.startActivity(intent, bundle);
             }
-            context.startActivity(intent, bundle);
         } catch (Throwable t) {
             XposedBridge.log((String) ("SettingsPlus: кнопка блокировки: " + t));
         }
+    }
+
+    private static Intent intentOf(Context context) {
+        if ("phone".equals(mode)) {
+            Intent launch = null;
+            try {
+                launch = context.getPackageManager().getLaunchIntentForPackage("com.google.android.dialer");
+            } catch (Throwable ignored) {
+            }
+            if (launch != null) {
+                return launch;
+            }
+            Intent dial = new Intent(Intent.ACTION_DIAL);
+            try {
+                context.getPackageManager().getPackageInfo("com.google.android.dialer", 0);
+                dial.setPackage("com.google.android.dialer");
+            } catch (Throwable ignored) {
+            }
+            return dial;
+        }
+        if (pkg.length() == 0) {
+            return null;
+        }
+        try {
+            return context.getPackageManager().getLaunchIntentForPackage(pkg);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Открыть приложение и убрать блокировку. Иначе жест остаётся попыткой просто разблокировать. */
+    private static boolean dismiss(Context context, Intent intent) {
+        try {
+            Class<?> dependency = Class.forName("com.android.systemui.Dependency");
+            Class<?> starter = Class.forName("com.android.systemui.plugins.ActivityStarter");
+            Object host = dependency.getMethod("get", Class.class).invoke(null, starter);
+            if (host == null) {
+                return false;
+            }
+            Method[] methods = host.getClass().getMethods();
+            for (int i = 0; i < methods.length; i++) {
+                Method method = methods[i];
+                if (!"startActivityDismissingKeyguard".equals(method.getName())) {
+                    continue;
+                }
+                Class<?>[] types = method.getParameterTypes();
+                if (types.length == 0 || types[0] != Intent.class) {
+                    continue;
+                }
+                Object[] args = new Object[types.length];
+                args[0] = intent;
+                for (int a = 1; a < types.length; a++) {
+                    if (types[a] == boolean.class) {
+                        args[a] = Boolean.TRUE;
+                    } else if (types[a] == int.class) {
+                        args[a] = Integer.valueOf(0);
+                    } else if (types[a] == long.class) {
+                        args[a] = Long.valueOf(0L);
+                    }
+                }
+                method.invoke(host, args);
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private static Drawable icon(Context context) {
