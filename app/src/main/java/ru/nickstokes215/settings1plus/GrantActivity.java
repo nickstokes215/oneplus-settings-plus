@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.TypedValue;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
@@ -206,8 +207,10 @@ public final class GrantActivity extends Activity {
             }
         };
         list.setAdapter(adapter);
+        int listH = Math.max(dp(480), (int) (getResources().getDisplayMetrics().heightPixels * 0.62f));
         root.addView(list, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+                ViewGroup.LayoutParams.MATCH_PARENT, listH));
+        rollOwn(list);
         TextView diagTitle = text("Диагностика", 16, true, Look.text);
         diagTitle.setPadding(0, dp(12), 0, 0);
         root.addView(diagTitle);
@@ -226,6 +229,7 @@ public final class GrantActivity extends Activity {
         LinearLayout.LayoutParams termLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(112));
         root.addView(termScroll, termLp);
+        rollOwn(termScroll);
         Button copy = quiet("Скопировать лог");
         copy.setOnClickListener(v -> {
             String text = termLog.length() == 0 ? term.getText().toString() : termLog.toString();
@@ -287,8 +291,11 @@ public final class GrantActivity extends Activity {
         textLp.topMargin = dp(8);
         textLp.bottomMargin = dp(8);
         root.addView(textBtn, textLp);
-        setContentView(root);
-        Screen.apply(this, root);
+        ScrollView page = new ScrollView(this);
+        page.setFillViewport(true);
+        page.addView(root);
+        setContentView(page);
+        Screen.apply(this, page);
         search.addTextChangedListener(new android.text.TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -306,6 +313,44 @@ public final class GrantActivity extends Activity {
         });
         loadApps();
         show();
+    }
+
+    /** Список и лог крутятся сами. У края жест отдаётся странице, чтобы домотать до диагностики. */
+    private void rollOwn(View view) {
+        view.setOnTouchListener(new View.OnTouchListener() {
+            private float downY;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                    downY = event.getY();
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                } else if (event.getAction() == MotionEvent.ACTION_MOVE) {
+                    float dy = event.getY() - downY;
+                    boolean atTop = false;
+                    boolean atBottom = false;
+                    if (v instanceof ListView) {
+                        ListView lv = (ListView) v;
+                        View top = lv.getChildAt(0);
+                        View bottom = lv.getChildCount() == 0 ? null : lv.getChildAt(lv.getChildCount() - 1);
+                        atTop = lv.getFirstVisiblePosition() == 0 && top != null && top.getTop() >= 0;
+                        atBottom = lv.getLastVisiblePosition() >= lv.getCount() - 1
+                                && bottom != null && bottom.getBottom() <= lv.getHeight();
+                    } else if (v instanceof ScrollView) {
+                        ScrollView sv = (ScrollView) v;
+                        View child = sv.getChildAt(0);
+                        atTop = sv.getScrollY() <= 0;
+                        atBottom = child == null || sv.getScrollY() + sv.getHeight() >= child.getHeight() - 1;
+                    }
+                    boolean hand = (dy > 12 && atTop) || (dy < -12 && atBottom);
+                    v.getParent().requestDisallowInterceptTouchEvent(!hand);
+                } else if (event.getAction() == MotionEvent.ACTION_UP
+                        || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                    v.getParent().requestDisallowInterceptTouchEvent(false);
+                }
+                return false;
+            }
+        });
     }
 
     private void loadApps() {
