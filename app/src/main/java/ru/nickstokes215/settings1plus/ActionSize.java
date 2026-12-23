@@ -63,7 +63,7 @@ public final class ActionSize {
             return;
         }
         int modeDp = minDp();
-        if (modeDp <= 0 || row.getWidth() <= 0 || row.getHeight() <= 0) {
+        if (modeDp <= 0 || row.getWidth() <= 0 || row.getHeight() <= 0 || incomingCall(row)) {
             return;
         }
         int count = 0;
@@ -255,7 +255,7 @@ public final class ActionSize {
                         if (!(param.getResult() instanceof Integer) || !(param.thisObject instanceof View)) {
                             return;
                         }
-                        if (minDp() <= 0) {
+                        if (minDp() <= 0 || incomingCall((View) param.thisObject)) {
                             return;
                         }
                         int extra = px((View) param.thisObject, padDp());
@@ -266,6 +266,79 @@ public final class ActionSize {
             });
         } catch (Throwable ignored) {
         }
+    }
+
+    /** Входящий звонок: кнопки «Ответить» и «Отклонить» остаются системной высоты. */
+    private static boolean incomingCall(View start) {
+        View cursor = start;
+        int guard = 0;
+        while (cursor != null && guard < 14) {
+            String name = cursor.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("incall") || name.contains("callstyle") || name.contains("callnotification")
+                    || name.contains("headsupcall")) {
+                return true;
+            }
+            if (callEntry(cursor)) {
+                return true;
+            }
+            ViewParent parent = cursor.getParent();
+            cursor = parent instanceof View ? (View) parent : null;
+            guard++;
+        }
+        return false;
+    }
+
+    private static boolean callEntry(View view) {
+        Object entry = null;
+        try {
+            entry = XposedHelpers.callMethod(view, "getEntry");
+        } catch (Throwable ignored) {
+        }
+        if (entry == null) {
+            try {
+                entry = XposedHelpers.getObjectField(view, "mEntry");
+            } catch (Throwable ignored) {
+            }
+        }
+        if (entry == null) {
+            return false;
+        }
+        Object sbn = null;
+        try {
+            sbn = XposedHelpers.callMethod(entry, "getSbn");
+        } catch (Throwable ignored) {
+        }
+        if (sbn == null) {
+            try {
+                sbn = XposedHelpers.getObjectField(entry, "mSbn");
+            } catch (Throwable ignored) {
+            }
+        }
+        if (sbn == null) {
+            return false;
+        }
+        String pkg = "";
+        try {
+            Object value = XposedHelpers.callMethod(sbn, "getPackageName");
+            if (value != null) {
+                pkg = String.valueOf(value).toLowerCase(java.util.Locale.ROOT);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (pkg.contains("dialer") || pkg.contains("incall") || "com.android.phone".equals(pkg)) {
+            return true;
+        }
+        try {
+            Object note = XposedHelpers.callMethod(sbn, "getNotification");
+            if (note != null) {
+                Object category = XposedHelpers.getObjectField(note, "category");
+                if (category != null && "call".equals(String.valueOf(category))) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     /** Предок, который обрезает низ кнопок: его низ выше низа ряда. */
