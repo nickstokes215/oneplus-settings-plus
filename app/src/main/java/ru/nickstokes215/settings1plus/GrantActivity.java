@@ -398,9 +398,6 @@ public final class GrantActivity extends Activity {
         out.append("  runtry su 1000 -c \"cmd appops set --user 0 --uid $1 $2 allow\"\n");
         out.append("  runtry su 1000 -c \"cmd appops set --user 0 $1 $3 allow\"\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
-        out.append("  runtry runcon u:r:shell:s0 cmd appops set --user 0 --uid \"$1\" \"$2\" allow\n");
-        out.append("  runtry su --context u:r:shell:s0 -c \"cmd appops set --user 0 --uid $1 $2 allow\"\n");
-        out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
         out.append("  runtry appops set \"$1\" \"$3\" allow\n");
         out.append("  runtry appops set --uid \"$1\" \"$3\" allow\n");
         out.append("  runtry su 1000 -c \"appops set --uid $1 $2 allow\"\n");
@@ -408,12 +405,20 @@ public final class GrantActivity extends Activity {
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
         out.append("  if [ \"$4\" != \"-\" ]; then runtry pm grant --user 0 \"$1\" \"$4\"; fi\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
-        out.append("  case \"$out\" in *\"not a changeable\"*) echo \"SKIP $1 $2 система не даёт сменить этот тип\"; return;; esac\n");
+        out.append("  case \"$out\" in *\"not a changeable\"*) echo \"SKIP $1 $2 pm grant этот тип не меняет. Это не камера и не микрофон. На чистом Android хватает appops. На OxygenOS своя страница часто этот режим не читает, галочка остаётся пустой.\"; return;; esac\n");
         out.append("  left=$(cmd appops get --user 0 \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
         out.append("  uleft=$(cmd appops get --user 0 --uid \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
-        out.append("  echo \"FAIL $1 $2 $left | uid $uleft\"\n");
+        out.append("  echo \"FAIL $1 $2 режим не allow. $left | uid $uleft\"\n");
+        out.append("  if [ \"$4\" != \"-\" ]; then\n");
+        out.append("    case \" $req \" in *\" $4 \"*) echo \"WHY $1 $2 право в манифесте есть, запись не закрепилась.\";; *) echo \"WHY $1 $2 в манифесте приложения этого права нет. Пункта в Настройках не будет.\";; esac\n");
+        out.append("  fi\n");
         out.append("  bad=$((bad+1))\n");
         out.append("}\n");
+        out.append("echo \"NOTE KernelSU не принимает su --context, а runcon в домен shell ему запрещён. Эти попытки всегда падали, их больше нет. Рабочие appops, pm grant и su 1000 остались.\"\n");
+        out.append("echo \"NOTE корзину 5 вручную ставить нельзя. Её ставит сам Android после белого списка.\"\n");
+        out.append("echo \"WHY энергосбережение: белый список и фон appops — это «без ограничений» чистого Android. Страница OxygenOS в com.oplus.battery этот список не читает. Службы opluspower в прошивке нет, свою галочку эти команды не ставят.\"\n");
+        out.append("echo \"+ службы батареи и фона\"\n");
+        out.append("service list 2>/dev/null | grep -iE 'oplus|hans|athena|battery|power' | head -n 20\n");
         PackageManager pm = getPackageManager();
         for (String pkg : picked) {
             if (!safe(pkg)) {
@@ -432,10 +437,27 @@ public final class GrantActivity extends Activity {
                     }
                     out.append("out=$(pm grant --user 0 ").append(pkg).append(' ').append(perm)
                             .append(" 2>&1) || true\n");
-                    out.append("if [ -n \"$out\" ]; then echo \"pm ").append(pkg).append(' ')
-                            .append(perm).append("\"; echo \"$out\" | head -n 2; fi\n");
+                    out.append("if [ -z \"$out\" ]; then echo \"OK pm ").append(pkg).append(' ').append(perm).append("\"; ");
+                    out.append("elif echo \"$out\" | grep -q 'not a changeable'; then echo \"NOTE ").append(pkg).append(' ')
+                            .append(perm).append(" pm grant этот тип не ставит\"; ");
+                    out.append("else echo \"pm ").append(pkg).append(' ').append(perm)
+                            .append("\"; echo \"$out\" | head -n 2; fi\n");
                 }
             }
+            StringBuilder requested = new StringBuilder();
+            if (info != null && info.requestedPermissions != null) {
+                for (int i = 0; i < info.requestedPermissions.length; i++) {
+                    String perm = info.requestedPermissions[i];
+                    if (!safePerm(perm)) {
+                        continue;
+                    }
+                    if (requested.length() > 0) {
+                        requested.append(' ');
+                    }
+                    requested.append(perm);
+                }
+            }
+            out.append("req=\"").append(requested).append("\"\n");
             for (int i = 0; i < OPS.length; i++) {
                 out.append("force ").append(pkg).append(' ')
                         .append(OPS[i][0]).append(' ')
@@ -447,8 +469,17 @@ public final class GrantActivity extends Activity {
                 out.append("if hit ").append(pkg).append(' ')
                         .append(OPS[i][0]).append(' ')
                         .append(OPS[i][1])
-                        .append("; then echo \"VERIFY OK ").append(OPS[i][0])
-                        .append("\"; else echo \"VERIFY FAIL ").append(OPS[i][0]).append("\"; fi\n");
+                        .append("; then echo \"VERIFY OK ").append(OPS[i][0]).append("\"; else ");
+                if ("-".equals(OPS[i][2])) {
+                    out.append("echo \"VERIFY FAIL ").append(OPS[i][0])
+                            .append(" это режим appops, не пункт манифеста. Запись осталась default.\"; ");
+                } else {
+                    out.append("case \" $req \" in *\" ").append(OPS[i][2])
+                            .append(" \"*) echo \"VERIFY FAIL ").append(OPS[i][0])
+                            .append(" в манифесте есть, режим остался default\";; *) echo \"VERIFY FAIL ")
+                            .append(OPS[i][0]).append(" в манифесте нет, пункта в Настройках не будет\";; esac; ");
+                }
+                out.append("fi\n");
             }
             if (info != null && info.services != null) {
                 for (int i = 0; i < info.services.length; i++) {
@@ -486,15 +517,9 @@ public final class GrantActivity extends Activity {
                 out.append("echo \"+ батарея ").append(pkg).append("\"\n");
                 out.append("runtry dumpsys deviceidle whitelist +").append(pkg).append("\n");
                 out.append("runtry cmd deviceidle whitelist +").append(pkg).append("\n");
-                out.append("runtry am set-standby-bucket --user 0 ").append(pkg).append(" 5\n");
-                out.append("runtry cmd activity set-standby-bucket --user 0 ").append(pkg).append(" 5\n");
-                out.append("runtry am set-standby-bucket --user 0 ").append(pkg).append(" exempted\n");
-                out.append("runtry cmd activity set-standby-bucket --user 0 ").append(pkg).append(" exempted\n");
                 out.append("runtry cmd appops set --user 0 ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow\n");
                 out.append("runtry cmd appops set --user 0 --uid ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow\n");
                 out.append("runtry cmd appops set --user 0 ").append(pkg).append(" RUN_IN_BACKGROUND allow\n");
-                out.append("runtry cmd opluspower add-whitelist ").append(pkg).append("\n");
-                out.append("runtry dumpsys opluspower whitelist +").append(pkg).append("\n");
                 out.append("bucket=$(am get-standby-bucket --user 0 ").append(pkg).append(" 2>&1 | tr -d '[:space:]')\n");
                 out.append("echo \"CHECK bucket ").append(pkg).append(" $bucket\"\n");
                 out.append("wl=$(dumpsys deviceidle whitelist 2>/dev/null)\n");
