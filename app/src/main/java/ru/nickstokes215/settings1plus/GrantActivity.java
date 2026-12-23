@@ -172,9 +172,11 @@ public final class GrantActivity extends Activity {
         });
         root.addView(copy);
         Button before = button("Срез батареи");
-        before.setOnClickListener(v -> probe(false));
+        before.setOnClickListener(v -> probe(0));
         Button afterBtn = button("Что изменилось");
-        afterBtn.setOnClickListener(v -> probe(true));
+        afterBtn.setOnClickListener(v -> probe(1));
+        Button textBtn = button("Текст файлов");
+        textBtn.setOnClickListener(v -> probe(2));
         LinearLayout probeRow = new LinearLayout(this);
         probeRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams probeHalf = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -183,6 +185,7 @@ public final class GrantActivity extends Activity {
         probeRow.addView(before, probeHalf);
         probeRow.addView(afterBtn, probeGap);
         root.addView(probeRow);
+        root.addView(textBtn);
         list = new ListView(this);
         list.setDividerHeight(0);
         adapter = new BaseAdapter() {
@@ -291,14 +294,15 @@ public final class GrantActivity extends Activity {
         adapter.notifyDataSetChanged();
     }
 
-    private void probe(boolean after) {
+    private void probe(int mode) {
         if (granting) {
             return;
         }
         granting = true;
         termLog.setLength(0);
         term.setText("");
-        String script = after ? probeAfter() : probeBefore();
+        String script = mode == 2 ? probeText() : mode == 1 ? probeAfter() : probeBefore();
+        String done = mode == 2 ? "Текст файлов готов" : mode == 1 ? "Сравнение готово" : "Срез до готов";
         new Thread(() -> {
             String error = execRoot(script);
             runOnUiThread(() -> {
@@ -307,10 +311,42 @@ public final class GrantActivity extends Activity {
                     appendTerm(error + "\n");
                     Toast.makeText(this, "Срез не запустился", Toast.LENGTH_LONG).show();
                 } else {
-                    Toast.makeText(this, after ? "Сравнение готово" : "Срез до готов", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, done, Toast.LENGTH_LONG).show();
                 }
             });
         }).start();
+    }
+
+    /** Читает только те XML, которые сменились от тумблера. Ничего не пишет. */
+    private String probeText() {
+        StringBuilder out = new StringBuilder();
+        out.append("set +e\n");
+        out.append("echo \"ТЕКСТ ФАЙЛОВ. Ничего не меняю.\"\n");
+        out.append("for f in \\\n");
+        out.append("  /data/oplus/os/battery/startinfo_white.xml \\\n");
+        out.append("  /data/oplus/os/battery/not_restrict.xml \\\n");
+        out.append("  /data/oplus/os/battery/allow_prohibit_app.xml \\\n");
+        out.append("  /data/oplus/os/battery/power_consum_opt_status.xml \\\n");
+        out.append("  /data/oplus/os/battery/doze_wl_local.xml \\\n");
+        out.append("  /data/oplus/os/battery/notify_whitelist.xml \\\n");
+        out.append("  /data/oplus/os/bpm/bpm.xml \\\n");
+        out.append("  /data/oplus/os/bpm/fixedRecord.xml \\\n");
+        out.append("  /data/oplus/os/bpm/sys_elsa_config_list.xml\n");
+        out.append("do\n");
+        out.append("  echo \"==== $f\"\n");
+        out.append("  if [ ! -e \"$f\" ]; then echo \"нет\"; continue; fi\n");
+        out.append("  ls -li \"$f\"\n");
+        out.append("  echo \"HEX $(od -An -tx1 -N 24 \"$f\" 2>/dev/null | tr -d ' \\n')\"\n");
+        out.append("  sz=$(wc -c < \"$f\" 2>/dev/null | tr -d ' ')\n");
+        out.append("  echo \"SIZE $sz\"\n");
+        out.append("  if [ \"${sz:-0}\" -lt 24000 ]; then echo \"---- ТЕКСТ\"; cat \"$f\"; echo; echo \"---- КОНЕЦ\"; else echo \"большой, текст не печатаю\"; fi\n");
+        out.append("done\n");
+        out.append("echo \"==== КАТАЛОГ battery\"\n");
+        out.append("ls -li /data/oplus/os/battery 2>&1\n");
+        out.append("echo \"==== КАТАЛОГ bpm без history\"\n");
+        out.append("find /data/oplus/os/bpm -maxdepth 1 -type f -o -maxdepth 1 -type l 2>/dev/null | while read -r f; do ls -li \"$f\"; done\n");
+        out.append("exit 0\n");
+        return out.toString();
     }
 
     private String probeBefore() {
@@ -343,7 +379,7 @@ public final class GrantActivity extends Activity {
         out.append("say \"==== СЛУЖБЫ\"\n");
         out.append("service list 2>/dev/null | grep -iE 'oplus|athena|hans|battery|bpm|elsa' | head -n 40 | tee -a \"$OUT\"\n");
         out.append("say \"==== ФАЙЛЫ\"\n");
-        out.append("find /data/user_de/0/com.oplus.battery /data/user/0/com.oplus.battery /data/oplus/os/battery /data/oplus/os/bpm -type f 2>/dev/null | head -n 300 | while read -r f; do\n");
+        out.append("find /data/user_de/0/com.oplus.battery /data/user/0/com.oplus.battery /data/oplus/os/battery /data/oplus/os/bpm -path '*/history' -prune -o -type f -print 2>/dev/null | head -n 180 | while read -r f; do\n");
         out.append("  sz=$(wc -c < \"$f\" 2>/dev/null | tr -d ' ')\n");
         out.append("  mt=$(stat -c %Y \"$f\" 2>/dev/null || echo 0)\n");
         out.append("  sum=$(sha256sum \"$f\" 2>/dev/null | awk '{print $1}')\n");
@@ -356,7 +392,7 @@ public final class GrantActivity extends Activity {
         if (after) {
             out.append("say \"==== ИЗМЕНИЛИСЬ\"\n");
             out.append("if [ ! -f \"$SNAP/before.txt\" ]; then say \"нет среза ДО. Сначала нажми «Срез батареи».\"; exit 0; fi\n");
-            out.append("awk 'NR==FNR { if ($1 ~ /^[0-9a-f]+$/) a[$5]=$1; next } $1 ~ /^[0-9a-f]+$/ { if (a[$5] != $1) print \"ИЗМЕНИЛСЯ\", $5, \"было=\" a[$5], \"стало=\" $1 }' \"$SNAP/before.txt\" \"$SNAP/after.txt\" | tee -a \"$OUT\"\n");
+            out.append("awk 'NR==FNR { if ($1 ~ /^[0-9a-f]{64}$/ && $5 ~ /^\\//) a[$5]=$1; next } $1 ~ /^[0-9a-f]{64}$/ && $5 ~ /^\\// { if (a[$5] != $1) print \"ИЗМЕНИЛСЯ\", $5, \"было=\" a[$5], \"стало=\" $1 }' \"$SNAP/before.txt\" \"$SNAP/after.txt\" | tee -a \"$OUT\"\n");
             out.append("say \"Готово. Пришли этот лог. Имена таблиц возьму из него, не из догадки.\"\n");
         } else {
             out.append("say \"Дальше вручную переключи «Разрешить фоновую активность» у одного приложения и нажми «Что изменилось».\"\n");
