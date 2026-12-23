@@ -34,6 +34,8 @@ public final class AirplaneGuard {
 
     private static final ThreadLocal<Boolean> PASS = new ThreadLocal<Boolean>();
     private static volatile boolean showing;
+    /** Ключ тега у строки выбора. Старший байт не 0x00 и не 0x01, иначе setTag бросает. */
+    private static final int PICK_KEY = 0x51a71a11;
 
     private AirplaneGuard() {
     }
@@ -208,6 +210,10 @@ public final class AirplaneGuard {
         final TextView btBox = kind == Kind.AIR && enabling ? radioRow(activity, "Bluetooth", prefOn(activity, "air_bt"), onSurface, accentFill, accent, stroke) : null;
         final TextView nfcBox = kind == Kind.AIR && enabling ? radioRow(activity, "NFC", prefOn(activity, "air_nfc"), onSurface, accentFill, accent, stroke) : null;
         if (cellBox != null) {
+            cellBox.setTag(PICK_KEY, "air_cell");
+            wifiBox.setTag(PICK_KEY, "air_wifi");
+            btBox.setTag(PICK_KEY, "air_bt");
+            nfcBox.setTag(PICK_KEY, "air_nfc");
             LinearLayout picks = new LinearLayout(activity);
             picks.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams picksLp = new LinearLayout.LayoutParams(
@@ -333,26 +339,26 @@ public final class AirplaneGuard {
         if (kind == Kind.WIFI) {
             return enabling
                     ? "Сейчас включится Wi-Fi. Телефон начнёт искать сети и сможет подключиться к уже сохранённой."
-                    : "Сейчас выключится Wi-Fi. Беспроводные сети отключатся, интернет по Wi-Fi пропадёт.";
+                    : "Сейчас отключится Wi-Fi. Беспроводные сети отключатся, интернет по Wi-Fi пропадёт.";
         }
         if (kind == Kind.BT) {
             return enabling
                     ? "Сейчас включится Bluetooth. Телефон сможет снова соединиться с наушниками, часами и другими сопряжёнными устройствами."
-                    : "Сейчас выключится Bluetooth. Сопряжённые устройства отключатся, пока его снова не включат.";
+                    : "Сейчас отключится Bluetooth. Сопряжённые устройства отключатся, пока его снова не включат.";
         }
         if (kind == Kind.GPS) {
             return enabling
                     ? "Сейчас включится геолокация. Приложения с разрешением снова смогут узнавать, где находится телефон."
-                    : "Сейчас выключится геолокация. Карты и другие приложения не будут получать местоположение, пока её не включат.";
+                    : "Сейчас отключится геолокация. Карты и другие приложения не будут получать местоположение, пока её не включат.";
         }
         if (kind == Kind.NFC) {
             return enabling
                     ? "Сейчас включится NFC. Оплата телефоном и обмен с метками сработают, когда устройство поднесут вплотную."
-                    : "Сейчас выключится NFC. Оплата телефоном и быстрый обмен перестанут работать, пока его не включат.";
+                    : "Сейчас отключится NFC. Оплата телефоном и быстрый обмен перестанут работать, пока его не включат.";
         }
         return enabling
-                ? "Отметь, что выключить вместе с авиарежимом. Неотмеченное останется работать."
-                : "Сейчас выключится авиарежим. Связь сможет включиться снова. Это занимает несколько секунд.";
+                ? "Отметь, что отключить вместе с авиарежимом. Неотмеченное останется работать."
+                : "Сейчас отключится авиарежим. Связь сможет включиться снова. Это занимает несколько секунд.";
     }
 
     /** Своя строка, не системный CheckBox: в теме Настроек он рисуется, но нажатие не принимает. */
@@ -373,6 +379,10 @@ public final class AirplaneGuard {
                 boolean next = !Boolean.TRUE.equals(view.getTag());
                 view.setTag(Boolean.valueOf(next));
                 showPick(view, label, next, fill, mark, idle);
+                Object key = view.getTag(PICK_KEY);
+                if (key instanceof String) {
+                    writePref(view.getContext(), (String) key, next);
+                }
             }
         });
         return view;
@@ -404,11 +414,16 @@ public final class AirplaneGuard {
     }
 
     private static void writePref(Context context, String key, boolean on) {
+        String value = on ? "1" : "0";
         try {
             Bundle extras = new Bundle();
-            extras.putString("value", on ? "1" : "0");
+            extras.putString("value", value);
             context.getContentResolver().call(
                     Uri.parse("content://ru.nickstokes215.settings1plus.prefs"), "put", key, extras);
+        } catch (Throwable ignored) {
+        }
+        try {
+            Settings.Global.putString(context.getContentResolver(), "s1p_" + key, value);
         } catch (Throwable ignored) {
         }
     }
@@ -598,7 +613,7 @@ public final class AirplaneGuard {
                 adapter.getClass().getMethod("disable").invoke(adapter);
             }
         } catch (Throwable throwable) {
-            XposedBridge.log((String) ("SettingsPlus: nfc выключить " + throwable));
+            XposedBridge.log((String) ("SettingsPlus: nfc отключить " + throwable));
         }
     }
 
@@ -619,7 +634,7 @@ public final class AirplaneGuard {
         return null;
     }
 
-    /** Пустое значение и «1» — диалоги включены. «0» — выключены. Один ключ на все пять переключателей. */
+    /** Пустое значение и «1» — диалоги включены. «0» — отключены. Один ключ на все пять переключателей. */
     private static boolean confirmOn(Context context) {
         String value = readPref(context, "airplane_confirm");
         return value == null || value.length() == 0 || !"0".equals(value);
@@ -651,6 +666,15 @@ public final class AirplaneGuard {
                 return (String) value;
             }
         } catch (Throwable ignored) {
+        }
+        if (context != null) {
+            try {
+                String global = Settings.Global.getString(context.getContentResolver(), "s1p_" + key);
+                if ("0".equals(global) || "1".equals(global)) {
+                    return global;
+                }
+            } catch (Throwable ignored) {
+            }
         }
         return null;
     }

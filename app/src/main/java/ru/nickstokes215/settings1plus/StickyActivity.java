@@ -53,7 +53,7 @@ public final class StickyActivity extends Activity {
     private void paint() {
         root.removeAllViews();
         root.addView(text("Не смахивать", 24, true, Look.text));
-        TextView lead = text("Выбранное уведомление нельзя смахнуть, в том числе закреплённое. Пока выключено, шторка как была. Открой шторку и вернись сюда: список ниже — то, что модуль увидел.", 14, false, Look.body);
+        TextView lead = text("Выбранное уведомление нельзя смахнуть, в том числе закреплённое. Пока отключено, шторка как была. Открой шторку и вернись сюда: список ниже — то, что модуль увидел.", 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -61,12 +61,12 @@ public final class StickyActivity extends Activity {
         boolean on = !"0".equals(TargetStore.get(this, StickyGuard.KEY_ON, "0"));
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
-        toggle.setText(on ? "Защита включена" : "Защита выключена");
+        toggle.setText(on ? "Защита включена" : "Защита отключена");
         toggle.setTextColor(Look.text);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, StickyGuard.KEY_ON, checked ? "1" : "0");
-            button.setText(checked ? "Защита включена" : "Защита выключена");
+            button.setText(checked ? "Защита включена" : "Защита отключена");
             PrefsBus.send(this);
         });
         card.addView(toggle);

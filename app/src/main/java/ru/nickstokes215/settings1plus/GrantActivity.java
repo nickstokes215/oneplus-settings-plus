@@ -1,6 +1,8 @@
 package ru.nickstokes215.settings1plus;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -159,6 +161,16 @@ public final class GrantActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(176));
         termLp.bottomMargin = dp(8);
         root.addView(termScroll, termLp);
+        Button copy = button("Скопировать лог");
+        copy.setOnClickListener(v -> {
+            String text = termLog.length() == 0 ? term.getText().toString() : termLog.toString();
+            ClipboardManager clips = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clips != null) {
+                clips.setPrimaryClip(ClipData.newPlainText("settings1plus", text));
+                Toast.makeText(this, "Лог скопирован", Toast.LENGTH_SHORT).show();
+            }
+        });
+        root.addView(copy);
         list = new ListView(this);
         list.setDividerHeight(0);
         adapter = new BaseAdapter() {
@@ -286,6 +298,9 @@ public final class GrantActivity extends Activity {
                 granting = false;
                 if (error != null) {
                     appendTerm(error + "\n");
+                    Toast.makeText(this, "Выдача не запустилась", Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, "Выдача закончена", Toast.LENGTH_LONG).show();
                 }
             });
         }).start();
@@ -356,6 +371,14 @@ public final class GrantActivity extends Activity {
         out.append("    input keyevent 4 >/dev/null 2>&1 || true\n");
         out.append("  fi\n");
         out.append("fi\n");
+        out.append("oldmon=$(getprop persist.sys.permission_monitor.enable 2>/dev/null || true)\n");
+        out.append("echo \"CHECK prop persist.sys.permission_monitor.enable=${oldmon:-пусто}\"\n");
+        out.append("restoremon=0\n");
+        out.append("if [ -n \"$oldmon\" ] && [ \"$oldmon\" != \"0\" ]; then\n");
+        out.append("  setprop persist.sys.permission_monitor.enable 0 || true\n");
+        out.append("  echo \"+ мониторинг разрешений на время выдачи: 0\"\n");
+        out.append("  restoremon=1\n");
+        out.append("fi\n");
         out.append("force() {\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
         out.append("  ask SET \"$1\" \"$2\" \"$3\" \"$4\"\n");
@@ -377,6 +400,11 @@ public final class GrantActivity extends Activity {
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
         out.append("  runtry runcon u:r:shell:s0 cmd appops set --user 0 --uid \"$1\" \"$2\" allow\n");
         out.append("  runtry su --context u:r:shell:s0 -c \"cmd appops set --user 0 --uid $1 $2 allow\"\n");
+        out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
+        out.append("  runtry appops set \"$1\" \"$3\" allow\n");
+        out.append("  runtry appops set --uid \"$1\" \"$3\" allow\n");
+        out.append("  runtry su 1000 -c \"appops set --uid $1 $2 allow\"\n");
+        out.append("  runtry su 1000 -c \"cmd appops set --user 0 --uid $1 $3 allow\"\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
         out.append("  if [ \"$4\" != \"-\" ]; then runtry pm grant --user 0 \"$1\" \"$4\"; fi\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
@@ -413,6 +441,14 @@ public final class GrantActivity extends Activity {
                         .append(OPS[i][1]).append(' ')
                         .append(OPS[i][2]).append('\n');
             }
+            out.append("echo \"VERIFY ").append(pkg).append("\"\n");
+            for (int i = 0; i < OPS.length; i++) {
+                out.append("if hit ").append(pkg).append(' ')
+                        .append(OPS[i][0]).append(' ')
+                        .append(OPS[i][1])
+                        .append("; then echo \"VERIFY OK ").append(OPS[i][0])
+                        .append("\"; else echo \"VERIFY FAIL ").append(OPS[i][0]).append("\"; fi\n");
+            }
             if (info != null && info.services != null) {
                 for (int i = 0; i < info.services.length; i++) {
                     ServiceInfo service = info.services[i];
@@ -434,14 +470,33 @@ public final class GrantActivity extends Activity {
             }
             if (battery) {
                 out.append("echo \"+ батарея ").append(pkg).append("\"\n");
-                out.append("dumpsys deviceidle whitelist +").append(pkg).append(" >/dev/null 2>&1 || true\n");
-                out.append("cmd deviceidle whitelist +").append(pkg).append(" >/dev/null 2>&1 || true\n");
-                out.append("am set-standby-bucket --user 0 ").append(pkg).append(" exempted >/dev/null 2>&1 || true\n");
+                out.append("runtry dumpsys deviceidle whitelist +").append(pkg).append("\n");
+                out.append("runtry cmd deviceidle whitelist +").append(pkg).append("\n");
+                out.append("runtry am set-standby-bucket --user 0 ").append(pkg).append(" exempted\n");
+                out.append("runtry cmd activity set-standby-bucket --user 0 ").append(pkg).append(" exempted\n");
+                out.append("runtry cmd appops set --user 0 ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow\n");
+                out.append("runtry cmd appops set --user 0 --uid ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow\n");
+                out.append("runtry cmd appops set --user 0 ").append(pkg).append(" RUN_IN_BACKGROUND allow\n");
+                out.append("runtry cmd opluspower add-whitelist ").append(pkg).append("\n");
+                out.append("runtry dumpsys opluspower whitelist +").append(pkg).append("\n");
+                out.append("bucket=$(am get-standby-bucket --user 0 ").append(pkg).append(" 2>&1 | tr '\\n' ' ')\n");
+                out.append("echo \"CHECK bucket ").append(pkg).append(" $bucket\"\n");
                 out.append("wl=$(dumpsys deviceidle whitelist 2>/dev/null)\n");
+                out.append("case \"$wl\" in *").append(pkg).append("*) echo \"CHECK whitelist ").append(pkg)
+                        .append(" да\";; *) echo \"CHECK whitelist ").append(pkg).append(" нет\";; esac\n");
+                out.append("bg=$(cmd appops get --user 0 ").append(pkg).append(" RUN_ANY_IN_BACKGROUND 2>&1 | tr '\\n' ' ')\n");
+                out.append("echo \"CHECK фон ").append(pkg).append(" $bg\"\n");
                 out.append("case \"$wl\" in *").append(pkg).append("*) echo \"BATTERY ").append(pkg)
-                        .append(" ok\";; *) echo \"FAIL battery ").append(pkg).append("\";; esac\n");
+                        .append(" whitelist\";; *) echo \"FAIL battery ").append(pkg).append(" нет в белом списке\";; esac\n");
+                out.append("case \"$bucket\" in *exempt*|*EXEMPT*) echo \"BATTERY ").append(pkg)
+                        .append(" exempted\";; 5) echo \"BATTERY ").append(pkg)
+                        .append(" exempted\";; *) echo \"FAIL battery ").append(pkg).append(" bucket $bucket\";; esac\n");
             }
         }
+        out.append("if [ \"$restoremon\" = 1 ]; then\n");
+        out.append("  setprop persist.sys.permission_monitor.enable \"$oldmon\" || true\n");
+        out.append("  echo \"CHECK prop восстановлен $(getprop persist.sys.permission_monitor.enable 2>/dev/null)\"\n");
+        out.append("fi\n");
         out.append("echo \"RESULT встало $ok, не встало $bad\"\n");
         out.append("exit 0\n");
         return out.toString();

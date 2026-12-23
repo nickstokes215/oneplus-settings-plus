@@ -186,12 +186,12 @@ public final class QsNamesActivity extends Activity {
         EditText second = field(row.line2, "Вторая строка");
         Switch toggle = new Switch(this);
         toggle.setChecked(row.on);
-        toggle.setText(row.on ? "Замена включена" : "Замена выключена");
+        toggle.setText(row.on ? "Замена включена" : "Замена отключена");
         toggle.setTextColor(Look.text);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             row.on = checked;
-            button.setText(checked ? "Замена включена" : "Замена выключена");
+            button.setText(checked ? "Замена включена" : "Замена отключена");
             persistCustom();
         });
         android.text.TextWatcher watcher = new android.text.TextWatcher() {
@@ -280,14 +280,14 @@ public final class QsNamesActivity extends Activity {
         boolean on = !"0".equals(TargetStore.get(this, row.onKey, onFallback));
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
-        toggle.setText(on ? "Замена включена" : "Замена выключена");
+        toggle.setText(on ? "Замена включена" : "Замена отключена");
         toggle.setTextColor(Look.text);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         EditText first = field(line1, "Первая строка");
         EditText second = field(line2, "Вторая строка");
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, row.onKey, checked ? "1" : "0");
-            button.setText(checked ? "Замена включена" : "Замена выключена");
+            button.setText(checked ? "Замена включена" : "Замена отключена");
             save(first, second, row);
         });
         card.addView(toggle, gap());

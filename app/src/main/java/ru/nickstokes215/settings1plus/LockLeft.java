@@ -4,15 +4,12 @@ import android.app.ActivityOptions;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
-import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.ImageView;
 
 import java.util.HashMap;
@@ -31,7 +28,6 @@ public final class LockLeft {
     public static final String PKG = "lock_left_pkg";
     public static final String ICON = "lock_left_icon";
     private static final int TAG = 0x51a71e11;
-    private static final int PLATE = 0x51a71e12;
 
     private static boolean hooked;
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
@@ -86,23 +82,6 @@ public final class LockLeft {
                     param.args[0] = (View.OnTouchListener) (v, event) -> tap(v, event);
                 }
             });
-            XposedBridge.hookAllMethods(View.class, "onMeasure", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof ImageView)) {
-                        return;
-                    }
-                    ImageView view = (ImageView) param.thisObject;
-                    if (param.args == null || param.args.length < 2) {
-                        return;
-                    }
-                    if (!Boolean.TRUE.equals(view.getTag(PLATE)) || camW < 8 || camH < 8) {
-                        return;
-                    }
-                    param.args[0] = View.MeasureSpec.makeMeasureSpec(camW, View.MeasureSpec.EXACTLY);
-                    param.args[1] = View.MeasureSpec.makeMeasureSpec(camH, View.MeasureSpec.EXACTLY);
-                }
-            });
             XposedBridge.log((String) "SettingsPlus: левая кнопка блокировки");
         } catch (Throwable t) {
             XposedBridge.log((String) ("SettingsPlus: кнопка блокировки не встала: " + t));
@@ -129,13 +108,7 @@ public final class LockLeft {
             return;
         }
         Drawable drawable = icon(view.getContext());
-        if (drawable == null) {
-            return;
-        }
-        if (view.getDrawable() == drawable) {
-            if ("phone".equals(mode)) {
-                plate(view);
-            }
+        if (drawable == null || view.getDrawable() == drawable) {
             return;
         }
         BUSY.set(Boolean.TRUE);
@@ -144,136 +117,6 @@ public final class LockLeft {
         } catch (Throwable ignored) {
         } finally {
             BUSY.set(Boolean.FALSE);
-        }
-        if ("phone".equals(mode)) {
-            plate(view);
-        }
-    }
-
-    /** Подложка ровно размера кнопки камеры. Отступ от своего размера нельзя: кнопка раздувается. */
-    private static int camW;
-    private static int camH;
-
-    private static void plate(ImageView view) {
-        try {
-            float density = view.getResources().getDisplayMetrics().density;
-            int w = Math.round(56f * density);
-            int h = w;
-            int pad = Math.round(w * 0.18f);
-            Drawable sample = null;
-            View camera = findCamera(view.getRootView(), view);
-            if (camera != null && camera.getWidth() >= 8 && camera.getHeight() >= 8) {
-                w = camera.getWidth();
-                h = camera.getHeight();
-                int copied = camera.getPaddingLeft();
-                pad = copied > 0 ? copied : Math.round(Math.min(w, h) * 0.18f);
-                sample = camera.getBackground();
-                if (sample == null && camera.getParent() instanceof View) {
-                    View parent = (View) camera.getParent();
-                    if (parent.getBackground() != null && parent.getWidth() > 0
-                            && parent.getWidth() <= w + 12) {
-                        sample = parent.getBackground();
-                    }
-                }
-            }
-            camW = w;
-            camH = h;
-            view.setMinimumWidth(0);
-            view.setMinimumHeight(0);
-            if (view.getPaddingLeft() != pad || view.getPaddingTop() != pad) {
-                view.setPadding(pad, pad, pad, pad);
-            }
-            if (sample != null && sample.getConstantState() != null) {
-                view.setBackground(sample.getConstantState().newDrawable().mutate());
-            } else if (!(view.getBackground() instanceof GradientDrawable)) {
-                GradientDrawable circle = new GradientDrawable();
-                circle.setShape(GradientDrawable.OVAL);
-                circle.setColor(Color.argb(108, 255, 255, 255));
-                view.setBackground(circle);
-            }
-            view.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            view.setScaleX(1f);
-            view.setScaleY(1f);
-            view.setTag(PLATE, Boolean.TRUE);
-            ViewGroup.LayoutParams lp = view.getLayoutParams();
-            if (lp != null && (lp.width != w || lp.height != h)) {
-                lp.width = w;
-                lp.height = h;
-                view.setLayoutParams(lp);
-            } else {
-                view.requestLayout();
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    /** Камера в том же нижнем ряду, справа, и не шире трети экрана. Иначе круг снова берёт чужой размер. */
-    private static View findCamera(View root, View self) {
-        if (root == null || self == null) {
-            return null;
-        }
-        int[] selfAt = new int[2];
-        self.getLocationOnScreen(selfAt);
-        int screenW = self.getResources().getDisplayMetrics().widthPixels;
-        int limit = Math.max(8, screenW / 3);
-        Holder holder = new Holder();
-        walk(root, self, selfAt[0], selfAt[1], limit, holder, 0);
-        return holder.view;
-    }
-
-    private static final class Holder {
-        private View view;
-        private int score = Integer.MAX_VALUE;
-    }
-
-    private static void walk(View view, View self, int selfX, int selfY, int limit, Holder holder, int depth) {
-        if (view == null || depth > 16) {
-            return;
-        }
-        if (view != self && view instanceof ImageView && cameraName(view)
-                && view.getWidth() >= 8 && view.getHeight() >= 8
-                && view.getWidth() <= limit && view.getHeight() <= limit) {
-            int[] at = new int[2];
-            view.getLocationOnScreen(at);
-            int dy = Math.abs(at[1] - selfY);
-            int dx = at[0] - selfX;
-            int score = dy * 4 + Math.abs(dx);
-            if (dx < 0) {
-                score += 5000;
-            }
-            int quarter = self.getResources().getDisplayMetrics().heightPixels / 4;
-            if (dy > quarter) {
-                score += 8000;
-            }
-            if (score < holder.score) {
-                holder.score = score;
-                holder.view = view;
-            }
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            int count = group.getChildCount();
-            for (int i = 0; i < count; i++) {
-                walk(group.getChildAt(i), self, selfX, selfY, limit, holder, depth + 1);
-            }
-        }
-    }
-
-    private static boolean cameraName(View view) {
-        int id = view.getId();
-        if (id == View.NO_ID) {
-            return false;
-        }
-        try {
-            String name = view.getResources().getResourceEntryName(id).toLowerCase(Locale.ROOT);
-            if (name.contains("left") || name.contains("start")) {
-                return false;
-            }
-            return name.contains("camera")
-                    || ((name.contains("end") || name.contains("right"))
-                    && (name.contains("button") || name.contains("afford") || name.contains("shortcut")));
-        } catch (Throwable ignored) {
-            return false;
         }
     }
 

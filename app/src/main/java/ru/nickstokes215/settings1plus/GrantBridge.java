@@ -145,11 +145,48 @@ public final class GrantBridge {
             called |= applyCode(clazz, ops, uid, pkg, codeOf(name), mode);
         }
         called |= serviceSet(uid, pkg, part, from, to, mode);
+        called |= localSet(uid, pkg, part, from, to, mode);
         if (!called) {
             throw new IllegalStateException("setMode");
         }
         if (!stuck(ops, uid, pkg, part, from, to)) {
             throw new IllegalStateException("не закрепилось");
+        }
+    }
+
+    /** Прямой вызов службы внутри system_server. Binder от root OxygenOS часто игнорирует. */
+    private static boolean localSet(int uid, String pkg, String[] part, int from, int to, int mode) {
+        try {
+            Class<?> locals = Class.forName("com.android.server.LocalServices");
+            Class<?> internal = Class.forName("android.app.AppOpsManagerInternal");
+            Object svc = locals.getMethod("getService", Class.class).invoke(null, internal);
+            if (svc == null) {
+                return false;
+            }
+            boolean done = false;
+            for (int i = from; i < to; i++) {
+                String name = part[i];
+                if (name == null || "-".equals(name)) {
+                    continue;
+                }
+                if (name.startsWith("android.permission.")) {
+                    String pub = null;
+                    try {
+                        pub = AppOpsManager.permissionToOp(name);
+                    } catch (Throwable ignored) {
+                    }
+                    if (pub != null) {
+                        done |= applyName(svc.getClass(), svc, uid, pkg, pub, mode);
+                        done |= applyCode(svc.getClass(), svc, uid, pkg, codeOf(pub), mode);
+                    }
+                    continue;
+                }
+                done |= applyName(svc.getClass(), svc, uid, pkg, name, mode);
+                done |= applyCode(svc.getClass(), svc, uid, pkg, codeOf(name), mode);
+            }
+            return done;
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 

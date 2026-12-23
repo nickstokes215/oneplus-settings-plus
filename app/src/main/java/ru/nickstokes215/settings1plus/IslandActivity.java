@@ -21,8 +21,8 @@ public final class IslandActivity extends Activity {
             new Line("Звонок", "island_call_on", "island_call", "Звонок"),
             new Line("Вибрировать", "island_vib_on", "island_vib", "Вибрация"),
             new Line("Без звука", "island_mute_on", "island_mute", "Тишина"),
-            new Line("Низкий заряд", "island_bat_on", "island_bat", "Батарея"),
-            new Line("Идёт зарядка", "island_chg_on", "island_chg", "Зарядка"),
+            new Line("Низкий Зарядка", "island_bat_on", "island_bat", "Батарея"),
+            new Line("Идет Зарядка", "island_chg_on", "island_chg", "Зарядка"),
             new Line("Рекомендуется включить режим энергосбережения.", "island_save_on", "island_save", "Энергосбережение")
     };
 
@@ -39,7 +39,7 @@ public final class IslandActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.addView(text("Динамический остров", 24, true, Look.text));
-        TextView lead = text("Короткие слова капсулы сверху. «Низкий заряд» становится «Батарея», «Идёт зарядка» — «Зарядка». Длинная рекомендация становится «Энергосбережение», без бегущей строки.", 14, false, Look.body);
+        TextView lead = text("Короткие слова капсулы сверху. «Низкий Зарядка» становится «Батарея», «Идет Зарядка» — «Зарядка». Длинная рекомендация становится «Энергосбережение», без бегущей строки.", 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -94,13 +94,13 @@ public final class IslandActivity extends Activity {
         boolean on = !"0".equals(TargetStore.get(this, line.onKey, "1"));
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
-        toggle.setText(on ? "Замена включена" : "Замена выключена");
+        toggle.setText(on ? "Замена включена" : "Замена отключена");
         toggle.setTextColor(Look.text);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         EditText field = field(shown);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, line.onKey, checked ? "1" : "0");
-            button.setText(checked ? "Замена включена" : "Замена выключена");
+            button.setText(checked ? "Замена включена" : "Замена отключена");
             save(field, line);
         });
         field.addTextChangedListener(new android.text.TextWatcher() {

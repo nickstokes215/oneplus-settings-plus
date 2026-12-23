@@ -19,8 +19,8 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 
 /**
- * Круглая кнопка «Не беспокоить» на панели громкости, в ряду «Ещё» и «Субтитры».
- * Только SystemUI. Чужая вёрстка не перестраивается, кнопка добавляется рядом.
+ * Круглая кнопка «Не беспокоить» над маленькой панелью громкости.
+ * Не в нижнем ряду «Ещё» и «Субтитры». Только SystemUI.
  */
 public final class VolumeZen {
 
@@ -47,6 +47,15 @@ public final class VolumeZen {
                     }
                 }
             });
+            XposedBridge.hookAllMethods(SeekBar.class, "onLayout", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.thisObject instanceof View) {
+                        View view = (View) param.thisObject;
+                        view.post(() -> place(view));
+                    }
+                }
+            });
             XposedBridge.log((String) "SettingsPlus: кнопка не беспокоить");
         } catch (Throwable t) {
             XposedBridge.log((String) ("SettingsPlus: кнопка громкости не встала: " + t));
@@ -66,7 +75,7 @@ public final class VolumeZen {
             if (!label(text)) {
                 return;
             }
-            view.post(() -> attach(view));
+            view.post(() -> place(view));
         } catch (Throwable ignored) {
         }
     }
@@ -80,33 +89,30 @@ public final class VolumeZen {
                 || text.contains("субтитр");
     }
 
-    private static void attach(TextView anchor) {
+    /** Над шкалой, первым в вертикальном столбике. Нижний ряд кнопок не трогаем. */
+    private static void place(View anchor) {
         try {
             if (!enabled() || !panel(anchor)) {
                 return;
             }
-            ViewGroup row = bar(anchor);
-            if (row == null) {
+            ViewGroup host = column(anchor);
+            if (host == null) {
                 return;
             }
-            for (int i = 0; i < row.getChildCount(); i++) {
-                if (Boolean.TRUE.equals(row.getChildAt(i).getTag(TAG))) {
-                    paint((ImageView) row.getChildAt(i));
+            for (int i = 0; i < host.getChildCount(); i++) {
+                View child = host.getChildAt(i);
+                if (Boolean.TRUE.equals(child.getTag(TAG)) && child instanceof ImageView) {
+                    paint((ImageView) child);
+                    if (i != 0) {
+                        ViewGroup.LayoutParams kept = child.getLayoutParams();
+                        host.removeView(child);
+                        host.addView(child, 0, kept);
+                    }
                     return;
                 }
             }
             float density = anchor.getResources().getDisplayMetrics().density;
-            int size = anchor.getHeight();
-            if (size < 8 && anchor.getParent() instanceof View) {
-                size = ((View) anchor.getParent()).getHeight();
-            }
-            if (size < 8) {
-                size = Math.round(36f * density);
-            }
-            int cap = Math.round(48f * density);
-            if (size > cap) {
-                size = cap;
-            }
+            int size = Math.round(40f * density);
             ImageView button = new ImageView(anchor.getContext());
             button.setTag(TAG, Boolean.TRUE);
             button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
@@ -119,18 +125,35 @@ public final class VolumeZen {
                 paint((ImageView) v);
             });
             paint(button);
-            ViewGroup.LayoutParams lp;
-            if (row instanceof LinearLayout) {
+            if (host instanceof LinearLayout) {
                 LinearLayout.LayoutParams box = new LinearLayout.LayoutParams(size, size);
-                box.gravity = Gravity.CENTER_VERTICAL;
-                box.rightMargin = Math.round(8f * density);
-                lp = box;
+                box.gravity = Gravity.CENTER_HORIZONTAL;
+                box.bottomMargin = Math.round(8f * density);
+                host.addView(button, 0, box);
             } else {
-                lp = new ViewGroup.LayoutParams(size, size);
+                host.addView(button, 0, new ViewGroup.LayoutParams(size, size));
             }
-            row.addView(button, 0, lp);
         } catch (Throwable ignored) {
         }
+    }
+
+    private static ViewGroup column(View start) {
+        View cursor = start;
+        ViewGroup best = null;
+        for (int i = 0; i < 8 && cursor != null && cursor.getParent() instanceof ViewGroup; i++) {
+            ViewGroup parent = (ViewGroup) cursor.getParent();
+            if (parent instanceof LinearLayout
+                    && ((LinearLayout) parent).getOrientation() == LinearLayout.VERTICAL
+                    && parent.getChildCount() >= 1
+                    && parent.getChildCount() <= 14) {
+                best = parent;
+            }
+            cursor = parent;
+        }
+        if (best != null) {
+            return best;
+        }
+        return start.getParent() instanceof ViewGroup ? (ViewGroup) start.getParent() : null;
     }
 
     /** Ряд, в котором лежат «Ещё» и «Субтитры», а не вся панель громкости. */

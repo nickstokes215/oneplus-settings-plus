@@ -2673,13 +2673,13 @@ public class SettingsActivity extends Activity {
                 "qs_pct_drag".equals(key) ? "0" : "1"));
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
-        toggle.setText(on ? title + ": включено" : title + ": выключено");
+        toggle.setText(on ? title + ": включено" : title + ": отключено");
         toggle.setTextColor(titleColor);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         toggle.setPadding(0, dp(8), 0, 0);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, key, checked ? "1" : "0");
-            button.setText(checked ? title + ": включено" : title + ": выключено");
+            button.setText(checked ? title + ": включено" : title + ": отключено");
             try {
                 PrefsBus.send(this);
             } catch (Throwable ignored) {
@@ -2763,8 +2763,8 @@ public class SettingsActivity extends Activity {
         toggle.setPadding(0, dp(8), 0, 0);
         toggle.setOnCheckedChangeListener((button, checked) -> saveAirplaneConfirm(checked));
         card.addView(toggle, topGap());
-        card.addView(title("Что выключать", 20, true));
-        card.addView(body("При включении авиарежима гаснут только отмеченные модули: сотовая связь, Wi-Fi, Bluetooth и NFC. В диалоге Настроек те же пункты, и выбор оттуда запоминается. Если диалог выключен, берётся этот список."));
+        card.addView(title("Что отключать", 20, true));
+        card.addView(body("При включении авиарежима гаснут только отмеченные модули: сотовая связь, Wi-Fi, Bluetooth и NFC. В диалоге Настроек те же пункты, и выбор оттуда запоминается сразу. Если диалог отключён, берётся этот список."));
         card.addView(airSwitch("air_cell", "Сотовая связь"), topGap());
         card.addView(airSwitch("air_wifi", "Wi-Fi"), topGap());
         card.addView(airSwitch("air_bt", "Bluetooth"), topGap());
@@ -2777,7 +2777,7 @@ public class SettingsActivity extends Activity {
         splitLp.bottomMargin = dp(4);
         card.addView(split, splitLp);
         card.addView(title("Пароль Wi-Fi", 20, true));
-        card.addView(body("Строка «Пароль» на экране сохранённой сети. По умолчанию включена. Выключенная строка не показывается и пароль не читает."));
+        card.addView(body("Строка «Пароль» на экране сохранённой сети. По умолчанию включена. Отключённая строка не показывается и пароль не читает."));
         boolean passOn = !"0".equals(TargetStore.get(this, "wifi_pass_show", "1"));
         Switch pass = new Switch(this);
         pass.setChecked(passOn);
@@ -2911,12 +2911,12 @@ public class SettingsActivity extends Activity {
         return card;
     }
 
-    /** Значок в меню. Выключается только вход MenuActivity, карточка LSPosed остаётся. */
+    /** Значок в меню. Отключается только вход MenuActivity, карточка LSPosed остаётся. */
     private LinearLayout launcherIconCard() {
         LinearLayout card = card();
         card.addView(label("Меню приложений"));
         card.addView(title("Иконка модуля", 20, true));
-        card.addView(body("«Настройки 1+» в меню приложений. После обновления нажми «Лаунчер» один раз. Выключить можно здесь, из LSPosed экран откроется всё равно."));
+        card.addView(body("«Настройки 1+» в меню приложений. После обновления нажми «Лаунчер» один раз. Отключить можно здесь, из LSPosed экран откроется всё равно."));
         Switch toggle = launcherIconSwitch();
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2929,13 +2929,13 @@ public class SettingsActivity extends Activity {
         boolean shown = !"0".equals(TargetStore.get(this, "drawer_icon", "1"));
         Switch toggle = new Switch(this);
         toggle.setChecked(shown);
-        toggle.setText(shown ? "Включено" : "Выключено");
+        toggle.setText(shown ? "Включено" : "Отключено");
         toggle.setTextColor(titleColor);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, "drawer_icon", checked ? "1" : "0");
             applyDrawerIcon(checked);
-            button.setText(checked ? "Включено" : "Выключено");
+            button.setText(checked ? "Включено" : "Отключено");
             restartLauncher();
         });
         return toggle;
@@ -2991,7 +2991,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Звук"));
         card.addView(title("Не беспокоить", 20, true));
-        card.addView(body("На панели громкости, в одном ряду с «Ещё» и «Субтитры», круглая кнопка того же роста. Одно нажатие включает режим, второе выключает. После смены нажми «Интерфейс»."));
+        card.addView(body("Над маленькой панелью громкости, не в нижнем ряду. Круглая кнопка того же вида. Одно нажатие включает режим, второе отключает. После смены нажми «Интерфейс»."));
         boolean on = !"0".equals(TargetStore.get(this, VolumeZen.KEY, "1"));
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
@@ -3079,7 +3079,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Экран"));
         card.addView(title("Трансляция экрана", 20, true));
-        card.addView(body("Если программа просит показать экран, системный запрос подтверждается сам: выбирается весь экран и нажимается «Начать». Так спрашивают Связь с Windows, AnyDesk и любые другие приложения с этим же диалогом. По умолчанию выключено. Без компьютера это проверяется видеозвонком в Telegram или WhatsApp: пункт «Поделиться экраном». Должен всплыть системный диалог, и модуль закроет его сам."));
+        card.addView(body("Если программа просит показать экран, системный запрос подтверждается сам: выбирается весь экран и нажимается «Начать». Так спрашивают Связь с Windows, AnyDesk и любые другие приложения с этим же диалогом. По умолчанию отключено. Без компьютера это проверяется видеозвонком в Telegram или WhatsApp: пункт «Поделиться экраном». Должен всплыть системный диалог, и модуль закроет его сам."));
         card.addView(flagSwitch("cast_auto", "Подтверждать самой"), topGap());
         return card;
     }
@@ -3109,13 +3109,13 @@ public class SettingsActivity extends Activity {
         boolean on = "1".equals(TargetStore.get(this, key, "0"));
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
-        toggle.setText(title + (on ? ": включено" : ": выключено"));
+        toggle.setText(title + (on ? ": включено" : ": отключено"));
         toggle.setTextColor(titleColor);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, key, checked ? "1" : "0");
             PrefsBus.send(this);
-            button.setText(title + (checked ? ": включено" : ": выключено"));
+            button.setText(title + (checked ? ": включено" : ": отключено"));
         });
         return toggle;
     }
