@@ -21,6 +21,8 @@ public final class ActionSize {
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static final int ROW = 0x51a71026;
     private static final int CARD = 0x51a71027;
+    private static final int CALL = 0x51a71028;
+    private static final int DONE = 0x51a71029;
 
     private ActionSize() {
     }
@@ -63,7 +65,15 @@ public final class ActionSize {
             return;
         }
         int modeDp = minDp();
-        if (modeDp <= 0 || row.getWidth() <= 0 || row.getHeight() <= 0 || incomingCall(row)) {
+        // Свёрнутая карточка кнопок не показывает. Не трогаем её на каждом кадре прокрутки.
+        if (modeDp <= 0 || row.getWidth() <= 0 || row.getHeight() < px(row, 24) || !row.isShown()) {
+            return;
+        }
+        if (incomingCall(row)) {
+            return;
+        }
+        View host = findCard(row);
+        if (host != null && host != row && !expanded(host)) {
             return;
         }
         int count = 0;
@@ -255,7 +265,7 @@ public final class ActionSize {
                         if (!(param.getResult() instanceof Integer) || !(param.thisObject instanceof View)) {
                             return;
                         }
-                        if (minDp() <= 0 || incomingCall((View) param.thisObject)) {
+                        if (minDp() <= 0 || !expanded(param.thisObject) || incomingCall((View) param.thisObject)) {
                             return;
                         }
                         int extra = px((View) param.thisObject, padDp());
@@ -268,8 +278,23 @@ public final class ActionSize {
         }
     }
 
-    /** Входящий звонок: кнопки «Ответить» и «Отклонить» остаются системной высоты. */
+    /** Входящий звонок: кнопки «Ответить» и «Отклонить» остаются системной высоты.
+     *  Ответ кэшируется на виде вместе с записью уведомления, чтобы прокрутка шторки не ходила в отражение каждый кадр. */
     private static boolean incomingCall(View start) {
+        long now = android.os.SystemClock.uptimeMillis();
+        Object cached = start.getTag(CALL);
+        if (cached instanceof Object[]) {
+            Object[] pair = (Object[]) cached;
+            if (pair.length == 2 && pair[1] instanceof Long && now - ((Long) pair[1]).longValue() < 1200L) {
+                return Boolean.TRUE.equals(pair[0]);
+            }
+        }
+        boolean yes = incomingCallRaw(start);
+        start.setTag(CALL, new Object[] {Boolean.valueOf(yes), Long.valueOf(now)});
+        return yes;
+    }
+
+    private static boolean incomingCallRaw(View start) {
         View cursor = start;
         int guard = 0;
         while (cursor != null && guard < 14) {
