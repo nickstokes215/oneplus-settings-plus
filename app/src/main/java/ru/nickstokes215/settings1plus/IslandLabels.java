@@ -58,39 +58,6 @@ public final class IslandLabels {
                     } catch (Throwable ignored) {
                     }
                 }
-
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    try {
-                        if (param.thisObject instanceof TextView) {
-                            paintShown((TextView) param.thisObject);
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-            });
-            // Часть подписей ставится не через setText(строка), а рисуется уже готовым текстом.
-            XposedBridge.hookAllMethods(clazz, "onDraw", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    try {
-                        if (param.thisObject instanceof TextView) {
-                            paintShown((TextView) param.thisObject);
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-            });
-            XposedBridge.hookAllMethods(clazz, "onLayout", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    try {
-                        if (param.thisObject instanceof TextView) {
-                            paintShown((TextView) param.thisObject);
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
             });
             XposedBridge.log("SettingsPlus: остров слушается");
         } catch (Throwable t) {
@@ -115,7 +82,7 @@ public final class IslandLabels {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     try {
-                        if (Boolean.TRUE.equals(BUSY.get()) || !islandProcess()) {
+                        if (Boolean.TRUE.equals(BUSY.get()) || !islandProcess() || !drawingIsland()) {
                             return;
                         }
                         if (!(param.getResult() instanceof CharSequence)) {
@@ -131,9 +98,6 @@ public final class IslandLabels {
                         String raw = cs.toString();
                         String next = swap(raw);
                         if (next == null) {
-                            return;
-                        }
-                        if (!chargeFamily(raw) && (callerIsShade() || drawingShade() || drawingMuteShade())) {
                             return;
                         }
                         param.setResult(next);
@@ -180,22 +144,16 @@ public final class IslandLabels {
 
     private static final java.util.HashMap<Class<?>, Boolean> TRACK = new java.util.HashMap<Class<?>, Boolean>();
 
-    /** В стек попадают только текст и контейнеры шторки или капсулы. Иконки и фон пропускаем. */
+    /** В стек попадает только капсула. Список уведомлений сюда не кладём: из-за этого шторка и вставала. */
     private static boolean trackDraw(View view) {
         Class<?> type = view.getClass();
         Boolean known = TRACK.get(type);
         if (known != null) {
             return known.booleanValue();
         }
-        String name = type.getName();
-        boolean yes = view instanceof android.widget.TextView
-                || name.contains("Notification")
-                || name.contains("Header")
-                || name.contains("Island")
-                || name.contains("Capsule")
-                || name.contains("Seed")
-                || name.contains("Fluid")
-                || name.contains("StatusBar");
+        String name = type.getName().toLowerCase(Locale.ROOT);
+        boolean yes = name.contains("seedling") || name.contains("capsule") || name.contains("fluid")
+                || name.contains("island") || name.contains("livealert");
         if (TRACK.size() < 500) {
             TRACK.put(type, Boolean.valueOf(yes));
         }
@@ -333,7 +291,7 @@ public final class IslandLabels {
     }
 
     private static void rewriteDraw(XC_MethodHook.MethodHookParam param) {
-        if (!islandProcess()) {
+        if (!islandProcess() || !drawingIsland()) {
             return;
         }
         Object[] args = param.args;
@@ -792,7 +750,7 @@ public final class IslandLabels {
                     BUSY.set(Boolean.FALSE);
                 }
             }
-            if (attempt < 12) {
+            if (attempt < 2) {
                 view.post(() -> hold(view, again, attempt + 1));
             }
         } catch (Throwable ignored) {
@@ -856,36 +814,17 @@ public final class IslandLabels {
         if (view == null || topCapsule(view) || !muteFamily(view)) {
             return false;
         }
-        return shadeList(view) || shadeMuteView(view);
+        return shadeList(view);
     }
 
-    /** Узкая подпись у верхнего края. Это капсула, не заголовок «Без звука» в списке. */
+    /** Узкая подпись капсулы. Координаты на экране не смотрим: на шторке это и был тормоз. */
     private static boolean topCapsule(View view) {
-        if (view == null) {
-            return false;
-        }
-        if (islandNamed(view) && !shadeList(view)) {
-            return true;
-        }
-        int height = view.getHeight();
-        int width = view.getWidth();
-        if (height <= 0 || width <= 0) {
-            return false;
-        }
-        float density = view.getResources().getDisplayMetrics().density;
-        if (density <= 0f) {
-            density = 3f;
-        }
-        if (height > Math.round(56f * density) || width > Math.round(240f * density)) {
-            return false;
-        }
-        int[] loc = new int[2];
-        try {
-            view.getLocationOnScreen(loc);
-        } catch (Throwable ignored) {
-            return false;
-        }
-        return loc[1] >= 0 && loc[1] < Math.round(150f * density);
+        return view != null && islandNamed(view) && !shadeList(view);
+    }
+
+    private static boolean drawingIsland() {
+        ArrayList<View> stack = DRAWING.get();
+        return stack != null && !stack.isEmpty();
     }
 
     private static boolean shadeMuteView(View view) {

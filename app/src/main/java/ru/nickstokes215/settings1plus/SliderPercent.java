@@ -58,7 +58,6 @@ public final class SliderPercent {
     }
 
     public static void install(ClassLoader loader) {
-        hookDraw(loader, "android.view.View", "dispatchDraw");
         hookDraw(loader, "android.widget.ProgressBar", "onDraw");
         String[] extra = {
                 "com.coui.appcompat.seekbar.COUISeekBar",

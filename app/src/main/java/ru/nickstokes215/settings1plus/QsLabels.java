@@ -89,7 +89,6 @@ public final class QsLabels {
         }
         String next = chosen(view, raw, tagged);
         if (next == null) {
-            scheduleScale(view);
             return;
         }
         if (!tile(view)) {
@@ -227,14 +226,24 @@ public final class QsLabels {
     /** Свой пункт важнее готового. Суперэнергосбережение не берёт готовую замену обычного режима. */
     private static String chosen(TextView view, String raw, int tagged) {
         LOOK.set(Integer.valueOf(-2));
+        int index = indexOf(raw, tagged);
+        String custom = null;
+        if (index < 0) {
+            String blob = customBlob();
+            if (blob.length() == 0) {
+                return null;
+            }
+            custom = QsCustom.match(blob, raw);
+            if (custom == null) {
+                return null;
+            }
+        }
         if (view != null && islandish(view)) {
             return null;
         }
-        String custom = QsCustom.match(flag(QsCustom.KEY, ""), raw);
         if (custom != null) {
             return custom;
         }
-        int index = indexOf(raw, tagged);
         if (index < 0) {
             return null;
         }
@@ -245,6 +254,21 @@ public final class QsLabels {
         String next = desired(ITEMS[index]);
         LAST[index] = next;
         return next;
+    }
+
+    private static long customAt;
+    private static String customCached = "";
+
+    /** Чужой текст уведомления до файла настроек не доходит. Иначе шторка читает XML на каждую строку. */
+    private static String customBlob() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - customAt < 1500L) {
+            return customCached;
+        }
+        customAt = now;
+        String blob = flag(QsCustom.KEY, "");
+        customCached = blob == null ? "" : blob;
+        return customCached;
     }
 
     private static String desired(Item item) {
