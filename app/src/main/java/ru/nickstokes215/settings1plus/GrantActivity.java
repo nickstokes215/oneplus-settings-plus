@@ -57,7 +57,9 @@ public final class GrantActivity extends Activity {
             {"INTERACT_ACROSS_PROFILES", "android:interact_across_profiles", "android.permission.INTERACT_ACROSS_PROFILES"},
             {"SYSTEM_EXEMPT_FROM_ACTIVITY_BG_START_RESTRICTION", "android:system_exempt_from_activity_bg_start_restriction", "-"},
             {"RUN_IN_BACKGROUND", "android:run_in_background", "-"},
-            {"RUN_ANY_IN_BACKGROUND", "android:run_any_in_background", "-"}
+            {"RUN_ANY_IN_BACKGROUND", "android:run_any_in_background", "-"},
+            {"ACCESS_RESTRICTED_SETTINGS", "android:access_restricted_settings", "-"},
+            {"RUN_USER_INITIATED_JOBS", "android:run_user_initiated_jobs", "android.permission.RUN_USER_INITIATED_JOBS"}
     };
 
     private static final String[] EXTRA = {
@@ -102,7 +104,7 @@ public final class GrantActivity extends Activity {
         root.setBackgroundColor(Look.bg);
         root.setPadding(pad, pad, pad, 0);
         root.addView(text("Права", 22, true, Look.text));
-        TextView lead = text("Отметь приложения и нажми «Выдать выбранным». Красные кнопки выдают права. Серо-синие внизу — только диагностика, права они не меняют.", 13, false, Look.body);
+        TextView lead = text("Отметь приложения и нажми «Выдать выбранным». Красные кнопки выдают права. Для проверки поставь «Тестовое приложение»: оно просит все права, включая специальные. Серо-синие кнопки внизу права не меняют.", 13, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(8));
         root.addView(lead);
         Switch system = toggle("Показывать системные", showSystem);
@@ -195,7 +197,10 @@ public final class GrantActivity extends Activity {
         list.setAdapter(adapter);
         root.addView(list, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        TextView diag = text("Диагностика. Сюда смотри, если что-то не встало, и присылай лог. «Скопировать лог» кладёт весь текст в буфер обмена. «Срез батареи» только запоминает файлы. Потом вручную переключи тумблер энергосбережения и нажми «Что изменилось»: покажет, какой файл сменился. «Текст файлов» печатает эти XML. Для обычной выдачи прав эти кнопки не нужны.", 12, false, Look.muted);
+        TextView diagTitle = text("Диагностика", 16, true, Look.text);
+        diagTitle.setPadding(0, dp(12), 0, 0);
+        root.addView(diagTitle);
+        TextView diag = text("Чёрное окно ниже — это диагностика, не выдача прав. Сюда пишется лог. «Скопировать лог» кладёт его в буфер. «Срез батареи» только запоминает файлы. Потом вручную переключи тумблер и нажми «Что изменилось». «Текст файлов» печатает XML.", 12, false, Look.muted);
         diag.setPadding(0, dp(10), 0, dp(6));
         root.addView(diag);
         term = new TextView(this);
@@ -574,7 +579,8 @@ public final class GrantActivity extends Activity {
             }
             PackageInfo info = null;
             try {
-                info = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS | PackageManager.GET_SERVICES);
+                info = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS | PackageManager.GET_SERVICES
+                        | PackageManager.GET_RECEIVERS);
             } catch (Throwable ignored) {
             }
             if (info != null && info.requestedPermissions != null) {
@@ -648,6 +654,47 @@ public final class GrantActivity extends Activity {
                             .append("\" ;; esac\n");
                 }
             }
+            if (info != null && info.services != null) {
+                for (int i = 0; i < info.services.length; i++) {
+                    ServiceInfo access = info.services[i];
+                    if (access == null || access.permission == null
+                            || !access.permission.contains("BIND_ACCESSIBILITY_SERVICE")
+                            || !safeClass(access.name)) {
+                        continue;
+                    }
+                    String component = pkg + "/" + access.name;
+                    out.append("echo \"+ доступность ").append(component).append("\"\n");
+                    out.append("cur=$(settings get secure enabled_accessibility_services); ");
+                    out.append("if [ \"$cur\" = \"null\" ]; then cur=\"\"; fi; ");
+                    out.append("case \":$cur:\" in *:")
+                            .append(component)
+                            .append(":*) ;; *) settings put secure enabled_accessibility_services \"${cur:+$cur:}")
+                            .append(component)
+                            .append("\" ;; esac\n");
+                    out.append("settings put secure accessibility_enabled 1\n");
+                }
+            }
+            if (info != null && info.receivers != null) {
+                for (int i = 0; i < info.receivers.length; i++) {
+                    android.content.pm.ActivityInfo receiver = info.receivers[i];
+                    if (receiver == null || receiver.permission == null
+                            || !receiver.permission.contains("BIND_DEVICE_ADMIN")
+                            || !safeClass(receiver.name)) {
+                        continue;
+                    }
+                    String component = pkg + "/" + receiver.name;
+                    out.append("echo \"+ админ ").append(component).append("\"\n");
+                    out.append("runtry dpm set-active-admin --user 0 ").append(component).append("\n");
+                }
+            }
+            out.append("echo \"+ спецдоступ ").append(pkg).append("\"\n");
+            out.append("runtry cmd notification allow_dnd ").append(pkg).append("\n");
+            out.append("runtry pm grant --user 0 ").append(pkg)
+                    .append(" android.permission.ACCESS_NOTIFICATION_POLICY\n");
+            out.append("uid=$(cmd package list packages -U --user 0 ").append(pkg)
+                    .append(" | sed -n 's/.*uid://p' | tr -d '[:space:]')\n");
+            out.append("if [ -n \"$uid\" ]; then echo \"+ безлимит трафика uid $uid\"; ");
+            out.append("runtry cmd netpolicy add restrict-background-whitelist \"$uid\"; fi\n");
             out.append("echo \"+ простой ").append(pkg).append(" снять галочку\"\n");
             out.append("runtry cmd appops set --user 0 ").append(pkg)
                     .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
