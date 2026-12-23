@@ -548,7 +548,23 @@ public final class GrantActivity extends Activity {
         out.append("}\n");
         out.append("echo \"NOTE KernelSU не принимает su --context, а runcon в домен shell ему запрещён. Эти попытки всегда падали, их больше нет. Рабочие appops, pm grant и su 1000 остались.\"\n");
         out.append("echo \"NOTE корзину 5 вручную ставить нельзя. Её ставит сам Android после белого списка.\"\n");
-        out.append("echo \"WHY энергосбережение: белый список и фон appops — это «без ограничений» чистого Android. Страница OxygenOS в com.oplus.battery этот список не читает. Службы opluspower в прошивке нет, свою галочку эти команды не ставят.\"\n");
+        if (battery) {
+            out.append("oplusreload=0\n");
+            out.append("oplus_put() {\n");
+            out.append("  f=\"$1\"; needle=\"$2\"; insert=\"$3\"; end=\"$4\"\n");
+            out.append("  if [ ! -f \"$f\" ]; then echo \"OXYGEN нет $f\"; return; fi\n");
+            out.append("  if grep -F -q \"$needle\" \"$f\"; then echo \"OXYGEN уже $f\"; return; fi\n");
+            out.append("  if ! grep -F -q \"$end\" \"$f\"; then echo \"OXYGEN нет метки $end в $f\"; return; fi\n");
+            out.append("  tmp=/data/local/tmp/s1p-oxygen.xml\n");
+            out.append("  sed \"s|$end|$insert$end|\" \"$f\" > \"$tmp\" || { echo \"OXYGEN sed $f\"; return; }\n");
+            out.append("  if ! grep -F -q \"$needle\" \"$tmp\"; then echo \"OXYGEN sed не вставил $f\"; rm -f \"$tmp\"; return; fi\n");
+            out.append("  cat \"$tmp\" > \"$f\"\n");
+            out.append("  rm -f \"$tmp\"\n");
+            out.append("  oplusreload=1\n");
+            out.append("  echo \"OXYGEN записал $f\"\n");
+            out.append("}\n");
+        }
+        out.append("echo \"WHY энергосбережение: белый список Android страница OxygenOS не читает. Тумблер живёт в XML /data/oplus/os/battery. Дописываем пакет в те же файлы, заводские списки не трогаем.\"\n");
         out.append("echo \"+ службы батареи и фона\"\n");
         out.append("service list 2>/dev/null | grep -iE 'oplus|hans|athena|battery|power' | head -n 20\n");
         PackageManager pm = getPackageManager();
@@ -662,8 +678,31 @@ public final class GrantActivity extends Activity {
                 out.append("case \"$wl\" in *").append(pkg).append("*) echo \"BATTERY ").append(pkg)
                         .append(" whitelist\";; *) echo \"FAIL battery ").append(pkg).append(" нет в белом списке\";; esac\n");
                 out.append("case \"$bucket\" in *exempt*|*EXEMPT*|5) echo \"BATTERY ").append(pkg)
-                        .append(" список Android есть, корзина 5. Страница энергосбережения OxygenOS этим не переключается.\";; *) echo \"FAIL battery ").append(pkg).append(" bucket $bucket\";; esac\n");
+                        .append(" список Android есть, корзина 5.\";; *) echo \"FAIL battery ").append(pkg).append(" bucket $bucket\";; esac\n");
+                out.append("echo \"+ oxygen xml ").append(pkg).append("\"\n");
+                out.append("oplus_put /data/oplus/os/battery/startinfo_white.xml 'att=\"").append(pkg)
+                        .append("\"' '<p att=\"").append(pkg).append("\" />' '</gs>'\n");
+                out.append("oplus_put /data/oplus/os/battery/not_restrict.xml 'att=\"").append(pkg)
+                        .append("\"' '<p att=\"").append(pkg).append("\" />' '</gs>'\n");
+                out.append("oplus_put /data/oplus/os/battery/allow_prohibit_app.xml '<allow>").append(pkg)
+                        .append("</allow>' '<allow>").append(pkg).append("</allow>' '</gs>'\n");
+                out.append("oplus_put /data/oplus/os/battery/power_consum_opt_status.xml '<").append(pkg)
+                        .append(">' '<").append(pkg).append(">9</").append(pkg).append(">' '</pkgStatus>'\n");
+                out.append("oplus_put /data/oplus/os/bpm/bpm.xml 'att=\"").append(pkg)
+                        .append("\"' '<p att=\"").append(pkg).append("\" />' '</gs>'\n");
+                out.append("oplus_put /data/oplus/os/bpm/fixedRecord.xml 'pkg=\"").append(pkg)
+                        .append("\"' '<p pkg=\"").append(pkg).append("\" isClick=\"true\" />' '</freeze>'\n");
+                out.append("echo \"OXYGEN число 9 ставлю только если пакета в power_consum_opt_status ещё нет. Чужое число не меняю.\"\n");
             }
+        }
+        if (battery) {
+            out.append("if [ \"$oplusreload\" = 1 ]; then\n");
+            out.append("  am force-stop com.oplus.battery || true\n");
+            out.append("  am force-stop com.oplus.athena || true\n");
+            out.append("  echo \"OXYGEN процессы батареи перезапущены, чтобы перечитали XML. Открой страницу энергосбережения заново.\"\n");
+            out.append("else\n");
+            out.append("  echo \"OXYGEN XML уже содержал пакеты, процессы не гасил.\"\n");
+            out.append("fi\n");
         }
         out.append("if [ \"$restoremon\" = 1 ]; then\n");
         out.append("  setprop persist.sys.permission_monitor.enable \"$oldmon\" || true\n");
