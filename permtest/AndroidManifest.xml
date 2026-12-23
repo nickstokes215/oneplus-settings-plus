@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="ru.nickstokes215.permtest">
+    package="ru.nickstokes215.testpermissions">
 
     <!-- Обычные. Ставятся сами при установке. -->
     <uses-permission android:name="android.permission.INTERNET" />

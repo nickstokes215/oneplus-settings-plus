@@ -1,4 +1,4 @@
-package ru.nickstokes215.permtest;
+package ru.nickstokes215.testpermissions;
 
 import android.app.admin.DeviceAdminReceiver;
 

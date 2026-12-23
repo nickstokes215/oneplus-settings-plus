@@ -645,13 +645,15 @@ public final class GrantActivity extends Activity {
                     }
                     String component = pkg + "/" + service.name;
                     out.append("echo \"+ listener ").append(component).append("\"\n");
+                    out.append("runtry cmd notification allow_listener ").append(component).append("\n");
                     out.append("cur=$(settings get secure enabled_notification_listeners); ");
                     out.append("if [ \"$cur\" = \"null\" ]; then cur=\"\"; fi; ");
                     out.append("case \":$cur:\" in *:")
                             .append(component)
-                            .append(":*) ;; *) settings put secure enabled_notification_listeners \"${cur:+$cur:}")
+                            .append(":*) echo \"CHECK listener уже ").append(component).append("\";; *) ");
+                    out.append("settings put secure enabled_notification_listeners \"${cur:+$cur:}")
                             .append(component)
-                            .append("\" ;; esac\n");
+                            .append("\"; echo \"CHECK listener дописал ").append(component).append("\";; esac\n");
                 }
             }
             if (info != null && info.services != null) {

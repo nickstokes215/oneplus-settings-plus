@@ -1,4 +1,4 @@
-package ru.nickstokes215.permtest;
+package ru.nickstokes215.testpermissions;
 
 import android.app.Activity;
 import android.app.AlarmManager;
@@ -43,7 +43,7 @@ public final class ProbeActivity extends Activity {
         root.setPadding(dp(16), dp(16), dp(16), dp(8));
         TextView title = line("Тестовое приложение", 22, true, 0xFFFFFFFF);
         root.addView(title);
-        TextView lead = line("Пакет ru.nickstokes215.permtest. Сначала «Запросить все»: всплывут диалоги. Потом в модуле «Настройки 1+», экран «Права», отметь это приложение и нажми «Выдать выбранным». Вернись сюда. Зелёное — выдано. Красное — нет.", 14, false, 0xFFB5B5B5);
+        TextView lead = line("Пакет ru.nickstokes215.testpermissions. Сначала «Запросить все»: всплывут диалоги. Потом в модуле «Настройки 1+», экран «Права», отметь это приложение и нажми «Выдать выбранным». Вернись сюда. Зелёное — выдано. Красное — нет.", 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(8));
         root.addView(lead);
         LinearLayout buttons = new LinearLayout(this);
