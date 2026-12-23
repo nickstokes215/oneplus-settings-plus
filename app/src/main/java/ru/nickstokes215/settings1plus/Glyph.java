@@ -4,11 +4,9 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
-import android.graphics.RectF;
+import android.graphics.Path;
 
-/** Белая трубка для тёмного экрана блокировки. */
+/** Белая трубка как у телефона Google, под тёмный экран блокировки. */
 public final class Glyph {
 
     private Glyph() {
@@ -18,12 +16,147 @@ public final class Glyph {
         int size = 128;
         Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
+        Path path = path(
+                "M6.62,10.79c1.44,2.83,3.76,5.14,6.59,6.59l2.2,-2.2"
+                        + "c0.27,-0.27,0.67,-0.36,1.02,-0.24c1.12,0.37,2.33,0.57,3.57,0.57"
+                        + "c0.55,0,1,0.45,1,1V20c0,0.55,-0.45,1,-1,1"
+                        + "C10.61,21,3,13.39,3,4c0,-0.55,0.45,-1,1,-1h3.5"
+                        + "c0.55,0,1,0.45,1,1c0,1.25,0.2,2.45,0.57,3.57"
+                        + "c0.11,0.35,0.03,0.74,-0.25,1.02l-2.2,2.2z");
+        path.transform(scale(size / 24f));
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(Color.WHITE);
-        canvas.drawRoundRect(new RectF(46, 14, 82, 114), 16, 16, paint);
-        paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
-        canvas.drawRoundRect(new RectF(56, 26, 72, 36), 4, 4, paint);
-        canvas.drawCircle(64, 98, 5, paint);
+        paint.setStyle(Paint.Style.FILL);
+        canvas.drawPath(path, paint);
         return bitmap;
+    }
+
+    private static android.graphics.Matrix scale(float factor) {
+        android.graphics.Matrix matrix = new android.graphics.Matrix();
+        matrix.setScale(factor, factor);
+        return matrix;
+    }
+
+    /** Команды M L H V C и их относительные варианты. Этого хватает для значка звонка. */
+    private static Path path(String spec) {
+        Path path = new Path();
+        int i = 0;
+        float x = 0f;
+        float y = 0f;
+        float startX = 0f;
+        float startY = 0f;
+        char cmd = 0;
+        while (i < spec.length()) {
+            char c = spec.charAt(i);
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+                cmd = c;
+                i++;
+            }
+            if (cmd == 'Z' || cmd == 'z') {
+                path.close();
+                x = startX;
+                y = startY;
+                continue;
+            }
+            boolean rel = cmd >= 'a' && cmd <= 'z';
+            if (cmd == 'M' || cmd == 'm') {
+                float nx = num(spec, i);
+                i = at;
+                float ny = num(spec, i);
+                i = at;
+                if (rel) {
+                    nx += x;
+                    ny += y;
+                }
+                path.moveTo(nx, ny);
+                x = nx;
+                y = ny;
+                startX = x;
+                startY = y;
+                cmd = rel ? 'l' : 'L';
+            } else if (cmd == 'L' || cmd == 'l') {
+                float nx = num(spec, i);
+                i = at;
+                float ny = num(spec, i);
+                i = at;
+                if (rel) {
+                    nx += x;
+                    ny += y;
+                }
+                path.lineTo(nx, ny);
+                x = nx;
+                y = ny;
+            } else if (cmd == 'H' || cmd == 'h') {
+                float nx = num(spec, i);
+                i = at;
+                if (rel) {
+                    nx += x;
+                }
+                path.lineTo(nx, y);
+                x = nx;
+            } else if (cmd == 'V' || cmd == 'v') {
+                float ny = num(spec, i);
+                i = at;
+                if (rel) {
+                    ny += y;
+                }
+                path.lineTo(x, ny);
+                y = ny;
+            } else if (cmd == 'C' || cmd == 'c') {
+                float x1 = num(spec, i);
+                i = at;
+                float y1 = num(spec, i);
+                i = at;
+                float x2 = num(spec, i);
+                i = at;
+                float y2 = num(spec, i);
+                i = at;
+                float nx = num(spec, i);
+                i = at;
+                float ny = num(spec, i);
+                i = at;
+                if (rel) {
+                    x1 += x;
+                    y1 += y;
+                    x2 += x;
+                    y2 += y;
+                    nx += x;
+                    ny += y;
+                }
+                path.cubicTo(x1, y1, x2, y2, nx, ny);
+                x = nx;
+                y = ny;
+            } else {
+                break;
+            }
+        }
+        return path;
+    }
+
+    private static int at;
+
+    private static float num(String spec, int from) {
+        int i = from;
+        while (i < spec.length()) {
+            char c = spec.charAt(i);
+            if (c == '-' || c == '.' || (c >= '0' && c <= '9')) {
+                break;
+            }
+            i++;
+        }
+        int start = i;
+        if (i < spec.length() && spec.charAt(i) == '-') {
+            i++;
+        }
+        while (i < spec.length()) {
+            char c = spec.charAt(i);
+            if ((c >= '0' && c <= '9') || c == '.') {
+                i++;
+            } else {
+                break;
+            }
+        }
+        at = i;
+        return Float.parseFloat(spec.substring(start, i));
     }
 }

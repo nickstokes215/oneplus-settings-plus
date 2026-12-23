@@ -480,7 +480,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "lock", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "lock", "grant", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -500,6 +500,7 @@ public class SettingsActivity extends Activity {
         if ("side".equals(id)) return "Боковая панель";
         if ("alias".equals(id)) return "Имена и значки";
         if ("lock".equals(id)) return "Кнопка блокировки";
+        if ("grant".equals(id)) return "Права";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
         if ("order".equals(id)) return "Порядок разделов";
@@ -547,6 +548,9 @@ public class SettingsActivity extends Activity {
         }
         if (rawOrder && raw.indexOf("lock") < 0) {
             placeAfter(order, "alias", "lock");
+        }
+        if (rawOrder && raw.indexOf("grant") < 0) {
+            placeAfter(order, "lock", "grant");
         }
         return order;
     }
@@ -602,6 +606,7 @@ public class SettingsActivity extends Activity {
         if ("side".equals(id)) return sideCard();
         if ("alias".equals(id)) return aliasCard();
         if ("lock".equals(id)) return lockCard();
+        if ("grant".equals(id)) return grantCard();
         if ("theme".equals(id)) return themeCard();
         if ("launcher".equals(id)) return launcherIconCard();
         if ("order".equals(id)) return moduleOrderEntry();
@@ -2990,6 +2995,17 @@ public class SettingsActivity extends Activity {
         card.addView(body("Справа остаётся камера. Слева можно поставить Телефон от Google или любое приложение и свой значок. После смены нажми «Интерфейс» внизу."));
         Button open = button("Настроить кнопку", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, LockButtonActivity.class)));
+        card.addView(open, topGap());
+        return card;
+    }
+
+    private LinearLayout grantCard() {
+        LinearLayout card = card();
+        card.addView(label("Приложения"));
+        card.addView(title("Права", 20, true));
+        card.addView(body("Один раз выдаёт доверенным приложениям все разрешения и специальный доступ, который система позволяет выдать. Здесь же снимается энергосбережение и прячется повторный пункт простоя."));
+        Button open = button("Открыть список", Look.onAccent, Look.accent);
+        open.setOnClickListener(v -> startActivity(new Intent(this, GrantActivity.class)));
         card.addView(open, topGap());
         return card;
     }

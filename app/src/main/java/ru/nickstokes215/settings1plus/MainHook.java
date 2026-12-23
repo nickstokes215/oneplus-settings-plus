@@ -173,6 +173,15 @@ IXposedHookZygoteInit {
         boolean bl4 = bl = "com.android.launcher".equals(string)
                 || "com.oplus.launcher".equals(string)
                 || "com.oplus.uxdesign".equals(string);
+        boolean perms = "com.google.android.permissioncontroller".equals(string)
+                || "com.android.permissioncontroller".equals(string)
+                || "com.oplus.securitypermission".equals(string);
+        if (bl2 || perms) {
+            try {
+                IdleDup.install();
+            } catch (Throwable ignored) {
+            }
+        }
         if (bl2 || bl3 || bl || systemui
                 || "com.coloros.smartsidebar".equals(string)
                 || "com.oplus.smartsidebar".equals(string)) {
@@ -197,6 +206,10 @@ IXposedHookZygoteInit {
             MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.PreferenceCategory");
             MainHook.hookSoftGap(loadPackageParam.classLoader, "com.coui.appcompat.preference.COUIPreferenceCategory");
             SectionHook.installBind(loadPackageParam.classLoader);
+            return;
+        }
+        if (perms) {
+            XposedBridge.log((String) ("SettingsPlus: права в " + string));
             return;
         }
         if (!(bl2 || bl3 || bl || wireless || notes || systemui)) {

@@ -22,5 +22,8 @@
         <item>com.coloros.nfc</item>
         <item>com.coloros.smartsidebar</item>
         <item>com.oplus.smartsidebar</item>
+        <item>com.google.android.permissioncontroller</item>
+        <item>com.android.permissioncontroller</item>
+        <item>com.oplus.securitypermission</item>
     </string-array>
 </resources>
