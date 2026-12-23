@@ -49,30 +49,6 @@ public final class LockLeft {
     private static long leftAt;
 
     public static void install(ClassLoader loader) {
-        if (hooked) {
-            return;
-        }
-        hooked = true;
-        try {
-            XC_MethodHook images = new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    paint(param.thisObject);
-                }
-            };
-            XposedBridge.hookAllMethods(ImageView.class, "setImageDrawable", images);
-            XposedBridge.hookAllMethods(ImageView.class, "setImageResource", images);
-            XposedBridge.hookAllMethods(ImageView.class, "setImageBitmap", images);
-            try {
-                XposedBridge.hookAllMethods(ImageView.class, "setImageIcon", images);
-            } catch (Throwable ignored) {
-            }
-            noteLeftTap();
-            hookLaunch(loader);
-            XposedBridge.log((String) "SettingsPlus: левая кнопка, значок и подмена ассистента");
-        } catch (Throwable t) {
-            XposedBridge.log((String) ("SettingsPlus: кнопка блокировки не встала: " + t));
-        }
     }
 
     /** Запоминаем нажатие, жест системе не отбираем. Иначе кнопка снова мёртвая. */

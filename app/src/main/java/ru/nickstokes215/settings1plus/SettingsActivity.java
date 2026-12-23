@@ -121,27 +121,8 @@ public class SettingsActivity extends Activity {
         root.addView(header);
 
         TextView lead = body("Кастомизация системных Настроек на OxygenOS 15. Свои имена, пакеты, иконки и порядок.");
-        lead.setPadding(0, dp(8), 0, dp(10));
+        lead.setPadding(0, dp(8), 0, dp(18));
         root.addView(lead);
-
-        EditText search = field("");
-        search.setHint("Поиск по настройкам");
-        search.setSingleLine(true);
-        search.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                filterCards(s == null ? "" : s.toString());
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-            }
-        });
-        root.addView(search, topGap());
 
         // На раскрытом внутреннем экране Open две колонки. На внешнем и в flex — одна.
         LinearLayout primary = new LinearLayout(this);
@@ -232,12 +213,39 @@ public class SettingsActivity extends Activity {
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(bgColor);
+        EditText search = field("");
+        search.setHint("Поиск по настройкам");
+        search.setSingleLine(true);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                filterCards(s == null ? "" : s.toString());
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+        LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        searchLp.bottomMargin = dp(8);
+        screen.addView(search, searchLp);
+        screen.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(bgColor);
-        frame.addView(scroll, new FrameLayout.LayoutParams(
+        frame.addView(screen, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        Screen.apply(this, scroll);
+        Screen.apply(this, screen);
         setContentView(frame);
         if (savedInstanceState != null) {
             int y = savedInstanceState.getInt("scroll", 0);
@@ -549,7 +557,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "lock", "grant", "idle", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "grant", "idle", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -568,7 +576,6 @@ public class SettingsActivity extends Activity {
         if ("cast".equals(id)) return "Трансляция экрана";
         if ("side".equals(id)) return "Боковая панель";
         if ("alias".equals(id)) return "Имена и значки";
-        if ("lock".equals(id)) return "Кнопка блокировки";
         if ("grant".equals(id)) return "Права";
         if ("idle".equals(id)) return "Простой приложений";
         if ("theme".equals(id)) return "Тема";
@@ -616,11 +623,8 @@ public class SettingsActivity extends Activity {
         if (rawOrder && raw.indexOf("alias") < 0) {
             placeAfter(order, "side", "alias");
         }
-        if (rawOrder && raw.indexOf("lock") < 0) {
-            placeAfter(order, "alias", "lock");
-        }
         if (rawOrder && raw.indexOf("grant") < 0) {
-            placeAfter(order, "lock", "grant");
+            placeAfter(order, "alias", "grant");
         }
         if (rawOrder && raw.indexOf("idle") < 0) {
             placeAfter(order, "grant", "idle");
@@ -678,7 +682,6 @@ public class SettingsActivity extends Activity {
         if ("cast".equals(id)) return castCard();
         if ("side".equals(id)) return sideCard();
         if ("alias".equals(id)) return aliasCard();
-        if ("lock".equals(id)) return lockCard();
         if ("grant".equals(id)) return grantCard();
         if ("idle".equals(id)) return idleCard();
         if ("theme".equals(id)) return themeCard();
@@ -3062,22 +3065,11 @@ public class SettingsActivity extends Activity {
         return card;
     }
 
-    private LinearLayout lockCard() {
-        LinearLayout card = card();
-        card.addView(label("Экран блокировки"));
-        card.addView(title("Левая кнопка", 20, true));
-        card.addView(body("Справа остаётся камера. Значок слева можно сменить на трубку. Если слева открывается ассистент, этот запуск подменяется на Телефон. Жест не перехватывается: не узнали ассистента — откроется он, кнопка не глохнет. После смены нажми «Интерфейс»."));
-        Button open = button("Настроить кнопку", Look.onAccent, Look.accent);
-        open.setOnClickListener(v -> startActivity(new Intent(this, LockButtonActivity.class)));
-        card.addView(open, topGap());
-        return card;
-    }
-
     private LinearLayout grantCard() {
         LinearLayout card = card();
         card.addView(label("Приложения"));
         card.addView(title("Права", 20, true));
-        card.addView(body("Один раз выдаёт доверенным приложениям обычные разрешения и то, что appops принимает. Галочка на странице OxygenOS может не встать: часть типов система запрещает менять. Белый список батареи Android ставится отдельно от страницы «Энергосбережение»."));
+        card.addView(body("Один раз выдаёт доверенным приложениям обычные разрешения и то, что appops принимает. Страница энергосбережения OxygenOS живёт отдельно. В списке прав есть «Срез батареи»: он только читает файлы, ничего не пишет. После ручного тумблера нажми «Что изменилось»."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, GrantActivity.class)));
         card.addView(open, topGap());

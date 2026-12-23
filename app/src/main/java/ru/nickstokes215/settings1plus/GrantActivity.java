@@ -171,6 +171,18 @@ public final class GrantActivity extends Activity {
             }
         });
         root.addView(copy);
+        Button before = button("Срез батареи");
+        before.setOnClickListener(v -> probe(false));
+        Button afterBtn = button("Что изменилось");
+        afterBtn.setOnClickListener(v -> probe(true));
+        LinearLayout probeRow = new LinearLayout(this);
+        probeRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams probeHalf = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams probeGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        probeGap.leftMargin = dp(8);
+        probeRow.addView(before, probeHalf);
+        probeRow.addView(afterBtn, probeGap);
+        root.addView(probeRow);
         list = new ListView(this);
         list.setDividerHeight(0);
         adapter = new BaseAdapter() {
@@ -277,6 +289,80 @@ public final class GrantActivity extends Activity {
 
     private void show() {
         adapter.notifyDataSetChanged();
+    }
+
+    private void probe(boolean after) {
+        if (granting) {
+            return;
+        }
+        granting = true;
+        termLog.setLength(0);
+        term.setText("");
+        String script = after ? probeAfter() : probeBefore();
+        new Thread(() -> {
+            String error = execRoot(script);
+            runOnUiThread(() -> {
+                granting = false;
+                if (error != null) {
+                    appendTerm(error + "\n");
+                    Toast.makeText(this, "Срез не запустился", Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, after ? "Сравнение готово" : "Срез до готов", Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
+    private String probeBefore() {
+        return probeScript(false);
+    }
+
+    private String probeAfter() {
+        return probeScript(true);
+    }
+
+    /** Только чтение. Имена таблиц не выдумываем: смотрим, какой файл изменился от ручного тумблера. */
+    private String probeScript(boolean after) {
+        StringBuilder out = new StringBuilder();
+        out.append("set +e\n");
+        out.append("echo \"id $(id 2>/dev/null)\"\n");
+        out.append("SNAP=/data/local/tmp/s1p-battery-snap\n");
+        out.append("mkdir -p \"$SNAP\"\n");
+        out.append("OUT=$SNAP/").append(after ? "after" : "before").append(".txt\n");
+        out.append(": > \"$OUT\"\n");
+        out.append("say() { echo \"$1\" | tee -a \"$OUT\"; }\n");
+        out.append("say \"").append(after ? "СРЕЗ ПОСЛЕ" : "СРЕЗ ДО").append(". Файлы батареи не меняю.\"\n");
+        out.append("for d in /data/user_de/0/com.oplus.battery /data/user/0/com.oplus.battery /data/oplus/os/battery /data/oplus/os/bpm; do\n");
+        out.append("  say \"==== КАТАЛОГ $d\"\n");
+        out.append("  if [ ! -e \"$d\" ]; then say \"нет\"; continue; fi\n");
+        out.append("  ls -ld \"$d\" 2>&1 | tee -a \"$OUT\"\n");
+        out.append("  find \"$d\" -maxdepth 3 \\( -type d -o -type f \\) 2>/dev/null | head -n 250 | tee -a \"$OUT\"\n");
+        out.append("done\n");
+        out.append("say \"==== ПРОВАЙДЕРЫ com.oplus.battery\"\n");
+        out.append("dumpsys package com.oplus.battery 2>/dev/null | grep -iE 'Provider|authority|exported' | head -n 120 | tee -a \"$OUT\"\n");
+        out.append("say \"==== СЛУЖБЫ\"\n");
+        out.append("service list 2>/dev/null | grep -iE 'oplus|athena|hans|battery|bpm|elsa' | head -n 40 | tee -a \"$OUT\"\n");
+        out.append("say \"==== ФАЙЛЫ\"\n");
+        out.append("find /data/user_de/0/com.oplus.battery /data/user/0/com.oplus.battery /data/oplus/os/battery /data/oplus/os/bpm -type f 2>/dev/null | head -n 300 | while read -r f; do\n");
+        out.append("  sz=$(wc -c < \"$f\" 2>/dev/null | tr -d ' ')\n");
+        out.append("  mt=$(stat -c %Y \"$f\" 2>/dev/null || echo 0)\n");
+        out.append("  sum=$(sha256sum \"$f\" 2>/dev/null | awk '{print $1}')\n");
+        out.append("  hd=$(od -An -tx1 -N 16 \"$f\" 2>/dev/null | tr -d ' \\n')\n");
+        out.append("  kind=bin\n");
+        out.append("  case \"$hd\" in 53514c697465*) kind=sqlite;; 414258*) kind=abx;; 3c3f786d6c*|3c*) kind=xml;; 7b*) kind=json;; esac\n");
+        out.append("  say \"$sum $mt $sz $kind $f\"\n");
+        out.append("  say \"HEX $f $hd\"\n");
+        out.append("done\n");
+        if (after) {
+            out.append("say \"==== ИЗМЕНИЛИСЬ\"\n");
+            out.append("if [ ! -f \"$SNAP/before.txt\" ]; then say \"нет среза ДО. Сначала нажми «Срез батареи».\"; exit 0; fi\n");
+            out.append("awk 'NR==FNR { if ($1 ~ /^[0-9a-f]+$/) a[$5]=$1; next } $1 ~ /^[0-9a-f]+$/ { if (a[$5] != $1) print \"ИЗМЕНИЛСЯ\", $5, \"было=\" a[$5], \"стало=\" $1 }' \"$SNAP/before.txt\" \"$SNAP/after.txt\" | tee -a \"$OUT\"\n");
+            out.append("say \"Готово. Пришли этот лог. Имена таблиц возьму из него, не из догадки.\"\n");
+        } else {
+            out.append("say \"Дальше вручную переключи «Разрешить фоновую активность» у одного приложения и нажми «Что изменилось».\"\n");
+        }
+        out.append("exit 0\n");
+        return out.toString();
     }
 
     private void grant() {
