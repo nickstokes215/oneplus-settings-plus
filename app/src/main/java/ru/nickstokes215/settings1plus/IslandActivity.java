@@ -69,7 +69,7 @@ public final class IslandActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         restartLp.topMargin = dp(16);
         root.addView(restart, restartLp);
-        root.addView(text("Кнопка гасит SystemUI и службу острова. Одного SystemUI мало: капсула часто живёт в другом процессе. В LSPosed у модуля должны стоять галочки на com.android.systemui, com.oplus.pantanal.ums, com.oplus.exsystemservice, com.oplus.metis и com.oplus.deepthinker, если такие пакеты есть в списке. Шторка на секунду пропадёт.", 13, false, Look.muted));
+        root.addView(text("Кнопка гасит SystemUI (Интерфейс) и службу острова. Одного интерфейса мало: капсула часто живёт в другом процессе. В LSPosed у модуля должны стоять галочки на com.android.systemui, com.oplus.pantanal.ums, com.oplus.exsystemservice, com.oplus.metis и com.oplus.deepthinker, если такие пакеты есть в списке. Шторка на секунду пропадёт.", 13, false, Look.muted));
 
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -137,7 +137,7 @@ public final class IslandActivity extends Activity {
     }
 
     private void restartIsland() {
-        Toast.makeText(this, "Перезапуск SystemUI от root…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Перезапуск SystemUI (Интерфейс) от root…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String error = execRoot(
                     "killall com.android.systemui || am crash com.android.systemui\n"

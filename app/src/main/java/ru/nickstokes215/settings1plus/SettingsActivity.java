@@ -174,7 +174,7 @@ public class SettingsActivity extends Activity {
         kill.setOnClickListener(v -> restartSettings());
         Button launcher = button("Лаунчер", Look.ink, Look.paper);
         launcher.setOnClickListener(v -> restartLauncher());
-        Button systemui = button("SystemUI", Look.text, Look.chip);
+        Button systemui = button("Интерфейс", Look.text, Look.chip);
         systemui.setOnClickListener(v -> restartSystemUi());
         LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         third.topMargin = dp(6);
@@ -189,7 +189,7 @@ public class SettingsActivity extends Activity {
         restarts.addView(systemui, third3);
         root.addView(restarts);
 
-        TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.oplus.notificationmanager. «Лаунчер» гасит лаунчер и открывает домашний экран. «SystemUI» перезапускает шторку: это нужно один раз после обновления модуля. Тумблеры процентов после этого применяются без нового перезапуска.");
+        TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.oplus.notificationmanager. «Лаунчер» гасит лаунчер и открывает домашний экран. «Интерфейс» перезапускает SystemUI (Интерфейс): шторку и капсулу. Это нужно один раз после обновления модуля. Тумблеры процентов после этого применяются без нового перезапуска.");
         hint.setPadding(0, dp(10), 0, dp(8));
         root.addView(hint);
 
@@ -2594,7 +2594,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void restartSystemUi() {
-        Toast.makeText(this, "Перезапуск SystemUI от root…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Перезапуск SystemUI (Интерфейс) от root…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String error = execRoot("killall com.android.systemui || am crash com.android.systemui\n");
             runOnUiThread(() -> {
@@ -2682,7 +2682,7 @@ public class SettingsActivity extends Activity {
     private LinearLayout islandEntry() {
         LinearLayout card = card();
         card.addView(label("Капсула"));
-        card.addView(body("Короткие слова капсулы сверху: звонок, вибрация, тишина и низкий заряд. Каждое можно назвать самому. Кнопка внутри перезапускает SystemUI."));
+        card.addView(body("Короткие слова капсулы сверху: звонок, вибрация, тишина и низкий заряд. Каждое можно назвать самому. Кнопка внутри перезапускает SystemUI (Интерфейс)."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, IslandActivity.class)));
         card.addView(open, topGap());
@@ -2704,14 +2704,14 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Кнопки уведомлений", 20, true));
-        card.addView(body("Кнопки делят ширину карточки и заканчиваются выше скругления, рамка остаётся целиком. Текст чуть крупнее, если для него есть место. После смены нажми перезапуск."));
+        card.addView(body("Кнопки делят ширину карточки и заканчиваются выше скругления, рамка остаётся целиком. 100% — первый увеличенный размер, не системный. «Как было» возвращает системный. После смены нажми перезапуск."));
         choiceRow(card, "Размер", "ntf_action_dp", "48",
                 new String[] {"0", "48", "56", "64"},
-                new String[] {"Как было", "Крупные", "Выше", "Максимум"});
+                new String[] {"Как было", "100%", "117%", "133%"});
         choiceRow(card, "Текст", "ntf_action_sp", "0",
                 new String[] {"0", "15", "17", "19"},
-                new String[] {"Как было", "Крупнее", "Ещё", "Максимум"});
-        Button restart = button("Перезапустить SystemUI", Look.onAccent, Look.accent);
+                new String[] {"Как было", "100%", "113%", "127%"});
+        Button restart = button("Перезапустить SystemUI (Интерфейс)", Look.onAccent, Look.accent);
         restart.setOnClickListener(v -> restartSystemUi());
         card.addView(restart, topGap());
         return card;
@@ -3069,7 +3069,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Приложения"));
         card.addView(title("Права", 20, true));
-        card.addView(body("Один раз выдаёт доверенным приложениям обычные разрешения и то, что appops принимает. Страница энергосбережения OxygenOS живёт отдельно. В списке прав есть «Срез батареи»: он только читает файлы, ничего не пишет. После ручного тумблера нажми «Что изменилось»."));
+        card.addView(body("Один раз выдаёт доверенным приложениям обычные разрешения и то, что appops принимает, включая всплывающие окна из фона. Страница энергосбережения OxygenOS живёт отдельно. Серые кнопки под списком только читают, права они не включают."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, GrantActivity.class)));
         card.addView(open, topGap());
@@ -3083,7 +3083,7 @@ public class SettingsActivity extends Activity {
         card.addView(body("Два пункта про одно и то же. Оставить лучше «Остановить работу приложения при простое» на странице «О приложении»: он виден всегда. «Приостановить работу в неактивный период» в разрешениях — тот же тумблер другими словами, и этой страницы может не быть, если приложение само такие права не просит. Поэтому по умолчанию прячется пункт в разрешениях. Второй вариант в списке ниже не удалён: если нужен он, выбери «При простое». Потом смахни Настройки. Если страница разрешений в отдельном приложении, поставь на него галочку в LSPosed."));
         choiceRow(card, "Что спрятать", IdleDup.KEY, "1",
                 new String[] {"0", "idle", "1"},
-                new String[] {"Ничего", "При простое", "Неактивный период, рекомендуется"});
+                new String[] {"Ничего", "При простое", "Неактивный период (рекомендуется)"});
         return card;
     }
 

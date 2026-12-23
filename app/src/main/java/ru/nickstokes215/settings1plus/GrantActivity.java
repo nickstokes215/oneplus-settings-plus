@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
@@ -103,7 +104,7 @@ public final class GrantActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Look.bg);
-        root.setPadding(pad, pad, pad, 0);
+        root.setPadding(dp(8), pad, dp(8), 0);
         root.addView(text("Права", 22, true, Look.text));
         TextView lead = text("Отметь приложения и нажми «Выдать выбранным». Красные кнопки выдают права. Для проверки поставь «Тестовое приложение»: оно просит все права, включая специальные. Серо-синие кнопки внизу права не меняют.", 13, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(8));
@@ -186,10 +187,19 @@ public final class GrantActivity extends Activity {
                     }
                     save();
                 });
+                box.setMinWidth(dp(32));
+                box.setMinimumWidth(dp(32));
+                box.setPadding(0, 0, dp(4), 0);
                 LinearLayout textCol = new LinearLayout(GrantActivity.this);
                 textCol.setOrientation(LinearLayout.VERTICAL);
-                textCol.addView(text(row.label, 16, true, Look.text));
-                textCol.addView(text(row.pkg, 12, false, Look.muted));
+                TextView name = text(row.label, 16, true, Look.text);
+                name.setSingleLine(true);
+                name.setEllipsize(TextUtils.TruncateAt.END);
+                TextView pkg = text(row.pkg, 12, false, Look.muted);
+                pkg.setSingleLine(true);
+                pkg.setEllipsize(TextUtils.TruncateAt.END);
+                textCol.addView(name);
+                textCol.addView(pkg);
                 line.addView(box);
                 line.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 return line;
@@ -201,7 +211,7 @@ public final class GrantActivity extends Activity {
         TextView diagTitle = text("Диагностика", 16, true, Look.text);
         diagTitle.setPadding(0, dp(12), 0, 0);
         root.addView(diagTitle);
-        TextView diag = text("Чёрное окно — диагностика, не выдача прав. «Скопировать лог» кладёт его в буфер. «Срез батареи» и «Что изменилось» — только для энергосбережения. «Срез окон», затем вручную включи всплывающие окна из фона у одного приложения и нажми «Дифф окон»: смотрим, какой файл реально изменился. Ничего не записывается.", 12, false, Look.muted);
+        TextView diag = text("Серые кнопки права не включают, только смотрят. «Скопировать лог» кладёт текст в буфер, чтобы прислать его. «Очистить лог» стирает окно. «Срез батареи» запоминает файлы энергосбережения: переключи тумблер руками и нажми «Что изменилось». «Текст файлов» печатает эти XML. «Срез окон» и «Дифф окон» так же ищут, что сдвинул тумблер всплывающих окон. Для обычной выдачи они не нужны.", 12, false, Look.muted);
         diag.setPadding(0, dp(10), 0, dp(6));
         root.addView(diag);
         term = new TextView(this);
@@ -225,11 +235,25 @@ public final class GrantActivity extends Activity {
                 Toast.makeText(this, "Лог скопирован", Toast.LENGTH_SHORT).show();
             }
         });
+        Button wipe = quiet("Очистить лог");
+        wipe.setOnClickListener(v -> {
+            termLog.setLength(0);
+            if (term != null) {
+                term.setText("Ждёт команду.\n");
+            }
+        });
+        LinearLayout logRow = new LinearLayout(this);
+        logRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams logHalf = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams logGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        logGap.leftMargin = dp(8);
+        logRow.addView(copy, logHalf);
+        logRow.addView(wipe, logGap);
         LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         copyLp.topMargin = dp(8);
         copyLp.bottomMargin = dp(8);
-        root.addView(copy, copyLp);
+        root.addView(logRow, copyLp);
         Button before = quiet("Срез батареи");
         before.setOnClickListener(v -> probe(0));
         Button afterBtn = quiet("Что изменилось");

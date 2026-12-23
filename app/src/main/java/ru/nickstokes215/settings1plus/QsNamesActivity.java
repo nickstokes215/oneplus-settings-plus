@@ -63,7 +63,7 @@ public final class QsNamesActivity extends Activity {
         root.addView(card);
         Button restart = new Button(this);
         restart.setAllCaps(false);
-        restart.setText("Перезапустить SystemUI");
+        restart.setText("Перезапустить SystemUI (Интерфейс)");
         restart.setTextColor(Look.onAccent);
         restart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         GradientDrawable restartBg = new GradientDrawable();
@@ -75,7 +75,7 @@ public final class QsNamesActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         restartLp.topMargin = dp(16);
         root.addView(restart, restartLp);
-        root.addView(text("Кнопка гасит SystemUI от root. Подписи плиток читаются заново. Шторка на секунду пропадёт.", 13, false, Look.muted));
+        root.addView(text("Кнопка гасит SystemUI (Интерфейс) от root. Подписи плиток читаются заново. Шторка на секунду пропадёт.", 13, false, Look.muted));
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);
@@ -330,7 +330,7 @@ public final class QsNamesActivity extends Activity {
     }
 
     private void restartSystemUi() {
-        Toast.makeText(this, "Перезапуск SystemUI от root…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Перезапуск SystemUI (Интерфейс) от root…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String error = execRoot("killall com.android.systemui || am crash com.android.systemui\n");
             runOnUiThread(() -> {
