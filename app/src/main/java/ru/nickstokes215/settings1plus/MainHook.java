@@ -176,7 +176,9 @@ IXposedHookZygoteInit {
         boolean perms = "com.google.android.permissioncontroller".equals(string)
                 || "com.android.permissioncontroller".equals(string)
                 || "com.oplus.securitypermission".equals(string);
-        if (bl2 || perms) {
+        boolean safeCenter = "com.oplus.safecenter".equals(string)
+                || "com.coloros.safecenter".equals(string);
+        if (bl2 || perms || battery || safeCenter) {
             try {
                 IdleDup.install(loadPackageParam.classLoader);
             } catch (Throwable ignored) {
@@ -208,7 +210,7 @@ IXposedHookZygoteInit {
             SectionHook.installBind(loadPackageParam.classLoader);
             return;
         }
-        if (perms) {
+        if (perms || safeCenter) {
             XposedBridge.log((String) ("SettingsPlus: права в " + string));
             return;
         }

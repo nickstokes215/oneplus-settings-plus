@@ -3008,8 +3008,9 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Приложения"));
         card.addView(title("Права", 20, true));
-        card.addView(body("Один раз выдаёт доверенным приложениям обычные разрешения и специальный доступ. Здесь же снимается энергосбережение: без ограничений в фоне."));
+        card.addView(body("Один раз выдаёт доверенным приложениям обычные разрешения и специальный доступ. Здесь же снимается энергосбережение: без ограничений в фоне, не умный режим. После кнопки будет видно, что не встало."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
+        open.setOnClickListener(v -> startActivity(new Intent(this, GrantActivity.class)));
         card.addView(open, topGap());
         return card;
     }
@@ -3018,7 +3019,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Настройки"));
         card.addView(title("Простой приложений", 20, true));
-        card.addView(body("Прячет повтор «Настройки неиспользуемых приложений». Тумблер «Остановить работу приложения при простое» на странице приложения остаётся, он и управляет этим. После смены смахни Настройки."));
+        card.addView(body("Прячет повтор «Настройки неиспользуемых приложений» и пункт про неактивный период, в том числе если он звучит как «если не используется». Тумблер «Остановить работу приложения при простое» на странице приложения остаётся. Если пункт в контроле разрешений, поставь там галочку в LSPosed и смахни Настройки."));
         boolean hide = !"0".equals(TargetStore.get(this, IdleDup.KEY, "1"));
         Switch toggle = new Switch(this);
         toggle.setChecked(hide);

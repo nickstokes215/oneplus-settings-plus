@@ -40,12 +40,23 @@ public final class IdleDup {
                     keepHidden(param);
                 }
             });
+            XposedBridge.hookAllMethods(View.class, "onAttachedToWindow", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.thisObject instanceof TextView) {
+                        hideRow((TextView) param.thisObject);
+                    }
+                }
+            });
             String[] prefs = {
                     "androidx.preference.Preference",
                     "android.support.v7.preference.Preference",
+                    "android.preference.Preference",
                     "com.coui.appcompat.preference.COUIPreference",
                     "com.coui.appcompat.preference.COUISwitchPreference",
-                    "com.coui.appcompat.preference.COUIJumpPreference"
+                    "com.coui.appcompat.preference.COUIJumpPreference",
+                    "com.coui.appcompat.preference.COUIMenuPreference",
+                    "com.coui.appcompat.preference.COUISwitchWithDividerPreference"
             };
             for (int i = 0; i < prefs.length; i++) {
                 hookTitle(loader, prefs[i]);
@@ -58,7 +69,7 @@ public final class IdleDup {
     private static void hookTitle(ClassLoader loader, String className) {
         try {
             Class<?> clazz = Class.forName(className, false, loader);
-            XposedBridge.hookAllMethods(clazz, "setTitle", new XC_MethodHook() {
+            XC_MethodHook hide = new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     if ("0".equals(mode()) || param.args == null || param.args.length == 0) {
@@ -73,17 +84,22 @@ public final class IdleDup {
                     } catch (Throwable ignored) {
                     }
                 }
-            });
+            };
+            XposedBridge.hookAllMethods(clazz, "setTitle", hide);
         } catch (Throwable ignored) {
         }
     }
 
     private static void hideRow(TextView view) {
         try {
-            if ("0".equals(mode()) || !dup(view.getText())) {
+            if ("0".equals(mode())) {
                 return;
             }
             View row = row(view);
+            String all = textOf(row).toLowerCase(java.util.Locale.ROOT);
+            if (!dup(all)) {
+                return;
+            }
             gone(row);
             row.post(() -> gone(row));
         } catch (Throwable ignored) {
@@ -101,7 +117,9 @@ public final class IdleDup {
             return;
         }
         View view = (View) param.thisObject;
-        if (!dup(textOf(view))) {
+        View row = row(view);
+        String all = textOf(row).toLowerCase(java.util.Locale.ROOT);
+        if (!dup(all)) {
             return;
         }
         param.args[0] = Integer.valueOf(View.GONE);
@@ -129,7 +147,7 @@ public final class IdleDup {
     }
 
     private static void collect(View view, StringBuilder out, int depth) {
-        if (view == null || depth > 6 || out.length() > 140) {
+        if (view == null || depth > 6 || out.length() > 240) {
             return;
         }
         if (view instanceof TextView) {
@@ -152,13 +170,16 @@ public final class IdleDup {
             return false;
         }
         String text = raw.toString().replace('\n', ' ').toLowerCase(java.util.Locale.ROOT);
-        if (text.length() == 0 || text.length() > 140 || text.contains("при простое")) {
+        if (text.length() == 0 || text.length() > 240 || text.contains("при простое")) {
             return false;
         }
         return text.contains("неиспользуем")
+                || text.contains("не использует")
                 || text.contains("неактивн")
                 || text.contains("pause app activity")
-                || text.contains("unused apps");
+                || text.contains("if unused")
+                || text.contains("unused app")
+                || text.contains("hibernat");
     }
 
     private static View row(View view) {

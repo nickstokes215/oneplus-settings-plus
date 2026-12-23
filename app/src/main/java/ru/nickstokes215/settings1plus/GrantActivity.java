@@ -33,41 +33,28 @@ public final class GrantActivity extends Activity {
     public static final String KEY = "grant_pkgs";
     public static final String BATTERY = "grant_battery";
 
-    private static final String[] OPS = {
-            "android:write_settings",
-            "WRITE_SETTINGS",
-            "android:get_usage_stats",
-            "GET_USAGE_STATS",
-            "android:system_alert_window",
-            "SYSTEM_ALERT_WINDOW",
-            "android:manage_external_storage",
-            "MANAGE_EXTERNAL_STORAGE",
-            "android:request_install_packages",
-            "REQUEST_INSTALL_PACKAGES",
-            "android:manage_media",
-            "MANAGE_MEDIA",
-            "android:schedule_exact_alarm",
-            "SCHEDULE_EXACT_ALARM",
-            "android:use_full_screen_intent",
-            "USE_FULL_SCREEN_INTENT",
-            "android:turn_screen_on",
-            "TURN_SCREEN_ON",
-            "android:change_wifi_state",
-            "CHANGE_WIFI_STATE",
-            "android:access_notifications",
-            "ACCESS_NOTIFICATIONS",
-            "android:sms_financial_transactions",
-            "SMS_FINANCIAL_TRANSACTIONS",
-            "android:picture_in_picture",
-            "PICTURE_IN_PICTURE",
-            "android:run_in_background",
-            "RUN_IN_BACKGROUND",
-            "android:run_any_in_background",
-            "RUN_ANY_IN_BACKGROUND",
-            "android:start_foreground",
-            "START_FOREGROUND",
-            "android:interact_across_profiles",
-            "INTERACT_ACROSS_PROFILES"
+    /** Пакетный режим. Список «специальный доступ» читает его, uid-режим рядом ломает ответ. */
+    private static final String[][] PKG_OPS = {
+            {"android:write_settings", "WRITE_SETTINGS"},
+            {"android:get_usage_stats", "GET_USAGE_STATS"},
+            {"android:system_alert_window", "SYSTEM_ALERT_WINDOW"},
+            {"android:request_install_packages", "REQUEST_INSTALL_PACKAGES"},
+            {"android:access_notifications", "ACCESS_NOTIFICATIONS"},
+            {"android:sms_financial_transactions", "SMS_FINANCIAL_TRANSACTIONS"},
+            {"android:start_foreground", "START_FOREGROUND"},
+            {"android:picture_in_picture", "PICTURE_IN_PICTURE"},
+            {"android:change_wifi_state", "CHANGE_WIFI_STATE"}
+    };
+
+    /** Uid-режим. Будильник, все файлы, полный экран, включение экрана, всплывающие окна в фоне. */
+    private static final String[][] UID_OPS = {
+            {"android:manage_external_storage", "MANAGE_EXTERNAL_STORAGE"},
+            {"android:schedule_exact_alarm", "SCHEDULE_EXACT_ALARM"},
+            {"android:use_full_screen_intent", "USE_FULL_SCREEN_INTENT"},
+            {"android:turn_screen_on", "TURN_SCREEN_ON"},
+            {"android:manage_media", "MANAGE_MEDIA"},
+            {"android:interact_across_profiles", "INTERACT_ACROSS_PROFILES"},
+            {"android:system_exempt_from_activity_bg_start_restriction", "SYSTEM_EXEMPT_FROM_ACTIVITY_BG_START_RESTRICTION"}
     };
 
     private static final String[] EXTRA = {
@@ -104,7 +91,7 @@ public final class GrantActivity extends Activity {
         root.setBackgroundColor(Look.bg);
         root.setPadding(pad, pad, pad, 0);
         root.addView(text("Права", 22, true, Look.text));
-        TextView lead = text("Отметь приложения, которым доверяешь, включая системные. Кнопка выдаёт обычные разрешения и специальный доступ: настройки, статистику, все файлы, поверх окон, будильники, полный экран, включение экрана, Wi-Fi, уведомления. Запуск NFC-меткой система отдельно не отдаёт, его при необходимости включаешь руками.", 13, false, Look.body);
+        TextView lead = text("Отметь приложения, которым доверяешь, включая системные. Кнопка выдаёт обычные разрешения и специальный доступ: настройки, статистику, все файлы, поверх окон, всплывающие окна в фоне, будильники, полный экран, включение экрана, Wi-Fi, уведомления. Запуск NFC-меткой система командой не отдаёт. В конце будет, что именно не встало.", 13, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(8));
         root.addView(lead);
         Switch system = toggle("Показывать системные", showSystem);
@@ -248,15 +235,73 @@ public final class GrantActivity extends Activity {
         String script = script(battery);
         Toast.makeText(this, "Выдаю права…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            String error = execRoot(script);
-            runOnUiThread(() -> Toast.makeText(this,
-                    error == null ? "Готово" : error,
-                    error == null ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show());
+            String out = execRoot(script);
+            runOnUiThread(() -> showResult(out, battery));
         }).start();
+    }
+
+    private void showResult(String out, boolean battery) {
+        String message;
+        if (out == null || out.startsWith("ROOT_FAIL")) {
+            message = out == null
+                    ? "Root не дан. Разреши «Настройки 1+» в KernelSU."
+                    : out.replace("ROOT_FAIL\n", "Root не дан. Разреши «Настройки 1+» в KernelSU.\n");
+        } else {
+            String result = "";
+            StringBuilder fails = new StringBuilder();
+            boolean batteryOk = false;
+            String[] lines = out.split("\n");
+            for (int i = 0; i < lines.length; i++) {
+                String line = lines[i].trim();
+                if (line.startsWith("RESULT ")) {
+                    result = line.substring(7);
+                } else if (line.startsWith("FAIL ") && fails.length() < 900) {
+                    fails.append(line.substring(5)).append('\n');
+                } else if (line.startsWith("BATTERY ") && line.endsWith(" ok")) {
+                    batteryOk = true;
+                }
+            }
+            StringBuilder msg = new StringBuilder();
+            msg.append(result.length() == 0 ? "Команды отработали." : result);
+            if (battery) {
+                msg.append('\n');
+                msg.append(batteryOk
+                        ? "Батарея: без ограничений, не умный режим."
+                        : "Батарея: белый список не подтвердился.");
+            }
+            if (fails.length() == 0) {
+                msg.append("\nСпециальный доступ записан. Открой список заново: страница могла держать старое состояние.");
+            } else {
+                msg.append("\nНе встало:\n").append(fails);
+            }
+            message = msg.toString();
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setMessage(message)
+                .setPositiveButton("Понятно", null)
+                .show();
     }
 
     private String script(boolean battery) {
         StringBuilder out = new StringBuilder();
+        out.append("ok=0\n");
+        out.append("bad=0\n");
+        out.append("say() { if [ \"$bad\" -lt 14 ]; then echo \"FAIL $*\"; fi; bad=$((bad+1)); }\n");
+        out.append("mark() {\n");
+        out.append("  got=$(cmd appops get --user 0 \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
+        out.append("  case \"$got\" in *allow*) ok=$((ok+1)); return;; esac\n");
+        out.append("  got=$(cmd appops get --user 0 \"$1\" \"$3\" 2>&1 | tr '\\n' ' ')\n");
+        out.append("  case \"$got\" in *allow*) ok=$((ok+1)); return;; esac\n");
+        out.append("  say \"$1 $3 $got\"\n");
+        out.append("}\n");
+        out.append("pkgop() {\n");
+        out.append("  cmd appops set --user 0 \"$1\" \"$2\" allow >/dev/null 2>&1 || cmd appops set --user 0 \"$1\" \"$3\" allow >/dev/null 2>&1 || true\n");
+        out.append("  mark \"$1\" \"$2\" \"$3\"\n");
+        out.append("}\n");
+        out.append("uidop() {\n");
+        out.append("  cmd appops set --user 0 --uid \"$1\" \"$2\" allow >/dev/null 2>&1 || cmd appops set --user 0 --uid \"$1\" \"$3\" allow >/dev/null 2>&1 || true\n");
+        out.append("  mark \"$1\" \"$2\" \"$3\"\n");
+        out.append("}\n");
         PackageManager pm = getPackageManager();
         for (String pkg : picked) {
             if (!safe(pkg)) {
@@ -273,17 +318,17 @@ public final class GrantActivity extends Activity {
                     if (!safePerm(perm)) {
                         continue;
                     }
-                    out.append("pm grant --user 0 ").append(pkg).append(' ').append(perm).append(" || true\n");
+                    out.append("pm grant --user 0 ").append(pkg).append(' ').append(perm).append(" >/dev/null 2>&1 || true\n");
                 }
             }
             for (int i = 0; i < EXTRA.length; i++) {
-                out.append("pm grant --user 0 ").append(pkg).append(' ').append(EXTRA[i]).append(" || true\n");
+                out.append("pm grant --user 0 ").append(pkg).append(' ').append(EXTRA[i]).append(" >/dev/null 2>&1 || true\n");
             }
-            for (int i = 0; i < OPS.length; i++) {
-                String op = OPS[i];
-                out.append("cmd appops set --user 0 --uid ").append(pkg).append(' ').append(op).append(" allow || true\n");
-                out.append("cmd appops set --user 0 ").append(pkg).append(' ').append(op).append(" allow || true\n");
-                out.append("appops set ").append(pkg).append(' ').append(op).append(" allow || true\n");
+            for (int i = 0; i < PKG_OPS.length; i++) {
+                out.append("pkgop ").append(pkg).append(' ').append(PKG_OPS[i][0]).append(' ').append(PKG_OPS[i][1]).append('\n');
+            }
+            for (int i = 0; i < UID_OPS.length; i++) {
+                out.append("uidop ").append(pkg).append(' ').append(UID_OPS[i][0]).append(' ').append(UID_OPS[i][1]).append('\n');
             }
             if (info != null && info.services != null) {
                 for (int i = 0; i < info.services.length; i++) {
@@ -304,17 +349,19 @@ public final class GrantActivity extends Activity {
                 }
             }
             if (battery) {
-                out.append("cmd appops set --user 0 --uid ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow || true\n");
-                out.append("cmd appops set --user 0 --uid ").append(pkg).append(" RUN_IN_BACKGROUND allow || true\n");
-                out.append("cmd appops set --user 0 ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow || true\n");
-                out.append("cmd appops set --user 0 ").append(pkg).append(" RUN_IN_BACKGROUND allow || true\n");
-                out.append("appops set ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow || true\n");
-                out.append("appops set ").append(pkg).append(" RUN_IN_BACKGROUND allow || true\n");
-                out.append("cmd deviceidle whitelist +").append(pkg).append(" || true\n");
-                out.append("dumpsys deviceidle whitelist +").append(pkg).append(" || true\n");
-                out.append("am set-standby-bucket --user 0 ").append(pkg).append(" active || true\n");
+                // exempted — это «без ограничений». active — тот самый умный режим, его ставить нельзя.
+                out.append("cmd appops set --user 0 ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1 || true\n");
+                out.append("cmd appops set --user 0 ").append(pkg).append(" RUN_IN_BACKGROUND allow >/dev/null 2>&1 || true\n");
+                out.append("cmd appops set --user 0 ").append(pkg).append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore >/dev/null 2>&1 || true\n");
+                out.append("dumpsys deviceidle whitelist +").append(pkg).append(" >/dev/null 2>&1 || true\n");
+                out.append("cmd deviceidle whitelist +").append(pkg).append(" >/dev/null 2>&1 || true\n");
+                out.append("am set-standby-bucket --user 0 ").append(pkg).append(" exempted >/dev/null 2>&1 || true\n");
+                out.append("wl=$(dumpsys deviceidle whitelist 2>/dev/null)\n");
+                out.append("case \"$wl\" in *").append(pkg).append("*) echo \"BATTERY ").append(pkg).append(" ok\";; *) say \"battery ").append(pkg).append("\";; esac\n");
             }
         }
+        out.append("echo \"RESULT встало $ok, не встало $bad\"\n");
+        out.append("exit 0\n");
         return out.toString();
     }
 
@@ -382,26 +429,42 @@ public final class GrantActivity extends Activity {
         for (int i = 0; i < bins.length; i++) {
             try {
                 Process process = new ProcessBuilder(bins[i]).redirectErrorStream(true).start();
+                StringBuilder log = new StringBuilder();
+                Thread reader = new Thread(() -> {
+                    try {
+                        byte[] buf = new byte[2048];
+                        java.io.InputStream in = process.getInputStream();
+                        int n;
+                        while ((n = in.read(buf)) >= 0) {
+                            if (log.length() < 12000) {
+                                log.append(new String(buf, 0, n, StandardCharsets.UTF_8));
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                });
+                reader.start();
                 java.io.OutputStream raw = process.getOutputStream();
                 raw.write(script.getBytes(StandardCharsets.UTF_8));
-                raw.write("exit\n".getBytes(StandardCharsets.UTF_8));
+                raw.write('\n');
                 raw.flush();
                 raw.close();
                 boolean finished = process.waitFor(180, java.util.concurrent.TimeUnit.SECONDS);
+                reader.join(2000);
                 if (!finished) {
                     process.destroyForcibly();
                     details.append(bins[i]).append(": таймаут\n");
                     continue;
                 }
                 if (process.exitValue() == 0) {
-                    return null;
+                    return log.toString();
                 }
-                details.append(bins[i]).append(" код ").append(process.exitValue()).append('\n');
+                details.append(bins[i]).append(" код ").append(process.exitValue()).append('\n').append(log);
             } catch (Throwable t) {
                 details.append(bins[i]).append(": нет\n");
             }
         }
-        return "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details;
+        return "ROOT_FAIL\n" + details;
     }
 
     private Switch toggle(String label, boolean on) {

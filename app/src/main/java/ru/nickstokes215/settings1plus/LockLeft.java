@@ -4,12 +4,15 @@ import android.app.ActivityOptions;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 
 import java.util.HashMap;
@@ -28,6 +31,7 @@ public final class LockLeft {
     public static final String PKG = "lock_left_pkg";
     public static final String ICON = "lock_left_icon";
     private static final int TAG = 0x51a71e11;
+    private static final int PLATE = 0x51a71e12;
 
     private static boolean hooked;
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
@@ -108,7 +112,13 @@ public final class LockLeft {
             return;
         }
         Drawable drawable = icon(view.getContext());
-        if (drawable == null || view.getDrawable() == drawable) {
+        if (drawable == null) {
+            return;
+        }
+        if (view.getDrawable() == drawable) {
+            if ("phone".equals(mode)) {
+                plate(view);
+            }
             return;
         }
         BUSY.set(Boolean.TRUE);
@@ -117,6 +127,104 @@ public final class LockLeft {
         } catch (Throwable ignored) {
         } finally {
             BUSY.set(Boolean.FALSE);
+        }
+        if ("phone".equals(mode)) {
+            plate(view);
+        }
+    }
+
+    /** Круг как у камеры: её подложка, если она уже на экране, иначе свой полупрозрачный диск. */
+    private static Drawable cameraBg;
+    private static int cameraTries;
+
+    private static void plate(ImageView view) {
+        try {
+            if (cameraBg == null && cameraTries < 8) {
+                cameraTries++;
+                cameraBg = cameraBackground(view.getRootView());
+            }
+            if (view.getTag(PLATE) == null) {
+                Drawable bg = null;
+                if (cameraBg != null && cameraBg.getConstantState() != null) {
+                    bg = cameraBg.getConstantState().newDrawable().mutate();
+                }
+                if (bg == null) {
+                    GradientDrawable circle = new GradientDrawable();
+                    circle.setShape(GradientDrawable.OVAL);
+                    circle.setColor(Color.argb(108, 255, 255, 255));
+                    bg = circle;
+                }
+                view.setBackground(bg);
+                view.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                view.setTag(PLATE, Boolean.TRUE);
+            }
+            view.post(() -> inset(view));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void inset(ImageView view) {
+        try {
+            int size = Math.min(view.getWidth(), view.getHeight());
+            if (size <= 0) {
+                return;
+            }
+            int pad = Math.round(size * 0.27f);
+            if (view.getPaddingLeft() != pad) {
+                view.setPadding(pad, pad, pad, pad);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Drawable cameraBackground(View root) {
+        View camera = findCamera(root, 0);
+        if (camera == null) {
+            return null;
+        }
+        Drawable bg = camera.getBackground();
+        View parent = camera.getParent() instanceof View ? (View) camera.getParent() : null;
+        if (bg == null && parent != null) {
+            bg = parent.getBackground();
+        }
+        return bg;
+    }
+
+    private static View findCamera(View view, int depth) {
+        if (view == null || depth > 16) {
+            return null;
+        }
+        if (view instanceof ImageView && cameraName(view)) {
+            return view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            int count = group.getChildCount();
+            for (int i = 0; i < count; i++) {
+                View found = findCamera(group.getChildAt(i), depth + 1);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean cameraName(View view) {
+        int id = view.getId();
+        if (id == View.NO_ID) {
+            return false;
+        }
+        try {
+            String name = view.getResources().getResourceEntryName(id).toLowerCase(Locale.ROOT);
+            if (name.contains("left") || name.contains("start")) {
+                return false;
+            }
+            return name.contains("camera")
+                    || ((name.contains("end") || name.contains("right"))
+                    && (name.contains("button") || name.contains("afford") || name.contains("shortcut")));
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 
