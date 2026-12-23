@@ -59,21 +59,77 @@ public final class SliderPercent {
 
     public static void install(ClassLoader loader) {
         hookDraw(loader, "android.widget.ProgressBar", "onDraw");
+        hookDraw(loader, "android.widget.AbsSeekBar", "onDraw");
+        hookDraw(loader, "android.widget.SeekBar", "onDraw");
         String[] extra = {
                 "com.coui.appcompat.seekbar.COUISeekBar",
+                "com.coui.appcompat.seekbar.COUIVerticalSeekBar",
                 "com.oplus.appcompat.seekbar.OplusSeekBar",
                 "com.android.systemui.settings.brightness.ToggleSeekBar",
                 "com.android.systemui.settings.brightness.BrightnessSliderView",
                 "com.oplus.systemui.qs.brightness.OplusBrightnessSliderView",
                 "com.oplus.systemui.qs.widget.OplusToggleSliderView",
-                "com.oplus.systemui.volume.OplusVolumeSeekBar"
+                "com.oplus.systemui.volume.OplusVolumeSeekBar",
+                "com.oplus.systemui.volume.VolumeSeekBar"
         };
         for (int i = 0; i < extra.length; i++) {
             hookDraw(loader, extra[i], "onDraw");
             hookDraw(loader, extra[i], "dispatchDraw");
         }
+        // Общий dispatchDraw только как калитка: чужой вид выходит по классу, без обхода дерева.
+        hookSeekDraw(loader);
         XposedBridge.log("SettingsPlus: проценты шкал слушаются");
         hookTouch(loader);
+    }
+
+    private static final java.util.IdentityHashMap<Class<?>, Boolean> SEEK_DRAW =
+            new java.util.IdentityHashMap<Class<?>, Boolean>();
+
+    /** Рисуем только поверх шкалы. Остальные виды шторки не разбираются. */
+    private static void hookSeekDraw(ClassLoader loader) {
+        try {
+            Class<?> viewClass = XposedHelpers.findClass("android.view.View", loader);
+            XposedBridge.hookAllMethods(viewClass, "dispatchDraw", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof View)) {
+                            return;
+                        }
+                        View view = (View) param.thisObject;
+                        if (!seekDraw(view.getClass())) {
+                            return;
+                        }
+                        Canvas canvas = null;
+                        if (param.args != null) {
+                            for (int i = 0; i < param.args.length; i++) {
+                                if (param.args[i] instanceof Canvas) {
+                                    canvas = (Canvas) param.args[i];
+                                    break;
+                                }
+                            }
+                        }
+                        draw(view, canvas);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean seekDraw(Class<?> type) {
+        Boolean known = SEEK_DRAW.get(type);
+        if (known != null) {
+            return known.booleanValue();
+        }
+        String name = type.getName().toLowerCase(Locale.ROOT);
+        boolean yes = name.contains("seek") || name.contains("slider") || name.contains("bright")
+                || name.contains("volume");
+        if (SEEK_DRAW.size() < 2000) {
+            SEEK_DRAW.put(type, Boolean.valueOf(yes));
+        }
+        return yes;
     }
 
     private static void hookTouch(ClassLoader loader) {
@@ -572,13 +628,14 @@ public final class SliderPercent {
     }
 
     private static WindowManager.LayoutParams bubbleParams(int x, int y) {
-        // 2020 — TYPE_VOLUME_OVERLAY, скрытый тип окна громкости. В публичном SDK его нет.
+        // 2006 — TYPE_SYSTEM_OVERLAY. Касания не берёт и не делит слой с панелью громкости.
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
-                2020,
+                2006,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
@@ -704,9 +761,14 @@ public final class SliderPercent {
             }
             int kind = KIND_NO;
             View cursor = view;
-            for (int i = 0; i < 10 && cursor != null; i++) {
+            for (int i = 0; i < 14 && cursor != null; i++) {
                 String name = cursor.getClass().getName().toLowerCase(Locale.ROOT);
                 String id = entry(cursor);
+                int described = described(cursor);
+                if (described != KIND_NO) {
+                    kind = described;
+                    break;
+                }
                 if (name.contains("brightness") || id.contains("brightness")) {
                     kind = KIND_BRIGHT;
                     break;
@@ -723,11 +785,34 @@ public final class SliderPercent {
             if (kind == KIND_NO && !looksLikeSlider(own)) {
                 CLASS_KIND.put(own, Integer.valueOf(KIND_NO));
             }
-            view.setTag(TAG_KIND, Integer.valueOf(kind));
+            // Отказ пишем только у уже вставленного вида. Иначе шкала, нарисованная до родителя, замолкает навсегда.
+            if (kind != KIND_NO || view.isAttachedToWindow()) {
+                view.setTag(TAG_KIND, Integer.valueOf(kind));
+            }
             return kind;
         } catch (Throwable t) {
             return KIND_NO;
         }
+    }
+
+    private static int described(View view) {
+        CharSequence text;
+        try {
+            text = view.getContentDescription();
+        } catch (Throwable ignored) {
+            return KIND_NO;
+        }
+        if (text == null || text.length() == 0) {
+            return KIND_NO;
+        }
+        String low = text.toString().toLowerCase(Locale.ROOT);
+        if (low.contains("яркост") || low.contains("bright")) {
+            return KIND_BRIGHT;
+        }
+        if (low.contains("громкост") || low.contains("volume")) {
+            return KIND_VOL;
+        }
+        return KIND_NO;
     }
 
     private static boolean looksLikeSlider(String name) {
