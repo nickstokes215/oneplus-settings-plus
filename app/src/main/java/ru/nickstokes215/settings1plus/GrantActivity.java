@@ -200,7 +200,7 @@ public final class GrantActivity extends Activity {
         TextView diagTitle = text("Диагностика", 16, true, Look.text);
         diagTitle.setPadding(0, dp(12), 0, 0);
         root.addView(diagTitle);
-        TextView diag = text("Чёрное окно ниже — это диагностика, не выдача прав. Сюда пишется лог. «Скопировать лог» кладёт его в буфер. «Срез батареи» только запоминает файлы. Потом вручную переключи тумблер и нажми «Что изменилось». «Текст файлов» печатает XML.", 12, false, Look.muted);
+        TextView diag = text("Чёрное окно — диагностика, не выдача прав. «Скопировать лог» кладёт его в буфер. «Срез батареи» и «Что изменилось» — только для энергосбережения. «Срез окон», затем вручную включи всплывающие окна из фона у одного приложения и нажми «Дифф окон»: смотрим, какой файл реально изменился. Ничего не записывается.", 12, false, Look.muted);
         diag.setPadding(0, dp(10), 0, dp(6));
         root.addView(diag);
         term = new TextView(this);
@@ -243,6 +243,20 @@ public final class GrantActivity extends Activity {
         probeRow.addView(before, probeHalf);
         probeRow.addView(afterBtn, probeGap);
         root.addView(probeRow);
+        Button popBefore = quiet("Срез окон");
+        popBefore.setOnClickListener(v -> probe(3));
+        Button popAfter = quiet("Дифф окон");
+        popAfter.setOnClickListener(v -> probe(4));
+        LinearLayout popRow = new LinearLayout(this);
+        popRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams popGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        popGap.leftMargin = dp(8);
+        LinearLayout.LayoutParams popRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        popRowLp.topMargin = dp(8);
+        popRow.addView(popBefore, probeHalf);
+        popRow.addView(popAfter, popGap);
+        root.addView(popRow, popRowLp);
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         textLp.topMargin = dp(8);
@@ -316,8 +330,24 @@ public final class GrantActivity extends Activity {
         granting = true;
         termLog.setLength(0);
         term.setText("");
-        String script = mode == 2 ? probeText() : mode == 1 ? probeAfter() : probeBefore();
-        String done = mode == 2 ? "Текст файлов готов" : mode == 1 ? "Сравнение готово" : "Срез до готов";
+        String script;
+        String done;
+        if (mode == 4) {
+            script = popupProbe(true);
+            done = "Дифф окон готов";
+        } else if (mode == 3) {
+            script = popupProbe(false);
+            done = "Срез окон готов";
+        } else if (mode == 2) {
+            script = probeText();
+            done = "Текст файлов готов";
+        } else if (mode == 1) {
+            script = probeAfter();
+            done = "Сравнение готово";
+        } else {
+            script = probeBefore();
+            done = "Срез до готов";
+        }
         new Thread(() -> {
             String error = execRoot(script);
             runOnUiThread(() -> {
@@ -360,6 +390,113 @@ public final class GrantActivity extends Activity {
         out.append("ls -li /data/oplus/os/battery 2>&1\n");
         out.append("echo \"==== КАТАЛОГ bpm без history\"\n");
         out.append("find /data/oplus/os/bpm -maxdepth 1 -type f -o -maxdepth 1 -type l 2>/dev/null | while read -r f; do ls -li \"$f\"; done\n");
+        out.append("exit 0\n");
+        return out.toString();
+    }
+
+    /** Только чтение. Ищем, что меняет ручной тумблер всплывающих окон из фона. Файлы не пишем. */
+    private String popupProbe(boolean after) {
+        StringBuilder pkgs = new StringBuilder();
+        for (String pkg : picked) {
+            if (!safe(pkg)) {
+                continue;
+            }
+            if (pkgs.length() > 0) {
+                pkgs.append(' ');
+            }
+            pkgs.append(pkg);
+        }
+        if (pkgs.length() == 0) {
+            pkgs.append("ru.nickstokes215.testpermissions");
+        }
+        StringBuilder out = new StringBuilder();
+        out.append("set +e\n");
+        out.append("echo \"id $(id 2>/dev/null)\"\n");
+        out.append("SNAP=/data/local/tmp/s1p-popup\n");
+        out.append("mkdir -p \"$SNAP\"\n");
+        out.append("PKGS='").append(pkgs).append("'\n");
+        out.append("SIDE=").append(after ? "after" : "before").append("\n");
+        out.append("rm -rf \"$SNAP/$SIDE\"\n");
+        out.append("mkdir -p \"$SNAP/$SIDE\"\n");
+        out.append("echo \"").append(after ? "СРЕЗ ПОСЛЕ" : "СРЕЗ ДО").append(". Всплывающие окна из фона. Ничего не меняю.\"\n");
+        out.append("echo \"ЦЕЛЬ $PKGS\"\n");
+        if (!after && picked.size() == 0) {
+            out.append("echo \"Отмеченных пакетов нет, смотрю тестовое приложение.\"\n");
+        }
+        if (after) {
+            out.append("logcat -d -v threadtime > \"$SNAP/logcat.txt\" 2>/dev/null\n");
+            out.append("echo \"logcat строк $(wc -l < \"$SNAP/logcat.txt\" 2>/dev/null | tr -d ' ')\"\n");
+        }
+        out.append("for p in $PKGS; do\n");
+        out.append("  cmd appops get --user 0 \"$p\" > \"$SNAP/$SIDE/appops_$p.txt\" 2>&1\n");
+        out.append("  cmd appops get --user 0 --uid \"$p\" > \"$SNAP/$SIDE/appopsuid_$p.txt\" 2>&1\n");
+        out.append("  dumpsys appops 2>/dev/null | awk -v p=\"$p\" 'index($0, \"Package \" p) {on=1} on {print} on && /^Package / && index($0, p)==0 {exit}' | head -c 400000 > \"$SNAP/$SIDE/dumpsys_$p.txt\"\n");
+        out.append("  echo \"снял appops $p\"\n");
+        out.append("done\n");
+        out.append("settings list system > \"$SNAP/$SIDE/system.txt\" 2>&1\n");
+        out.append("settings list secure > \"$SNAP/$SIDE/secure.txt\" 2>&1\n");
+        out.append("settings list global > \"$SNAP/$SIDE/global.txt\" 2>&1\n");
+        out.append("hashone() {\n");
+        out.append("  f=\"$1\"\n");
+        out.append("  [ -f \"$f\" ] || return\n");
+        out.append("  sz=$(wc -c < \"$f\" 2>/dev/null | tr -d ' ')\n");
+        out.append("  case \"$f\" in */cache/*|*/code_cache/*|*/oat/*) return;; esac\n");
+        out.append("  if [ \"${sz:-0}\" -gt 8000000 ]; then echo \"skipbig $sz $f\" >> \"$SNAP/$SIDE/files.txt\"; return; fi\n");
+        out.append("  sum=$(sha256sum \"$f\" 2>/dev/null | awk '{print $1}')\n");
+        out.append("  echo \"$sum $sz $f\" >> \"$SNAP/$SIDE/files.txt\"\n");
+        out.append("}\n");
+        out.append(": > \"$SNAP/$SIDE/files.txt\"\n");
+        out.append("for d in /data/user/0/com.oplus.securitypermission /data/user_de/0/com.oplus.securitypermission /data/user/0/com.oplus.safecenter /data/user_de/0/com.oplus.safecenter /data/user/0/com.coloros.safecenter /data/user_de/0/com.coloros.safecenter /data/oplus/os/permission /data/oplus/os/safecenter; do\n");
+        out.append("  if [ ! -d \"$d\" ]; then echo \"нет $d\"; continue; fi\n");
+        out.append("  echo \"хеш $d\"\n");
+        out.append("  find \"$d\" -type f 2>/dev/null | while read -r f; do hashone \"$f\"; done\n");
+        out.append("done\n");
+        out.append("for f in /data/system/appops.xml /data/system/appops.xml.reservecopy /data/system/users/0/appops.xml /data/system/users/0/settings_system.xml /data/system/users/0/settings_secure.xml /data/system/users/0/settings_global.xml; do hashone \"$f\"; done\n");
+        if (!after) {
+            out.append("touch \"$SNAP/marker\"\n");
+            out.append("logcat -c\n");
+            out.append("echo \"Дальше один раз включи «Отображать всплывающие окна» у тестового приложения и сразу нажми «Дифф окон». Файлы не меняю.\"\n");
+            out.append("exit 0\n");
+            return out.toString();
+        }
+        out.append("if [ ! -d \"$SNAP/before\" ]; then echo \"нет среза ДО. Сначала «Срез окон».\"; exit 0; fi\n");
+        out.append("echo \"==== DIFF appops\"\n");
+        out.append("for p in $PKGS; do\n");
+        out.append("  for kind in appops appopsuid; do\n");
+        out.append("    if diff -q \"$SNAP/before/${kind}_$p.txt\" \"$SNAP/after/${kind}_$p.txt\" >/dev/null 2>&1; then echo \"$kind $p без изменений\"; else echo \"---- $kind $p\"; diff -u \"$SNAP/before/${kind}_$p.txt\" \"$SNAP/after/${kind}_$p.txt\" | head -n 160; fi\n");
+        out.append("  done\n");
+        out.append("  echo \"---- dumpsys $p\"\n");
+        out.append("  diff -u \"$SNAP/before/dumpsys_$p.txt\" \"$SNAP/after/dumpsys_$p.txt\" 2>/dev/null | grep -E '^[+-]' | grep -vE '^[+-][+-][+-]|Time=|rejectTime|lastTime|duration=' | head -n 80\n");
+        out.append("done\n");
+        out.append("echo \"==== DIFF settings\"\n");
+        out.append("for ns in system secure global; do\n");
+        out.append("  got=$(diff -u \"$SNAP/before/$ns.txt\" \"$SNAP/after/$ns.txt\" 2>/dev/null | grep -E '^[+-]' | grep -vE '^[+-][+-][+-]|s1p_grant' | head -n 40)\n");
+        out.append("  if [ -z \"$got\" ]; then echo \"$ns без изменений\"; else echo \"---- $ns\"; echo \"$got\"; fi\n");
+        out.append("done\n");
+        out.append("echo \"==== ФАЙЛЫ ПО ХЕШУ\"\n");
+        out.append("awk 'NR==FNR { if ($1 ~ /^[0-9a-f]{64}$/) a[$3]=$1; next } $1 ~ /^[0-9a-f]{64}$/ { if (a[$3] == \"\") print \"НОВЫЙ\", $3; else if (a[$3] != $1) print \"ИЗМЕНИЛСЯ\", $3 }' \"$SNAP/before/files.txt\" \"$SNAP/after/files.txt\" > \"$SNAP/changed.txt\"\n");
+        out.append("if [ ! -s \"$SNAP/changed.txt\" ]; then echo \"по хешу тишина\"; else cat \"$SNAP/changed.txt\"; fi\n");
+        out.append("echo \"==== НОВЕЕ МЕТКИ\"\n");
+        out.append("find /data/system /data/user/0/com.oplus.securitypermission /data/user_de/0/com.oplus.securitypermission /data/user/0/com.oplus.safecenter /data/user_de/0/com.oplus.safecenter /data/user/0/com.coloros.safecenter /data/user_de/0/com.coloros.safecenter /data/oplus/os/permission /data/oplus/os/safecenter -type f -newer \"$SNAP/marker\" ! -path '*/usagestats/*' ! -path '*/batterystats/*' ! -path '*/dropbox/*' ! -path '*/procstats/*' ! -path '*/netstats/*' ! -path '*/graphicsstats/*' 2>/dev/null | head -n 80 | while read -r f; do sz=$(wc -c < \"$f\" 2>/dev/null | tr -d ' '); echo \"$sz $f\"; done\n");
+        out.append("echo \"==== СОДЕРЖИМОЕ ИЗМЕНЁННЫХ\"\n");
+        out.append("while read -r kind f; do\n");
+        out.append("  [ -f \"$f\" ] || continue\n");
+        out.append("  sz=$(wc -c < \"$f\" 2>/dev/null | tr -d ' ')\n");
+        out.append("  hd=$(od -An -tx1 -N 12 \"$f\" 2>/dev/null | tr -d ' \\n')\n");
+        out.append("  echo \"---- $kind $sz $hd $f\"\n");
+        out.append("  case \"$hd\" in\n");
+        out.append("    53514c697465*)\n");
+        out.append("      if command -v sqlite3 >/dev/null 2>&1; then echo \"таблицы:\"; sqlite3 \"file:$f?mode=ro\" \".tables\" 2>&1 | head -n 20; else echo \"sqlite, sqlite3 нет, не открываю\"; fi;;\n");
+        out.append("    3c*|7b*)\n");
+        out.append("      if [ \"${sz:-0}\" -lt 12000 ]; then echo \"ТЕКСТ\"; cat \"$f\"; echo; else echo \"текст большой, строки с пакетом:\"; grep -n -F -e ru.nickstokes215.testpermissions -e com.sand.airsos \"$f\" | head -n 40; fi;;\n");
+        out.append("    *) echo \"не текст, содержимое не печатаю\";;\n");
+        out.append("  esac\n");
+        out.append("done < \"$SNAP/changed.txt\"\n");
+        out.append("echo \"==== LOGCAT\"\n");
+        out.append("grep -iE 'securitypermission|safecenter|appops|background|popup|float|oplus|alert|startActivity' \"$SNAP/logcat.txt\" 2>/dev/null | head -n 160\n");
+        out.append("echo \"==== LOGCAT ПАКЕТ\"\n");
+        out.append("for p in $PKGS; do grep -F \"$p\" \"$SNAP/logcat.txt\" 2>/dev/null | head -n 40; done\n");
+        out.append("echo \"Готово. Это только чтение. Пришли лог от DIFF appops до конца.\"\n");
         out.append("exit 0\n");
         return out.toString();
     }
@@ -572,9 +709,7 @@ public final class GrantActivity extends Activity {
         out.append("echo \"WHY энергосбережение: белый список Android страница OxygenOS не читает. Тумблер живёт в XML /data/oplus/os/battery. Дописываем пакет в те же файлы, заводские списки не трогаем.\"\n");
         out.append("echo \"+ службы батареи и фона\"\n");
         out.append("service list 2>/dev/null | grep -iE 'oplus|hans|athena|battery|power' | head -n 20\n");
-        out.append("echo \"ПОИСК всплывающих в фоне. Пишу только alert_permission_apps.xml, и только если там метка </gs>.\"\n");
-        out.append("af=/data/oplus/os/permission/alert_permission_apps.xml\n");
-        out.append("if [ -f \"$af\" ]; then echo \"==== $af\"; wc -c \"$af\"; cat \"$af\"; echo; else echo \"нет $af\"; fi\n");
+        out.append("echo \"NOTE всплывающие окна из фона этой командой не включаю. alert_permission_apps.xml — заводской фильтр чужих приложений, не этот тумблер. Где он лежит, покажет «Срез окон» и «Дифф окон».\"\n");
         PackageManager pm = getPackageManager();
         ArrayList<String> pkgs = new ArrayList<String>(picked);
         boolean dropped = false;
@@ -754,9 +889,6 @@ public final class GrantActivity extends Activity {
                         .append("\"' '<p pkg=\"").append(pkg).append("\" isClick=\"true\" />' '</freeze>'\n");
                 out.append("echo \"OXYGEN число 9 ставлю только если пакета в power_consum_opt_status ещё нет. Чужое число не меняю.\"\n");
             }
-            out.append("echo \"+ всплывающие в фоне ").append(pkg).append("\"\n");
-            out.append("oplus_put /data/oplus/os/permission/alert_permission_apps.xml 'att=\"").append(pkg)
-                    .append("\"' '<p att=\"").append(pkg).append("\" />' '</gs>'\n");
         }
         if (dropped) {
             save();
