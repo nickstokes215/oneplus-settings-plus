@@ -572,11 +572,9 @@ public final class GrantActivity extends Activity {
         out.append("echo \"WHY энергосбережение: белый список Android страница OxygenOS не читает. Тумблер живёт в XML /data/oplus/os/battery. Дописываем пакет в те же файлы, заводские списки не трогаем.\"\n");
         out.append("echo \"+ службы батареи и фона\"\n");
         out.append("service list 2>/dev/null | grep -iE 'oplus|hans|athena|battery|power' | head -n 20\n");
-        out.append("echo \"ПОИСК всплывающих в фоне. Батарею не трогаю.\"\n");
-        out.append("for d in /data/oplus/os/permission /data/oplus/os/safecenter /data/user/0/com.oplus.securitypermission /data/user_de/0/com.oplus.securitypermission /data/user/0/com.oplus.safecenter /data/user_de/0/com.oplus.safecenter; do\n");
-        out.append("  if [ -d \"$d\" ]; then echo \"КАТАЛОГ $d\"; find \"$d\" -maxdepth 2 -type f \\( -name '*.xml' -o -name '*.db' \\) 2>/dev/null | head -n 25; else echo \"нет $d\"; fi\n");
-        out.append("done\n");
-        out.append("dumpsys package com.oplus.securitypermission 2>/dev/null | grep -iE 'authority' | head -n 15\n");
+        out.append("echo \"ПОИСК всплывающих в фоне. Пишу только alert_permission_apps.xml, и только если там метка </gs>.\"\n");
+        out.append("af=/data/oplus/os/permission/alert_permission_apps.xml\n");
+        out.append("if [ -f \"$af\" ]; then echo \"==== $af\"; wc -c \"$af\"; cat \"$af\"; echo; else echo \"нет $af\"; fi\n");
         PackageManager pm = getPackageManager();
         ArrayList<String> pkgs = new ArrayList<String>(picked);
         boolean dropped = false;
@@ -757,14 +755,8 @@ public final class GrantActivity extends Activity {
                 out.append("echo \"OXYGEN число 9 ставлю только если пакета в power_consum_opt_status ещё нет. Чужое число не меняю.\"\n");
             }
             out.append("echo \"+ всплывающие в фоне ").append(pkg).append("\"\n");
-            out.append("runtry cmd appops set --user 0 --uid ").append(pkg).append(" android:background_popup allow\n");
-            out.append("runtry content call --uri content://com.oplus.securitypermission.provider --method setBackgroundStart --extra pkg:s:")
-                    .append(pkg).append(" --extra allow:b:true\n");
-            out.append("runtry content call --uri content://com.oplusos.securitypermission.provider --method setBackgroundStart --extra pkg:s:")
-                    .append(pkg).append(" --extra allow:b:true\n");
-            out.append("pop=$(cmd appops get --user 0 --uid ").append(pkg)
-                    .append(" android:background_popup 2>&1 | tr '\\n' ' ')\n");
-            out.append("echo \"CHECK всплывающие ").append(pkg).append(" $pop\"\n");
+            out.append("oplus_put /data/oplus/os/permission/alert_permission_apps.xml 'att=\"").append(pkg)
+                    .append("\"' '<p att=\"").append(pkg).append("\" />' '</gs>'\n");
         }
         if (dropped) {
             save();
