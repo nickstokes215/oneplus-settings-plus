@@ -46,7 +46,9 @@ public final class LockLeft {
     private LockLeft() {
     }
 
-    public static void install() {
+    private static long leftAt;
+
+    public static void install(ClassLoader loader) {
         if (hooked) {
             return;
         }
@@ -65,9 +67,219 @@ public final class LockLeft {
                 XposedBridge.hookAllMethods(ImageView.class, "setImageIcon", images);
             } catch (Throwable ignored) {
             }
-            XposedBridge.log((String) "SettingsPlus: левая кнопка блокировки, только значок");
+            noteLeftTap();
+            hookLaunch(loader);
+            XposedBridge.log((String) "SettingsPlus: левая кнопка, значок и подмена ассистента");
         } catch (Throwable t) {
             XposedBridge.log((String) ("SettingsPlus: кнопка блокировки не встала: " + t));
+        }
+    }
+
+    /** Запоминаем нажатие, жест системе не отбираем. Иначе кнопка снова мёртвая. */
+    private static void noteLeftTap() {
+        XC_MethodHook mark = new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (!(param.thisObject instanceof View) || !owns((View) param.thisObject)) {
+                    return;
+                }
+                if (param.args != null && param.args.length > 0 && param.args[0] instanceof MotionEvent) {
+                    if (((MotionEvent) param.args[0]).getActionMasked() != MotionEvent.ACTION_UP) {
+                        return;
+                    }
+                }
+                leftAt = SystemClock.uptimeMillis();
+            }
+        };
+        try {
+            XposedBridge.hookAllMethods(View.class, "performClick", mark);
+        } catch (Throwable ignored) {
+        }
+        try {
+            XposedBridge.hookAllMethods(View.class, "onTouchEvent", mark);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Ассистент слева меняем на телефон. Чужой запуск не трогаем. */
+    private static void hookLaunch(ClassLoader loader) {
+        if (loader == null) {
+            return;
+        }
+        XC_MethodHook swap = new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (!shouldSwap(param)) {
+                    return;
+                }
+                Context context = param.thisObject instanceof Context
+                        ? (Context) param.thisObject
+                        : contextOf(param.thisObject);
+                if (context == null) {
+                    return;
+                }
+                Intent dial = intentOf(context);
+                if (dial == null) {
+                    return;
+                }
+                dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                boolean replaced = false;
+                if (param.args != null) {
+                    for (int i = 0; i < param.args.length; i++) {
+                        if (param.args[i] instanceof Intent) {
+                            param.args[i] = dial;
+                            replaced = true;
+                            break;
+                        }
+                    }
+                }
+                String name = param.method == null ? "" : param.method.getName();
+                if (!replaced && name.toLowerCase(Locale.ROOT).contains("assist") && launch(context, dial)) {
+                    param.setResult(null);
+                }
+            }
+        };
+        String[] names = {
+                "android.content.ContextWrapper",
+                "android.app.ContextImpl",
+                "com.android.systemui.assist.AssistManager",
+                "com.android.systemui.statusbar.phone.ActivityStarterImpl",
+                "com.android.systemui.activity.ActivityStarterImpl"
+        };
+        for (int i = 0; i < names.length; i++) {
+            try {
+                Class<?> clazz = Class.forName(names[i], false, loader);
+                String[] hooks = {
+                        "startActivity", "startActivityAsUser",
+                        "startActivityDismissingKeyguard", "startAssist"
+                };
+                for (int h = 0; h < hooks.length; h++) {
+                    try {
+                        XposedBridge.hookAllMethods(clazz, hooks[h], swap);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                try {
+                    Method[] methods = clazz.getDeclaredMethods();
+                    for (int m = 0; m < methods.length; m++) {
+                        String n = methods[m].getName();
+                        if (n.startsWith("startAssist") && !"startAssist".equals(n)) {
+                            XposedBridge.hookAllMethods(clazz, n, swap);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static boolean shouldSwap(XC_MethodHook.MethodHookParam param) {
+        if (!active()) {
+            return false;
+        }
+        boolean left = SystemClock.uptimeMillis() - leftAt < 1600L || fromLockLeft();
+        if (!left) {
+            return false;
+        }
+        String name = param.method == null ? "" : param.method.getName().toLowerCase(Locale.ROOT);
+        if (name.contains("assist") || fromLockLeft()) {
+            return true;
+        }
+        if (param.args == null) {
+            return false;
+        }
+        for (int i = 0; i < param.args.length; i++) {
+            if (param.args[i] instanceof Intent && assistant((Intent) param.args[i])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean assistant(Intent intent) {
+        String action = intent.getAction() == null ? "" : intent.getAction().toLowerCase(Locale.ROOT);
+        if (action.contains("assist") || action.contains("voice_assist") || action.contains("voice_command")) {
+            return true;
+        }
+        String who = intent.getPackage();
+        if (intent.getComponent() != null) {
+            who = intent.getComponent().getPackageName();
+        }
+        if (who == null) {
+            return false;
+        }
+        who = who.toLowerCase(Locale.ROOT);
+        return who.contains("googlequicksearch") || who.contains("assistant")
+                || who.contains("ovoicemanager") || who.contains("speechassist")
+                || who.contains("breeno") || who.contains("heytap.speech");
+    }
+
+    private static boolean fromLockLeft() {
+        StackTraceElement[] stack = Thread.currentThread().getStackTrace();
+        int n = stack.length < 40 ? stack.length : 40;
+        for (int i = 0; i < n; i++) {
+            String cls = stack[i].getClassName().toLowerCase(Locale.ROOT);
+            String method = stack[i].getMethodName().toLowerCase(Locale.ROOT);
+            if (method.contains("left") && (method.contains("afford") || method.contains("launch") || method.contains("shortcut"))) {
+                return true;
+            }
+            if (cls.contains("afford") && (method.contains("left") || method.contains("launch") || method.contains("start"))) {
+                return true;
+            }
+            if ((cls.contains("keyguardbottom") || cls.contains("bottomareaview"))
+                    && (method.contains("left") || method.contains("afford") || method.contains("launch"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Context contextOf(Object host) {
+        if (host instanceof Context) {
+            return (Context) host;
+        }
+        if (host == null) {
+            return null;
+        }
+        Class<?> type = host.getClass();
+        while (type != null) {
+            try {
+                java.lang.reflect.Field field = type.getDeclaredField("mContext");
+                field.setAccessible(true);
+                Object value = field.get(host);
+                if (value instanceof Context) {
+                    return (Context) value;
+                }
+            } catch (Throwable ignored) {
+            }
+            type = type.getSuperclass();
+        }
+        return null;
+    }
+
+    private static boolean launch(Context context, Intent intent) {
+        long now = SystemClock.uptimeMillis();
+        if (now - openedAt < 800L) {
+            return true;
+        }
+        openedAt = now;
+        try {
+            if (!dismiss(context, intent)) {
+                android.os.Bundle bundle = null;
+                try {
+                    ActivityOptions options = ActivityOptions.makeBasic();
+                    options.getClass().getMethod("setDismissKeyguard").invoke(options);
+                    bundle = options.toBundle();
+                } catch (Throwable ignored) {
+                }
+                context.startActivity(intent, bundle);
+            }
+            return true;
+        } catch (Throwable t) {
+            XposedBridge.log((String) ("SettingsPlus: телефон с блокировки: " + t));
+            openedAt = 0L;
+            return false;
         }
     }
 

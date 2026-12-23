@@ -121,8 +121,27 @@ public class SettingsActivity extends Activity {
         root.addView(header);
 
         TextView lead = body("Кастомизация системных Настроек на OxygenOS 15. Свои имена, пакеты, иконки и порядок.");
-        lead.setPadding(0, dp(8), 0, dp(18));
+        lead.setPadding(0, dp(8), 0, dp(10));
         root.addView(lead);
+
+        EditText search = field("");
+        search.setHint("Поиск по настройкам");
+        search.setSingleLine(true);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                filterCards(s == null ? "" : s.toString());
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+        root.addView(search, topGap());
 
         // На раскрытом внутреннем экране Open две колонки. На внешнем и в flex — одна.
         LinearLayout primary = new LinearLayout(this);
@@ -223,6 +242,56 @@ public class SettingsActivity extends Activity {
         if (savedInstanceState != null) {
             int y = savedInstanceState.getInt("scroll", 0);
             scroll.post(() -> scroll.scrollTo(0, y));
+        }
+    }
+
+    private void filterCards(String raw) {
+        String query = raw == null ? "" : raw.trim().toLowerCase(java.util.Locale.ROOT);
+        filterHost(modulePrimary, query);
+        filterHost(moduleSecondary, query);
+    }
+
+    private void filterHost(LinearLayout host, String query) {
+        if (host == null) {
+            return;
+        }
+        for (int i = 0; i < host.getChildCount(); i++) {
+            View child = host.getChildAt(i);
+            if (child == userHost && child instanceof LinearLayout) {
+                filterHost((LinearLayout) child, query);
+                child.setVisibility(View.VISIBLE);
+                continue;
+            }
+            if (query.length() == 0) {
+                child.setVisibility(View.VISIBLE);
+                continue;
+            }
+            String text = cardText(child);
+            child.setVisibility(text.contains(query) ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private String cardText(View view) {
+        StringBuilder out = new StringBuilder();
+        collectText(view, out);
+        return out.toString().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private void collectText(View view, StringBuilder out) {
+        if (view instanceof EditText) {
+            return;
+        }
+        if (view instanceof TextView) {
+            CharSequence text = ((TextView) view).getText();
+            if (text != null && text.length() > 0) {
+                out.append(text).append('\n');
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                collectText(group.getChildAt(i), out);
+            }
         }
     }
 
@@ -2997,7 +3066,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Экран блокировки"));
         card.addView(title("Левая кнопка", 20, true));
-        card.addView(body("Справа остаётся камера. Значок слева можно сменить на трубку или на свой рисунок. Само нажатие остаётся системным: OxygenOS не отдаёт эту кнопку как обычный клик, чужой перехват делал её мёртвой. После смены значка нажми «Интерфейс»."));
+        card.addView(body("Справа остаётся камера. Значок слева можно сменить на трубку. Если слева открывается ассистент, этот запуск подменяется на Телефон. Жест не перехватывается: не узнали ассистента — откроется он, кнопка не глохнет. После смены нажми «Интерфейс»."));
         Button open = button("Настроить кнопку", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, LockButtonActivity.class)));
         card.addView(open, topGap());

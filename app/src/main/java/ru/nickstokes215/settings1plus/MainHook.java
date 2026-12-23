@@ -252,7 +252,7 @@ IXposedHookZygoteInit {
             ActionSize.install(loadPackageParam.classLoader);
             StatusExtras.install(loadPackageParam.classLoader);
             AirplaneGuard.watch(loadPackageParam.classLoader);
-            LockLeft.install();
+            LockLeft.install(loadPackageParam.classLoader);
             return;
         }
         if (bl2 || bl3) {
