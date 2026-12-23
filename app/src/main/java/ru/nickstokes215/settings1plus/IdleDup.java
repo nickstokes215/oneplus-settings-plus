@@ -8,18 +8,19 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 
 /**
- * «Приостановить работу в неактивный период» и «Остановить работу приложения при простое»
- * включают одно и то же. Прячем повтор внутри разрешений. Тумблер на странице приложения остаётся.
+ * Прячет повтор простоя в разрешениях.
+ * «Остановить работу приложения при простое» на странице приложения не трогает.
  */
 public final class IdleDup {
 
     public static final String KEY = "hide_idle_dup";
     private static boolean hooked;
+    private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
 
     private IdleDup() {
     }
 
-    public static void install() {
+    public static void install(ClassLoader loader) {
         if (hooked) {
             return;
         }
@@ -28,44 +29,136 @@ public final class IdleDup {
             XposedBridge.hookAllMethods(TextView.class, "setText", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    hide(param.thisObject);
+                    if (param.thisObject instanceof TextView) {
+                        hideRow((TextView) param.thisObject);
+                    }
                 }
             });
+            XposedBridge.hookAllMethods(View.class, "setVisibility", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    keepHidden(param);
+                }
+            });
+            String[] prefs = {
+                    "androidx.preference.Preference",
+                    "android.support.v7.preference.Preference",
+                    "com.coui.appcompat.preference.COUIPreference",
+                    "com.coui.appcompat.preference.COUISwitchPreference",
+                    "com.coui.appcompat.preference.COUIJumpPreference"
+            };
+            for (int i = 0; i < prefs.length; i++) {
+                hookTitle(loader, prefs[i]);
+            }
         } catch (Throwable t) {
             XposedBridge.log((String) ("SettingsPlus: повтор простоя: " + t));
         }
     }
 
-    private static void hide(Object host) {
+    private static void hookTitle(ClassLoader loader, String className) {
         try {
-            if (!(host instanceof TextView) || "0".equals(mode())) {
-                return;
-            }
-            TextView view = (TextView) host;
-            CharSequence raw = view.getText();
-            if (raw == null) {
-                return;
-            }
-            String text = raw.toString().replace('\n', ' ').trim();
-            if (!dup(text)) {
-                return;
-            }
-            View row = row(view);
-            row.setVisibility(View.GONE);
-            ViewGroup.LayoutParams lp = row.getLayoutParams();
-            if (lp != null) {
-                lp.height = 0;
-                lp.width = 0;
-                row.setLayoutParams(lp);
-            }
+            Class<?> clazz = Class.forName(className, false, loader);
+            XposedBridge.hookAllMethods(clazz, "setTitle", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if ("0".equals(mode()) || param.args == null || param.args.length == 0) {
+                        return;
+                    }
+                    if (!dup(String.valueOf(param.args[0]))) {
+                        return;
+                    }
+                    try {
+                        param.thisObject.getClass().getMethod("setVisible", boolean.class)
+                                .invoke(param.thisObject, Boolean.FALSE);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
         } catch (Throwable ignored) {
         }
     }
 
-    private static boolean dup(String text) {
-        return "Настройки неиспользуемых приложений".equals(text)
-                || "Приостановить работу в неактивный период".equals(text)
-                || "Pause app activity if unused".equalsIgnoreCase(text);
+    private static void hideRow(TextView view) {
+        try {
+            if ("0".equals(mode()) || !dup(view.getText())) {
+                return;
+            }
+            View row = row(view);
+            gone(row);
+            row.post(() -> gone(row));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void keepHidden(XC_MethodHook.MethodHookParam param) {
+        if (Boolean.TRUE.equals(BUSY.get()) || !(param.thisObject instanceof View)) {
+            return;
+        }
+        if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) {
+            return;
+        }
+        if (((Integer) param.args[0]).intValue() != View.VISIBLE || "0".equals(mode())) {
+            return;
+        }
+        View view = (View) param.thisObject;
+        if (!dup(textOf(view))) {
+            return;
+        }
+        param.args[0] = Integer.valueOf(View.GONE);
+    }
+
+    private static void gone(View row) {
+        BUSY.set(Boolean.TRUE);
+        try {
+            row.setVisibility(View.GONE);
+            ViewGroup.LayoutParams lp = row.getLayoutParams();
+            if (lp != null && lp.height != 0) {
+                lp.height = 0;
+                row.setLayoutParams(lp);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            BUSY.set(Boolean.FALSE);
+        }
+    }
+
+    private static String textOf(View view) {
+        StringBuilder out = new StringBuilder();
+        collect(view, out, 0);
+        return out.toString();
+    }
+
+    private static void collect(View view, StringBuilder out, int depth) {
+        if (view == null || depth > 6 || out.length() > 140) {
+            return;
+        }
+        if (view instanceof TextView) {
+            CharSequence text = ((TextView) view).getText();
+            if (text != null) {
+                out.append(text).append(' ');
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            int count = Math.min(group.getChildCount(), 8);
+            for (int i = 0; i < count; i++) {
+                collect(group.getChildAt(i), out, depth + 1);
+            }
+        }
+    }
+
+    private static boolean dup(CharSequence raw) {
+        if (raw == null || "0".equals(mode())) {
+            return false;
+        }
+        String text = raw.toString().replace('\n', ' ').toLowerCase(java.util.Locale.ROOT);
+        if (text.length() == 0 || text.length() > 140 || text.contains("при простое")) {
+            return false;
+        }
+        return text.contains("неиспользуем")
+                || text.contains("неактивн")
+                || text.contains("pause app activity")
+                || text.contains("unused apps");
     }
 
     private static View row(View view) {
@@ -84,7 +177,15 @@ public final class IdleDup {
         return row;
     }
 
+    private static long readAt;
+    private static String cached = "1";
+
     private static String mode() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - readAt < 1500L) {
+            return cached;
+        }
+        readAt = now;
         try {
             Class<?> clazz = Class.forName("de.robv.android.xposed.XSharedPreferences");
             Object prefs = clazz.getConstructor(String.class, String.class)
@@ -95,9 +196,10 @@ public final class IdleDup {
             }
             clazz.getMethod("reload").invoke(prefs);
             Object value = clazz.getMethod("getString", String.class, String.class).invoke(prefs, KEY, "1");
-            return value instanceof String ? (String) value : "1";
+            cached = value instanceof String ? (String) value : "1";
         } catch (Throwable ignored) {
-            return "1";
+            cached = "1";
         }
+        return cached;
     }
 }

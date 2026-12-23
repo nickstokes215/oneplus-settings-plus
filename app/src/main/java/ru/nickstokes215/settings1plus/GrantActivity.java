@@ -34,55 +34,56 @@ public final class GrantActivity extends Activity {
     public static final String BATTERY = "grant_battery";
 
     private static final String[] OPS = {
+            "android:write_settings",
             "WRITE_SETTINGS",
-            "SYSTEM_ALERT_WINDOW",
-            "MANAGE_EXTERNAL_STORAGE",
+            "android:get_usage_stats",
             "GET_USAGE_STATS",
-            "PACKAGE_USAGE_STATS",
+            "android:system_alert_window",
+            "SYSTEM_ALERT_WINDOW",
+            "android:manage_external_storage",
+            "MANAGE_EXTERNAL_STORAGE",
+            "android:request_install_packages",
             "REQUEST_INSTALL_PACKAGES",
+            "android:manage_media",
             "MANAGE_MEDIA",
+            "android:schedule_exact_alarm",
             "SCHEDULE_EXACT_ALARM",
+            "android:use_full_screen_intent",
             "USE_FULL_SCREEN_INTENT",
+            "android:turn_screen_on",
             "TURN_SCREEN_ON",
-            "RUN_IN_BACKGROUND",
-            "RUN_ANY_IN_BACKGROUND",
-            "START_FOREGROUND",
+            "android:change_wifi_state",
             "CHANGE_WIFI_STATE",
-            "WIFI_CONTROL",
-            "NEARBY_WIFI_DEVICES",
-            "SEND_SMS",
-            "RECEIVE_SMS",
-            "READ_SMS",
-            "WRITE_SMS",
+            "android:access_notifications",
+            "ACCESS_NOTIFICATIONS",
+            "android:sms_financial_transactions",
             "SMS_FINANCIAL_TRANSACTIONS",
-            "WAKE_LOCK",
-            "TOAST_WINDOW",
+            "android:picture_in_picture",
             "PICTURE_IN_PICTURE",
-            "PROJECT_MEDIA",
-            "CAMERA",
-            "RECORD_AUDIO",
-            "FINE_LOCATION",
-            "COARSE_LOCATION",
-            "READ_CONTACTS",
-            "WRITE_CONTACTS",
-            "READ_CALL_LOG",
-            "WRITE_CALL_LOG",
-            "CALL_PHONE",
-            "READ_PHONE_STATE",
-            "ANSWER_PHONE_CALLS",
-            "READ_EXTERNAL_STORAGE",
-            "WRITE_EXTERNAL_STORAGE",
-            "POST_NOTIFICATIONS",
-            "BLUETOOTH_CONNECT",
-            "BLUETOOTH_SCAN",
-            "BLUETOOTH_ADVERTISE",
-            "NFC",
-            "NFC_TRANSACTION_EVENT",
-            "BODY_SENSORS",
-            "ACTIVITY_RECOGNITION",
-            "READ_MEDIA_IMAGES",
-            "READ_MEDIA_VIDEO",
-            "READ_MEDIA_AUDIO"
+            "android:run_in_background",
+            "RUN_IN_BACKGROUND",
+            "android:run_any_in_background",
+            "RUN_ANY_IN_BACKGROUND",
+            "android:start_foreground",
+            "START_FOREGROUND",
+            "android:interact_across_profiles",
+            "INTERACT_ACROSS_PROFILES"
+    };
+
+    private static final String[] EXTRA = {
+            "android.permission.WRITE_SETTINGS",
+            "android.permission.PACKAGE_USAGE_STATS",
+            "android.permission.SYSTEM_ALERT_WINDOW",
+            "android.permission.MANAGE_EXTERNAL_STORAGE",
+            "android.permission.REQUEST_INSTALL_PACKAGES",
+            "android.permission.MANAGE_MEDIA",
+            "android.permission.SCHEDULE_EXACT_ALARM",
+            "android.permission.USE_EXACT_ALARM",
+            "android.permission.USE_FULL_SCREEN_INTENT",
+            "android.permission.TURN_SCREEN_ON",
+            "android.permission.CHANGE_WIFI_STATE",
+            "android.permission.NEARBY_WIFI_DEVICES",
+            "android.permission.ACCESS_NOTIFICATIONS"
     };
 
     private final ArrayList<Row> all = new ArrayList<Row>();
@@ -103,7 +104,7 @@ public final class GrantActivity extends Activity {
         root.setBackgroundColor(Look.bg);
         root.setPadding(pad, pad, pad, 0);
         root.addView(text("Права", 22, true, Look.text));
-        TextView lead = text("Отметь приложения, которым доверяешь, включая системные. Кнопка выдаёт все обычные разрешения и специальный доступ, который вообще берётся командой. Слушатель уведомлений добавляется, если у приложения есть такая служба. То, что система не отдаёт никому, кроме себя, так и останется.", 13, false, Look.body);
+        TextView lead = text("Отметь приложения, которым доверяешь, включая системные. Кнопка выдаёт обычные разрешения и специальный доступ: настройки, статистику, все файлы, поверх окон, будильники, полный экран, включение экрана, Wi-Fi, уведомления. Запуск NFC-меткой система отдельно не отдаёт, его при необходимости включаешь руками.", 13, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(8));
         root.addView(lead);
         Switch system = toggle("Показывать системные", showSystem);
@@ -115,12 +116,6 @@ public final class GrantActivity extends Activity {
         Switch battery = toggle("Снять энергосбережение", !"0".equals(TargetStore.get(this, BATTERY, "1")));
         battery.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, BATTERY, checked ? "1" : "0"));
         root.addView(battery);
-        Switch idle = toggle("Скрыть повтор простоя", !"0".equals(TargetStore.get(this, IdleDup.KEY, "1")));
-        idle.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, IdleDup.KEY, checked ? "1" : "0"));
-        root.addView(idle);
-        TextView idleNote = text("Прячется пункт «Настройки неиспользуемых приложений». Тумблер «Остановить работу приложения при простое» на странице приложения остаётся, он и управляет этим.", 12, false, Look.muted);
-        idleNote.setPadding(0, 0, 0, dp(8));
-        root.addView(idleNote);
         EditText search = new EditText(this);
         search.setHint("Поиск");
         search.setSingleLine(true);
@@ -281,8 +276,14 @@ public final class GrantActivity extends Activity {
                     out.append("pm grant --user 0 ").append(pkg).append(' ').append(perm).append(" || true\n");
                 }
             }
+            for (int i = 0; i < EXTRA.length; i++) {
+                out.append("pm grant --user 0 ").append(pkg).append(' ').append(EXTRA[i]).append(" || true\n");
+            }
             for (int i = 0; i < OPS.length; i++) {
-                out.append("appops set --user 0 ").append(pkg).append(' ').append(OPS[i]).append(" allow || true\n");
+                String op = OPS[i];
+                out.append("cmd appops set --user 0 --uid ").append(pkg).append(' ').append(op).append(" allow || true\n");
+                out.append("cmd appops set --user 0 ").append(pkg).append(' ').append(op).append(" allow || true\n");
+                out.append("appops set ").append(pkg).append(' ').append(op).append(" allow || true\n");
             }
             if (info != null && info.services != null) {
                 for (int i = 0; i < info.services.length; i++) {
@@ -303,8 +304,15 @@ public final class GrantActivity extends Activity {
                 }
             }
             if (battery) {
-                out.append("dumpsys deviceidle whitelist +").append(pkg).append(" || true\n");
+                out.append("cmd appops set --user 0 --uid ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow || true\n");
+                out.append("cmd appops set --user 0 --uid ").append(pkg).append(" RUN_IN_BACKGROUND allow || true\n");
+                out.append("cmd appops set --user 0 ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow || true\n");
+                out.append("cmd appops set --user 0 ").append(pkg).append(" RUN_IN_BACKGROUND allow || true\n");
+                out.append("appops set ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow || true\n");
+                out.append("appops set ").append(pkg).append(" RUN_IN_BACKGROUND allow || true\n");
                 out.append("cmd deviceidle whitelist +").append(pkg).append(" || true\n");
+                out.append("dumpsys deviceidle whitelist +").append(pkg).append(" || true\n");
+                out.append("am set-standby-bucket --user 0 ").append(pkg).append(" active || true\n");
             }
         }
         return out.toString();
@@ -379,7 +387,7 @@ public final class GrantActivity extends Activity {
                 raw.write("exit\n".getBytes(StandardCharsets.UTF_8));
                 raw.flush();
                 raw.close();
-                boolean finished = process.waitFor(90, java.util.concurrent.TimeUnit.SECONDS);
+                boolean finished = process.waitFor(180, java.util.concurrent.TimeUnit.SECONDS);
                 if (!finished) {
                     process.destroyForcibly();
                     details.append(bins[i]).append(": таймаут\n");

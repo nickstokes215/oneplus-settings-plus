@@ -178,7 +178,7 @@ IXposedHookZygoteInit {
                 || "com.oplus.securitypermission".equals(string);
         if (bl2 || perms) {
             try {
-                IdleDup.install();
+                IdleDup.install(loadPackageParam.classLoader);
             } catch (Throwable ignored) {
             }
         }

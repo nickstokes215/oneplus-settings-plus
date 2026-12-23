@@ -480,7 +480,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "lock", "grant", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "lock", "grant", "idle", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -501,6 +501,7 @@ public class SettingsActivity extends Activity {
         if ("alias".equals(id)) return "Имена и значки";
         if ("lock".equals(id)) return "Кнопка блокировки";
         if ("grant".equals(id)) return "Права";
+        if ("idle".equals(id)) return "Простой приложений";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
         if ("order".equals(id)) return "Порядок разделов";
@@ -551,6 +552,9 @@ public class SettingsActivity extends Activity {
         }
         if (rawOrder && raw.indexOf("grant") < 0) {
             placeAfter(order, "lock", "grant");
+        }
+        if (rawOrder && raw.indexOf("idle") < 0) {
+            placeAfter(order, "grant", "idle");
         }
         return order;
     }
@@ -607,6 +611,7 @@ public class SettingsActivity extends Activity {
         if ("alias".equals(id)) return aliasCard();
         if ("lock".equals(id)) return lockCard();
         if ("grant".equals(id)) return grantCard();
+        if ("idle".equals(id)) return idleCard();
         if ("theme".equals(id)) return themeCard();
         if ("launcher".equals(id)) return launcherIconCard();
         if ("order".equals(id)) return moduleOrderEntry();
@@ -3003,10 +3008,29 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Приложения"));
         card.addView(title("Права", 20, true));
-        card.addView(body("Один раз выдаёт доверенным приложениям все разрешения и специальный доступ, который система позволяет выдать. Здесь же снимается энергосбережение и прячется повторный пункт простоя."));
+        card.addView(body("Один раз выдаёт доверенным приложениям обычные разрешения и специальный доступ. Здесь же снимается энергосбережение: без ограничений в фоне."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
-        open.setOnClickListener(v -> startActivity(new Intent(this, GrantActivity.class)));
         card.addView(open, topGap());
+        return card;
+    }
+
+    private LinearLayout idleCard() {
+        LinearLayout card = card();
+        card.addView(label("Настройки"));
+        card.addView(title("Простой приложений", 20, true));
+        card.addView(body("Прячет повтор «Настройки неиспользуемых приложений». Тумблер «Остановить работу приложения при простое» на странице приложения остаётся, он и управляет этим. После смены смахни Настройки."));
+        boolean hide = !"0".equals(TargetStore.get(this, IdleDup.KEY, "1"));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(hide);
+        toggle.setText(hide ? "Повтор спрятан" : "Повтор на месте");
+        toggle.setTextColor(titleColor);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setPadding(0, dp(8), 0, 0);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, IdleDup.KEY, checked ? "1" : "0");
+            toggle.setText(checked ? "Повтор спрятан" : "Повтор на месте");
+        });
+        card.addView(toggle, topGap());
         return card;
     }
 

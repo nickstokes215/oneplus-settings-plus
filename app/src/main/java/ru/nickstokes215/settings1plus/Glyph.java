@@ -16,6 +16,9 @@ public final class Glyph {
         int size = 128;
         Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
+        Paint disc = new Paint(Paint.ANTI_ALIAS_FLAG);
+        disc.setColor(Color.argb(64, 255, 255, 255));
+        canvas.drawCircle(size / 2f, size / 2f, size * 0.46f, disc);
         Path path = path(
                 "M6.62,10.79c1.44,2.83,3.76,5.14,6.59,6.59l2.2,-2.2"
                         + "c0.27,-0.27,0.67,-0.36,1.02,-0.24c1.12,0.37,2.33,0.57,3.57,0.57"
@@ -23,18 +26,16 @@ public final class Glyph {
                         + "C10.61,21,3,13.39,3,4c0,-0.55,0.45,-1,1,-1h3.5"
                         + "c0.55,0,1,0.45,1,1c0,1.25,0.2,2.45,0.57,3.57"
                         + "c0.11,0.35,0.03,0.74,-0.25,1.02l-2.2,2.2z");
-        path.transform(scale(size / 24f));
+        float factor = size / 24f * 0.46f;
+        android.graphics.Matrix matrix = new android.graphics.Matrix();
+        matrix.setScale(factor, factor);
+        matrix.postTranslate((size - 24f * factor) / 2f, (size - 24f * factor) / 2f);
+        path.transform(matrix);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(Color.WHITE);
         paint.setStyle(Paint.Style.FILL);
         canvas.drawPath(path, paint);
         return bitmap;
-    }
-
-    private static android.graphics.Matrix scale(float factor) {
-        android.graphics.Matrix matrix = new android.graphics.Matrix();
-        matrix.setScale(factor, factor);
-        return matrix;
     }
 
     /** Команды M L H V C и их относительные варианты. Этого хватает для значка звонка. */
