@@ -8,12 +8,15 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 
 /**
- * Прячет повтор простоя в разрешениях.
- * «Остановить работу приложения при простое» на странице приложения не трогает.
+ * Прячет один из двух пунктов простоя. Какой именно — выбирается в модуле.
+ * «1» и пусто — неактивный период. «idle» — пункт «при простое». «0» — оба на месте.
  */
 public final class IdleDup {
 
     public static final String KEY = "hide_idle_dup";
+    private static final int NONE = 0;
+    private static final int IDLE = 1;
+    private static final int PAUSE = 2;
     private static boolean hooked;
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
 
@@ -56,10 +59,12 @@ public final class IdleDup {
                     "com.coui.appcompat.preference.COUISwitchPreference",
                     "com.coui.appcompat.preference.COUIJumpPreference",
                     "com.coui.appcompat.preference.COUIMenuPreference",
-                    "com.coui.appcompat.preference.COUISwitchWithDividerPreference"
+                    "com.coui.appcompat.preference.COUISwitchWithDividerPreference",
+                    "com.coui.appcompat.preference.COUIPreferenceCategory"
             };
             for (int i = 0; i < prefs.length; i++) {
                 hookTitle(loader, prefs[i]);
+                hookBind(loader, prefs[i]);
             }
         } catch (Throwable t) {
             XposedBridge.log((String) ("SettingsPlus: повтор простоя: " + t));
@@ -75,7 +80,7 @@ public final class IdleDup {
                     if ("0".equals(mode()) || param.args == null || param.args.length == 0) {
                         return;
                     }
-                    if (!dup(String.valueOf(param.args[0]))) {
+                    if (!want(kindOf(String.valueOf(param.args[0])))) {
                         return;
                     }
                     try {
@@ -86,20 +91,84 @@ public final class IdleDup {
                 }
             };
             XposedBridge.hookAllMethods(clazz, "setTitle", hide);
+            XposedBridge.hookAllMethods(clazz, "setSummary", hide);
         } catch (Throwable ignored) {
         }
     }
 
+    private static void hookBind(ClassLoader loader, String className) {
+        try {
+            Class<?> clazz = Class.forName(className, false, loader);
+            XposedBridge.hookAllMethods(clazz, "onBindViewHolder", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        int kind = kindOf(text(param.thisObject, "getTitle"));
+                        if (kind == NONE) {
+                            kind = kindOf(text(param.thisObject, "getSummary"));
+                        }
+                        if (!want(kind)) {
+                            return;
+                        }
+                        View item = itemView(param.args);
+                        Object pref = param.thisObject;
+                        if (item == null) {
+                            return;
+                        }
+                        item.post(() -> {
+                            gone(item);
+                            try {
+                                Object visible = pref.getClass().getMethod("isVisible").invoke(pref);
+                                if (!Boolean.FALSE.equals(visible)) {
+                                    pref.getClass().getMethod("setVisible", boolean.class)
+                                            .invoke(pref, Boolean.FALSE);
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String text(Object host, String method) {
+        try {
+            Object value = host.getClass().getMethod(method).invoke(host);
+            return value == null ? "" : String.valueOf(value);
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static View itemView(Object[] args) {
+        if (args == null || args.length == 0 || args[0] == null) {
+            return null;
+        }
+        Class<?> cursor = args[0].getClass();
+        while (cursor != null) {
+            try {
+                java.lang.reflect.Field field = cursor.getDeclaredField("itemView");
+                field.setAccessible(true);
+                Object value = field.get(args[0]);
+                if (value instanceof View) {
+                    return (View) value;
+                }
+            } catch (Throwable ignored) {
+            }
+            cursor = cursor.getSuperclass();
+        }
+        return null;
+    }
+
     private static void hideRow(TextView view) {
         try {
-            if ("0".equals(mode())) {
+            if (!want(kindOf(view.getText()))) {
                 return;
             }
-            View row = row(view);
-            String all = textOf(row).toLowerCase(java.util.Locale.ROOT);
-            if (!dup(all)) {
-                return;
-            }
+            View row = item(view);
             gone(row);
             row.post(() -> gone(row));
         } catch (Throwable ignored) {
@@ -113,13 +182,11 @@ public final class IdleDup {
         if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) {
             return;
         }
-        if (((Integer) param.args[0]).intValue() != View.VISIBLE || "0".equals(mode())) {
+        if (((Integer) param.args[0]).intValue() != View.VISIBLE) {
             return;
         }
         View view = (View) param.thisObject;
-        View row = row(view);
-        String all = textOf(row).toLowerCase(java.util.Locale.ROOT);
-        if (!dup(all)) {
+        if (!(view instanceof TextView) || !want(kindOf(((TextView) view).getText()))) {
             return;
         }
         param.args[0] = Integer.valueOf(View.GONE);
@@ -140,59 +207,65 @@ public final class IdleDup {
         }
     }
 
-    private static String textOf(View view) {
-        StringBuilder out = new StringBuilder();
-        collect(view, out, 0);
-        return out.toString();
-    }
-
-    private static void collect(View view, StringBuilder out, int depth) {
-        if (view == null || depth > 6 || out.length() > 240) {
-            return;
-        }
-        if (view instanceof TextView) {
-            CharSequence text = ((TextView) view).getText();
-            if (text != null) {
-                out.append(text).append(' ');
-            }
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            int count = Math.min(group.getChildCount(), 8);
-            for (int i = 0; i < count; i++) {
-                collect(group.getChildAt(i), out, depth + 1);
-            }
-        }
-    }
-
-    private static boolean dup(CharSequence raw) {
-        if (raw == null || "0".equals(mode())) {
-            return false;
+    private static int kindOf(CharSequence raw) {
+        if (raw == null) {
+            return NONE;
         }
         String text = raw.toString().replace('\n', ' ').toLowerCase(java.util.Locale.ROOT);
-        if (text.length() == 0 || text.length() > 240 || text.contains("при простое")) {
-            return false;
+        if (text.length() == 0 || text.length() > 180) {
+            return NONE;
         }
-        return text.contains("неиспользуем")
+        boolean idle = text.contains("при простое");
+        boolean pause = text.contains("неактивн")
+                || text.contains("неиспользуем")
                 || text.contains("не использует")
-                || text.contains("неактивн")
-                || text.contains("pause app activity")
+                || text.contains("pause app")
                 || text.contains("if unused")
                 || text.contains("unused app")
                 || text.contains("hibernat");
+        if (idle && !pause) {
+            return IDLE;
+        }
+        if (pause && !idle) {
+            return PAUSE;
+        }
+        return NONE;
     }
 
-    private static View row(View view) {
+    /** «1» — прятать неактивный период, как раньше. «idle» — прятать «при простое». */
+    private static boolean want(int kind) {
+        if (kind == NONE) {
+            return false;
+        }
+        String mode = mode();
+        if ("0".equals(mode)) {
+            return false;
+        }
+        if ("idle".equals(mode)) {
+            return kind == IDLE;
+        }
+        return kind == PAUSE;
+    }
+
+    private static View item(View view) {
         View row = view;
-        View parent = view.getParent() instanceof View ? (View) view.getParent() : null;
         int guard = 0;
-        while (parent instanceof ViewGroup && guard < 8) {
+        while (guard < 6 && row.getParent() instanceof ViewGroup) {
+            ViewGroup parent = (ViewGroup) row.getParent();
             String name = parent.getClass().getName();
-            if (name.contains("RecyclerView") || name.contains("ListView") || name.contains("ScrollView")) {
+            if (name.contains("Recycler") || name.contains("ListView") || name.contains("Scroll")
+                    || name.contains("ViewPager")) {
+                break;
+            }
+            if (row.getHeight() == 0 && guard >= 3) {
+                break;
+            }
+            if (parent.getHeight() > 0 && row.getHeight() > 0
+                    && parent.getHeight() > row.getHeight() * 3
+                    && parent.getChildCount() > 2) {
                 break;
             }
             row = parent;
-            parent = parent.getParent() instanceof View ? (View) parent.getParent() : null;
             guard++;
         }
         return row;

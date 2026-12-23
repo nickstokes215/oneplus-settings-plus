@@ -5,6 +5,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 
 /** Белая трубка как у телефона Google. Круг под ней ставит кнопка блокировки, как у камеры. */
 public final class Glyph {
@@ -32,6 +34,25 @@ public final class Glyph {
         paint.setColor(Color.WHITE);
         paint.setStyle(Paint.Style.FILL);
         canvas.drawPath(path, paint);
+        return bitmap;
+    }
+
+    /** Колокол с прочерком. Прочерк прозрачный, чтобы был виден цвет круглой кнопки. */
+    public static Bitmap bell(int color) {
+        int size = 128;
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(color);
+        canvas.drawRoundRect(size * 0.30f, size * 0.20f, size * 0.70f, size * 0.66f, size * 0.20f, size * 0.20f, paint);
+        canvas.drawCircle(size * 0.50f, size * 0.18f, size * 0.045f, paint);
+        canvas.drawRoundRect(size * 0.18f, size * 0.62f, size * 0.82f, size * 0.72f, size * 0.04f, size * 0.04f, paint);
+        canvas.drawCircle(size * 0.50f, size * 0.80f, size * 0.065f, paint);
+        paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(size * 0.09f);
+        canvas.drawLine(size * 0.22f, size * 0.80f, size * 0.80f, size * 0.18f, paint);
         return bitmap;
     }
 

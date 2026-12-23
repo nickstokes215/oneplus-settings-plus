@@ -480,7 +480,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "lock", "grant", "idle", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "zen", "cast", "side", "alias", "lock", "grant", "idle", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -496,6 +496,7 @@ public class SettingsActivity extends Activity {
         if ("ticker".equals(id)) return "Тикер";
         if ("traffic".equals(id)) return "Мобильный трафик";
         if ("shade".equals(id)) return "Дата в шторке";
+        if ("zen".equals(id)) return "Не беспокоить";
         if ("cast".equals(id)) return "Трансляция экрана";
         if ("side".equals(id)) return "Боковая панель";
         if ("alias".equals(id)) return "Имена и значки";
@@ -540,6 +541,9 @@ public class SettingsActivity extends Activity {
         }
         if (rawOrder && raw.indexOf("shade") < 0) {
             placeAfter(order, "traffic", "shade");
+        }
+        if (rawOrder && raw.indexOf("zen") < 0) {
+            placeAfter(order, "shade", "zen");
         }
         if (rawOrder && raw.indexOf("side") < 0) {
             placeAfter(order, "cast", "side");
@@ -606,6 +610,7 @@ public class SettingsActivity extends Activity {
         if ("ticker".equals(id)) return tickerCard();
         if ("traffic".equals(id)) return trafficCard();
         if ("shade".equals(id)) return shadeDateCard();
+        if ("zen".equals(id)) return zenCard();
         if ("cast".equals(id)) return castCard();
         if ("side".equals(id)) return sideCard();
         if ("alias".equals(id)) return aliasCard();
@@ -2982,6 +2987,27 @@ public class SettingsActivity extends Activity {
         return card;
     }
 
+    private LinearLayout zenCard() {
+        LinearLayout card = card();
+        card.addView(label("Звук"));
+        card.addView(title("Не беспокоить", 20, true));
+        card.addView(body("На панели громкости, в одном ряду с «Ещё» и «Субтитры», круглая кнопка того же роста. Одно нажатие включает режим, второе выключает. После смены нажми «Интерфейс»."));
+        boolean on = !"0".equals(TargetStore.get(this, VolumeZen.KEY, "1"));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(on);
+        toggle.setText(on ? "Кнопка на громкости" : "Кнопка спрятана");
+        toggle.setTextColor(titleColor);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setPadding(0, dp(8), 0, 0);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, VolumeZen.KEY, checked ? "1" : "0");
+            PrefsBus.send(this);
+            toggle.setText(checked ? "Кнопка на громкости" : "Кнопка спрятана");
+        });
+        card.addView(toggle, topGap());
+        return card;
+    }
+
     private LinearLayout aliasCard() {
         LinearLayout card = card();
         card.addView(label("Приложения"));
@@ -3019,19 +3045,10 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Настройки"));
         card.addView(title("Простой приложений", 20, true));
-        card.addView(body("Прячет повтор «Настройки неиспользуемых приложений» и пункт про неактивный период, в том числе если он звучит как «если не используется». Тумблер «Остановить работу приложения при простое» на странице приложения остаётся. Если пункт в контроле разрешений, поставь там галочку в LSPosed и смахни Настройки."));
-        boolean hide = !"0".equals(TargetStore.get(this, IdleDup.KEY, "1"));
-        Switch toggle = new Switch(this);
-        toggle.setChecked(hide);
-        toggle.setText(hide ? "Повтор спрятан" : "Повтор на месте");
-        toggle.setTextColor(titleColor);
-        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        toggle.setPadding(0, dp(8), 0, 0);
-        toggle.setOnCheckedChangeListener((button, checked) -> {
-            TargetStore.put(this, IdleDup.KEY, checked ? "1" : "0");
-            toggle.setText(checked ? "Повтор спрятан" : "Повтор на месте");
-        });
-        card.addView(toggle, topGap());
+        card.addView(body("В окне приложения два пункта про одно и то же. «Остановить работу приложения при простое» стоит на странице «О приложении». «Приостановить работу в неактивный период» стоит в разрешениях, под заголовком «Настройки неиспользуемых приложений». Выбери, какой не показывать. Второй остаётся. Потом смахни Настройки. Если страница разрешений в отдельном приложении, поставь на него галочку в LSPosed."));
+        choiceRow(card, "Что спрятать", IdleDup.KEY, "1",
+                new String[] {"0", "idle", "1"},
+                new String[] {"Ничего", "При простое", "Неактивный период"});
         return card;
     }
 

@@ -182,7 +182,8 @@ IXposedHookZygoteInit {
         }
         boolean perms = "com.google.android.permissioncontroller".equals(string)
                 || "com.android.permissioncontroller".equals(string)
-                || "com.oplus.securitypermission".equals(string);
+                || "com.oplus.securitypermission".equals(string)
+                || "com.coloros.securitypermission".equals(string);
         boolean safeCenter = "com.oplus.safecenter".equals(string)
                 || "com.coloros.safecenter".equals(string);
         if (bl2 || perms || battery || safeCenter) {
@@ -252,6 +253,10 @@ IXposedHookZygoteInit {
             StatusExtras.install(loadPackageParam.classLoader);
             AirplaneGuard.watch(loadPackageParam.classLoader);
             LockLeft.install();
+            try {
+                VolumeZen.install();
+            } catch (Throwable ignored) {
+            }
             return;
         }
         if (bl2 || bl3) {
