@@ -294,6 +294,10 @@ public final class IslandLabels {
                 if (value instanceof char[]) {
                     char[] text = (char[]) value;
                     String raw = new String(text).trim();
+                    if (raw.length() > 24 || raw.indexOf('%') >= 0 || raw.indexOf('.') >= 0
+                            || raw.indexOf('!') >= 0 || raw.indexOf('?') >= 0) {
+                        return;
+                    }
                     String next = swap(raw);
                     if (next != null && chargeFamily(raw)) {
                         char[] put = next.toCharArray();
@@ -421,7 +425,11 @@ public final class IslandLabels {
         }
     }
 
+    /** Второй кусок только внутри капсулы. Окно «Зарядка» при 2% этим не глушится. */
     private static boolean justLow(String raw) {
+        if (!drawingTop()) {
+            return false;
+        }
         String plain = norm(raw);
         if (plain.contains("низк")) {
             return false;
@@ -1218,12 +1226,17 @@ public final class IslandLabels {
                 }
             }
             if (!hit && index == 3 && plain.contains("низк") && (plain.contains("заря") || plain.contains("зарядк"))) {
-                hit = true;
+                int words = 1;
+                for (int w = 0; w < plain.length(); w++) {
+                    if (plain.charAt(w) == ' ') {
+                        words++;
+                    }
+                }
+                hit = words <= 2 && plain.length() <= 22 && plain.indexOf('%') < 0 && plain.indexOf('.') < 0;
             }
             if (!hit && index == 4 && (plain.contains("заряд") || plain.contains("заря"))
-                    && (plain.contains("идет") || plain.contains("идёт") || plain.equals("зарядка")
-                    || plain.startsWith("заряд"))) {
-                hit = true;
+                    && (plain.contains("идет") || plain.contains("идёт") || plain.equals("зарядка"))) {
+                hit = plain.length() <= 22 && plain.indexOf('%') < 0 && plain.indexOf('.') < 0;
             }
             if (!hit && index == 5 && plain.contains("рекоменд") && plain.contains("энергосбереж")) {
                 hit = true;

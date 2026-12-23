@@ -66,6 +66,7 @@ public final class GrantBridge {
                         }
                     });
             XposedBridge.log((String) "SettingsPlus: мост прав слушает");
+            restore(context);
         } catch (Throwable t) {
             XposedBridge.log((String) ("SettingsPlus: мост прав: " + t));
         }
@@ -123,6 +124,7 @@ public final class GrantBridge {
         int mode = allow ? AppOpsManager.MODE_ALLOWED : AppOpsManager.MODE_IGNORED;
         if (allow) {
             holdAll(uid, part, from, to);
+            remember(context, pkg);
         }
         Object ops = context.getSystemService(Context.APP_OPS_SERVICE);
         Class<?> clazz = ops.getClass();
@@ -181,6 +183,64 @@ public final class GrantBridge {
             }
             applyName(clazz, ops, uid, pkg, name, mode);
             applyCode(clazz, ops, uid, pkg, codeOf(name), mode);
+        }
+    }
+
+    private static final String[] KEEP = {
+            "android:write_settings",
+            "android:get_usage_stats",
+            "android:system_alert_window",
+            "android:request_install_packages",
+            "android:access_notifications",
+            "android:sms_financial_transactions",
+            "android:start_foreground",
+            "android:picture_in_picture",
+            "android:change_wifi_state",
+            "android:manage_external_storage",
+            "android:schedule_exact_alarm",
+            "android:use_full_screen_intent",
+            "android:turn_screen_on",
+            "android:manage_media",
+            "android:interact_across_profiles",
+            "android:system_exempt_from_activity_bg_start_restriction",
+            "android:run_in_background",
+            "android:run_any_in_background"
+    };
+
+    private static void remember(Context context, String pkg) {
+        try {
+            String now = Settings.Global.getString(context.getContentResolver(), "s1p_hold");
+            if (now == null || now.length() == 0) {
+                now = pkg;
+            } else if (!("," + now + ",").contains("," + pkg + ",")) {
+                now = now + "," + pkg;
+            }
+            Settings.Global.putString(context.getContentResolver(), "s1p_hold", now);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** После перезагрузки снова отвечаем allow на уже выданные режимы, даже если запись откатилась. */
+    private static void restore(Context context) {
+        try {
+            String now = Settings.Global.getString(context.getContentResolver(), "s1p_hold");
+            if (now == null || now.length() == 0) {
+                return;
+            }
+            String[] pkgs = now.split(",");
+            for (int i = 0; i < pkgs.length; i++) {
+                String pkg = pkgs[i].trim();
+                if (pkg.length() == 0) {
+                    continue;
+                }
+                int uid = context.getPackageManager().getPackageUid(pkg, 0);
+                for (int n = 0; n < KEEP.length; n++) {
+                    hold(uid, codeOf(KEEP[n]));
+                }
+            }
+            ensureHook();
+            XposedBridge.log((String) "SettingsPlus: удержанные пакеты: " + now);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -256,6 +316,30 @@ public final class GrantBridge {
                     }
                 }
             };
+            XC_MethodHook answer = new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.method instanceof Method)) {
+                            return;
+                        }
+                        if (((Method) param.method).getReturnType() != int.class) {
+                            return;
+                        }
+                        Object[] args = param.args;
+                        if (args == null || args.length < 2
+                                || !(args[0] instanceof Integer) || !(args[1] instanceof Integer)) {
+                            return;
+                        }
+                        int code = ((Integer) args[0]).intValue();
+                        int uid = ((Integer) args[1]).intValue();
+                        if (HOLD.contains(uid + ":" + code)) {
+                            param.setResult(Integer.valueOf(AppOpsManager.MODE_ALLOWED));
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            };
             Class<?> cursor = clazz;
             while (cursor != null && cursor != Object.class) {
                 try {
@@ -264,6 +348,14 @@ public final class GrantBridge {
                 }
                 try {
                     XposedBridge.hookAllMethods(cursor, "setMode", guard);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    XposedBridge.hookAllMethods(cursor, "checkOperation", answer);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    XposedBridge.hookAllMethods(cursor, "checkOperationRaw", answer);
                 } catch (Throwable ignored) {
                 }
                 cursor = cursor.getSuperclass();

@@ -469,6 +469,19 @@ public final class GrantActivity extends Activity {
                             .append("\" ;; esac\n");
                 }
             }
+            out.append("echo \"+ простой ").append(pkg).append(" снять галочку\"\n");
+            out.append("runtry cmd appops set --user 0 ").append(pkg)
+                    .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
+            out.append("runtry cmd appops set --user 0 --uid ").append(pkg)
+                    .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
+            out.append("runtry appops set ").append(pkg)
+                    .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
+            out.append("runtry appops set --uid ").append(pkg)
+                    .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
+            out.append("runtry cmd app_hibernation set-state --user 0 ").append(pkg).append(" false\n");
+            out.append("idle=$(cmd appops get --user 0 ").append(pkg)
+                    .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED 2>&1 | tr '\\n' ' ')\n");
+            out.append("echo \"CHECK простой ").append(pkg).append(" $idle\"\n");
             if (battery) {
                 out.append("echo \"+ батарея ").append(pkg).append("\"\n");
                 out.append("runtry dumpsys deviceidle whitelist +").append(pkg).append("\n");
