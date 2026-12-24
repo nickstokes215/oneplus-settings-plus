@@ -557,7 +557,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "grant", "idle", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "idle", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -576,7 +576,6 @@ public class SettingsActivity extends Activity {
         if ("cast".equals(id)) return "Трансляция экрана";
         if ("side".equals(id)) return "Боковая панель";
         if ("alias".equals(id)) return "Имена и значки";
-        if ("grant".equals(id)) return "Права";
         if ("idle".equals(id)) return "Простой приложений";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
@@ -623,11 +622,8 @@ public class SettingsActivity extends Activity {
         if (rawOrder && raw.indexOf("alias") < 0) {
             placeAfter(order, "side", "alias");
         }
-        if (rawOrder && raw.indexOf("grant") < 0) {
-            placeAfter(order, "alias", "grant");
-        }
         if (rawOrder && raw.indexOf("idle") < 0) {
-            placeAfter(order, "grant", "idle");
+            placeAfter(order, "alias", "idle");
         }
         return order;
     }
@@ -682,7 +678,6 @@ public class SettingsActivity extends Activity {
         if ("cast".equals(id)) return castCard();
         if ("side".equals(id)) return sideCard();
         if ("alias".equals(id)) return aliasCard();
-        if ("grant".equals(id)) return grantCard();
         if ("idle".equals(id)) return idleCard();
         if ("theme".equals(id)) return themeCard();
         if ("launcher".equals(id)) return launcherIconCard();
@@ -3068,17 +3063,6 @@ public class SettingsActivity extends Activity {
         card.addView(body("Имя и значок для боковой панели, недавних и рабочего стола. Алфавит лаунчера берёт новое имя, для этого нажми «Лаунчер» внизу. Список в системных Настройках может остаться со старым именем. Значок берётся из файла, из приложений или из иконопака."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, AppAliasActivity.class)));
-        card.addView(open, topGap());
-        return card;
-    }
-
-    private LinearLayout grantCard() {
-        LinearLayout card = card();
-        card.addView(label("Приложения"));
-        card.addView(title("Права", 20, true));
-        card.addView(body("Один раз выдаёт доверенным приложениям обычные разрешения и то, что appops принимает, включая всплывающие окна из фона. Страница энергосбережения OxygenOS живёт отдельно. Серые кнопки под списком только читают, права они не включают."));
-        Button open = button("Открыть список", Look.onAccent, Look.accent);
-        open.setOnClickListener(v -> startActivity(new Intent(this, GrantActivity.class)));
         card.addView(open, topGap());
         return card;
     }
