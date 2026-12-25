@@ -175,7 +175,9 @@ public final class IslandLabels {
                 || raw.indexOf("звон") >= 0 || raw.indexOf("Звон") >= 0
                 || raw.indexOf("нерго") >= 0 || raw.indexOf("изк") >= 0
                 || raw.indexOf("ишин") >= 0 || raw.indexOf("атар") >= 0
-                || raw.indexOf("Без") >= 0 || raw.indexOf("без") >= 0;
+                || raw.indexOf("Без") >= 0 || raw.indexOf("без") >= 0
+                || raw.indexOf("Идет") >= 0 || raw.indexOf("идет") >= 0
+                || raw.indexOf("Идёт") >= 0 || raw.indexOf("идёт") >= 0;
     }
 
     private static boolean hasCanvas(XC_MethodHook.MethodHookParam param) {
@@ -306,8 +308,15 @@ public final class IslandLabels {
             return;
         }
         String piece = drawnPiece(args);
-        if (piece != null && justLow(piece)) {
+        if (piece != null && (justLow(piece) || justGoes(piece))) {
             blankDraw(param);
+            return;
+        }
+        if (piece != null && going(piece)) {
+            markGoes();
+            if (args[0] instanceof String) {
+                args[0] = paint(ROWS[4], piece);
+            }
             return;
         }
         if (piece != null && norm(piece).equals("низкий") && args[0] instanceof String) {
@@ -347,8 +356,24 @@ public final class IslandLabels {
         if (!worth(raw)) {
             return;
         }
-        if (justLow(raw)) {
+        if (justLow(raw) || justGoes(raw)) {
             hideMeasured(param);
+            return;
+        }
+        if (going(raw)) {
+            markGoes();
+            String word = paint(ROWS[4], raw);
+            hideMeasured(param);
+            BUSY.set(Boolean.TRUE);
+            try {
+                ((android.graphics.Canvas) param.thisObject).drawText(
+                        word,
+                        ((Float) args[5]).floatValue(),
+                        ((Float) args[6]).floatValue(),
+                        (android.graphics.Paint) args[8]);
+            } finally {
+                BUSY.set(Boolean.FALSE);
+            }
             return;
         }
         String next = norm(raw).equals("низкий") ? paint(ROWS[3], raw) : swap(raw);
@@ -374,6 +399,31 @@ public final class IslandLabels {
     }
 
     private static long lowAt;
+    private static long goesAt;
+
+    /** «Идет» и «Зарядка» приходят двумя кусками. Второй в капсуле не рисуем. */
+    private static boolean going(String raw) {
+        String plain = norm(raw);
+        return plain.equals("идет") || plain.equals("идёт");
+    }
+
+    private static void markGoes() {
+        goesAt = android.os.SystemClock.uptimeMillis();
+    }
+
+    private static boolean justGoes(String raw) {
+        if (!drawingTop()) {
+            return false;
+        }
+        String plain = norm(raw);
+        if (plain.contains("идет") || plain.contains("идёт")) {
+            return false;
+        }
+        if (!(plain.equals("зарядка") || plain.equals("заряд") || plain.startsWith("зарядк"))) {
+            return false;
+        }
+        return android.os.SystemClock.uptimeMillis() - goesAt < 150;
+    }
 
     /** «Низкий Зарядка» приходит двумя кусками. Второй не рисуем, иначе они садятся друг на друга. */
     private static void markLow(String raw) {

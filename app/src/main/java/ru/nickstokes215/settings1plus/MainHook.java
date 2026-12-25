@@ -297,6 +297,8 @@ IXposedHookZygoteInit {
         }
         if (bl2) {
             hookOtaResume(loadPackageParam.classLoader);
+            hookOtaAdd(loadPackageParam.classLoader);
+            hookOtaText(loadPackageParam.classLoader);
         }
     }
 
@@ -308,6 +310,119 @@ IXposedHookZygoteInit {
         return "com.android.nfc".equals(name)
                 || "com.oplus.nfc".equals(name)
                 || "com.coloros.nfc".equals(name);
+    }
+
+    private static final int OTA_WATCH = 0x51a70da;
+
+    /** Прячем карточку до первого кадра, а не после. Иначе она мигает несколько секунд. */
+    private static void watchOta(View decor) {
+        if (decor.getTag(OTA_WATCH) != null) {
+            return;
+        }
+        decor.setTag(OTA_WATCH, Boolean.TRUE);
+        final long until = android.os.SystemClock.uptimeMillis() + 4000L;
+        decor.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                try {
+                    MainHook.sweepOta(decor);
+                } catch (Throwable ignored) {
+                }
+                if (android.os.SystemClock.uptimeMillis() > until) {
+                    android.view.ViewTreeObserver live = decor.getViewTreeObserver();
+                    if (live.isAlive()) {
+                        live.removeOnPreDrawListener(this);
+                    }
+                    decor.setTag(OTA_WATCH, null);
+                }
+                return true;
+            }
+        });
+    }
+
+    /** Не даём карточке обновления даже добавиться в список. */
+    private static void hookOtaAdd(ClassLoader loader) {
+        String[] names = {
+                "androidx.preference.PreferenceGroup",
+                "android.support.v7.preference.PreferenceGroup"
+        };
+        for (int i = 0; i < names.length; i++) {
+            try {
+                Class<?> clazz = XposedHelpers.findClass(names[i], loader);
+                XposedBridge.hookAllMethods(clazz, "addPreference", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (param.args == null || param.args.length == 0 || param.args[0] == null) {
+                            return;
+                        }
+                        Object pref = param.args[0];
+                        Context context = null;
+                        try {
+                            context = (Context) MainHook.callObject(pref, "getContext", new Object[0]);
+                        } catch (Throwable ignored) {
+                        }
+                        if (context == null) {
+                            return;
+                        }
+                        if (!"1".equals(MainHook.liveText(context, "hide_home_ota"))
+                                && !"1".equals(MainHook.liveText(context, "home_ota_never"))) {
+                            return;
+                        }
+                        if (MainHook.systemUpdatePage(pref) || MainHook.systemAncestor(pref)) {
+                            return;
+                        }
+                        if (!MainHook.otaBanner(pref)) {
+                            return;
+                        }
+                        param.setResult(Boolean.FALSE);
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** Текст карточки ставят до показа. Гасим вид сразу, не ждём onResume. */
+    private static void hookOtaText(ClassLoader loader) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass("android.widget.TextView", loader);
+            XposedBridge.hookAllMethods(clazz, "setText", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof TextView)) {
+                        return;
+                    }
+                    TextView view = (TextView) param.thisObject;
+                    CharSequence cs = view.getText();
+                    if (cs == null) {
+                        return;
+                    }
+                    String text = cs.toString().toLowerCase(Locale.ROOT).trim();
+                    if (!(text.startsWith("обновление программного")
+                            || text.startsWith("software update")
+                            || text.startsWith("system update"))) {
+                        return;
+                    }
+                    Context context = view.getContext();
+                    if (context == null) {
+                        return;
+                    }
+                    if (!"1".equals(MainHook.liveText(context, "hide_home_ota"))
+                            && !"1".equals(MainHook.liveText(context, "home_ota_never"))) {
+                        return;
+                    }
+                    Activity host = MainHook.activityOf(context);
+                    if (host != null) {
+                        CharSequence title = host.getTitle();
+                        if (title != null && title.toString().toLowerCase(Locale.ROOT).startsWith("система и обнов")) {
+                            return;
+                        }
+                    }
+                    MainHook.hideCard(view);
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     private void hookOtaResume(ClassLoader loader) {
@@ -332,6 +447,7 @@ IXposedHookZygoteInit {
                     if (decor == null) {
                         return;
                     }
+                    MainHook.watchOta(decor);
                     decor.post(() -> MainHook.sweepOta(decor));
                     decor.postDelayed(() -> MainHook.sweepOta(decor), 600L);
                 }
