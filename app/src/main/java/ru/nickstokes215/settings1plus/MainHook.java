@@ -198,6 +198,11 @@ IXposedHookZygoteInit {
         if (island) {
             XposedBridge.log((String)("SettingsPlus: \u043e\u0441\u0442\u0440\u043e\u0432 \u0432 " + string));
             IslandLabels.install(loadPackageParam.classLoader);
+            if ("com.oplus.systemui".equals(string)) {
+                AodFace.install(loadPackageParam.classLoader);
+                DevHold.install(loadPackageParam.classLoader);
+                DeskTap.installSystemUi(loadPackageParam.classLoader);
+            }
             return;
         }
         if (battery) {
@@ -232,6 +237,7 @@ IXposedHookZygoteInit {
         if (bl) {
             DrawerShow.install(loadPackageParam.classLoader);
             AppAlias.installSort(loadPackageParam.classLoader);
+            DeskTap.installLauncher(loadPackageParam.classLoader);
         }
         if (systemui) {
             QsLabels.install(loadPackageParam.classLoader);
@@ -241,7 +247,13 @@ IXposedHookZygoteInit {
             ActionSize.install(loadPackageParam.classLoader);
             StatusExtras.install(loadPackageParam.classLoader);
             AirplaneGuard.watch(loadPackageParam.classLoader);
+            AodFace.install(loadPackageParam.classLoader);
+            DevHold.install(loadPackageParam.classLoader);
+            DeskTap.installSystemUi(loadPackageParam.classLoader);
             return;
+        }
+        if (bl2) {
+            DevHold.install(loadPackageParam.classLoader);
         }
         if (bl2 || bl3) {
             this.hookSearch(loadPackageParam.classLoader);

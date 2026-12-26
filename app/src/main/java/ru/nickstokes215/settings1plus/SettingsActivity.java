@@ -557,7 +557,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "idle", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "dev", "desk", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "idle", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -567,6 +567,9 @@ public class SettingsActivity extends Activity {
         if ("backup".equals(id)) return "Резервная копия";
         if ("qs".equals(id)) return "Названия быстрых настроек";
         if ("island".equals(id)) return "Капсула";
+        if ("aod".equals(id)) return "Экран AOD";
+        if ("dev".equals(id)) return "Параметры разработчика";
+        if ("desk".equals(id)) return "Рабочий стол";
         if ("pct".equals(id)) return "Проценты шкал";
         if ("sticky".equals(id)) return "Не смахивать";
         if ("actions".equals(id)) return "Кнопки уведомлений";
@@ -625,6 +628,15 @@ public class SettingsActivity extends Activity {
         if (rawOrder && raw.indexOf("idle") < 0) {
             placeAfter(order, "alias", "idle");
         }
+        if (rawOrder && raw.indexOf("aod") < 0) {
+            placeAfter(order, "island", "aod");
+        }
+        if (rawOrder && raw.indexOf("dev") < 0) {
+            placeAfter(order, "aod", "dev");
+        }
+        if (rawOrder && raw.indexOf("desk") < 0) {
+            placeAfter(order, "dev", "desk");
+        }
         return order;
     }
 
@@ -669,6 +681,9 @@ public class SettingsActivity extends Activity {
         if ("backup".equals(id)) return backupCard();
         if ("qs".equals(id)) return qsNamesEntry();
         if ("island".equals(id)) return islandEntry();
+        if ("aod".equals(id)) return aodCard();
+        if ("dev".equals(id)) return devCard();
+        if ("desk".equals(id)) return deskCard();
         if ("pct".equals(id)) return pctCard();
         if ("sticky".equals(id)) return stickyEntry();
         if ("actions".equals(id)) return actionCard();
@@ -726,6 +741,79 @@ public class SettingsActivity extends Activity {
             sb.append(order.get(i));
         }
         return sb.toString();
+    }
+
+    private LinearLayout aodCard() {
+        LinearLayout card = card();
+        card.addView(label("Выключенный экран"));
+        card.addView(title("Экран AOD", 20, true));
+        card.addView(body("Отдельной темы в списке Oxygen добавить нельзя: прошивка этот список наружу не отдаёт. Поэтому здесь дополнительный слой на уже включённом AOD. По умолчанию всё выключено, штатные часы не трогаются. После смены нажми «Интерфейс». Если слой не появился, в логе LSPosed ищи строку «AOD холст»: её нет — прошивка назвала вид иначе, напиши, поправлю класс."));
+        choiceRow(card, "Календарь", "aod_cal", "0",
+                new String[] {"0", "1", "2"},
+                new String[] {"Выкл", "Поверх", "Вместо"});
+        card.addView(body("Поверх оставляет штатные часы и рисует ниже крупное время, месяц и сетку дней. Текущее число обведено. Вместо закрашивает этот холст чёрным и рисует календарь сам. Это не пункт в системном списке тем."));
+        choiceRow(card, "Значки уведомлений", "aod_notes", "0",
+                new String[] {"0", "1", "2"},
+                new String[] {"Выкл", "Поверх", "Вместо"});
+        choiceRow(card, "Ряды значков", "aod_notes_rows", "3",
+                new String[] {"2", "3"},
+                new String[] {"2 ряда", "3 ряда"});
+        card.addView(body("Поверх добавляет свои значки снизу и штатную полосу не прячет. Вместо гасит штатную полосу, если её класс так называется, и рисует все активные уведомления в два или три ряда. Если их много, значок мельче, чтобы влезли все, до 18 штук. Слушатель интерфейса видит то, что уже пришло после загрузки модуля. Сразу после обновления один раз нажми «Интерфейс»."));
+        card.addView(devSwitch("aod_miss", "Кольцо пропущенного", "0"));
+        card.addView(body("Если есть пропущенный вызов, вокруг выреза фронтальной камеры рисуется узкое голубое кольцо. Диаметр маленький: внешний край не шире 18 dp и не спускается ниже верхней полосы 32 dp, то есть до ряда статус-бара не доходит. Объектив кольцом не заливается. Звонка нет — кольца нет."));
+        Button restart = button("Перезапустить SystemUI (Интерфейс)", Look.onAccent, Look.accent);
+        restart.setOnClickListener(v -> restartSystemUi());
+        card.addView(restart, topGap());
+        return card;
+    }
+
+    private LinearLayout devCard() {
+        LinearLayout card = card();
+        card.addView(label("Для разработчиков"));
+        card.addView(title("Параметры разработчика", 20, true));
+        card.addView(body("Три пункта из системных «Для разработчиков», которые Oxygen гасит после перезагрузки. Правка build.prop их больше не держит. Модуль пишет значение заново: сразу через root, при старте Настроек и Интерфейса, и ещё раз приёмником после загрузки. Выключенный тумблер пишет обратное значение, а не «оставить как прошивка решит»."));
+        card.addView(devSwitch("dev_wifi", "Подробный журнал Wi-Fi", "0"));
+        card.addView(body("Тот самый пункт «Вести подробный журнал». В списке сетей у каждой строки виден RSSI. Это не включает и не выключает сам Wi-Fi. Ключ wifi_verbose_logging_enabled."));
+        card.addView(devSwitch("dev_msaa", "4x MSAA", "0"));
+        card.addView(body("Свойство debug.egl.force_msaa. Его читают приложения OpenGL ES 2.0 в момент своего запуска. Уже открытую игру это не перерисует, пока её не закрыть. На Vulkan и на новые GLES 3 это обычно не действует."));
+        card.addView(devSwitch("dev_dark", "Переопределение тёмной темы", "0"));
+        card.addView(body("Свойство debug.hwui.force_dark, режим «Всегда включено» из пункта разработчика. Это не тумблер «Тёмная тема» на экране яркости и не ночной режим. Уже запущенные приложения подхватят после своего перезапуска. Если сразу после перезагрузки телефона эффекта нет, Интерфейс мог стартовать раньше записи: нажми «Интерфейс» один раз."));
+        return card;
+    }
+
+    private LinearLayout deskCard() {
+        LinearLayout card = card();
+        card.addView(label("Лаунчер"));
+        card.addView(title("Рабочий стол", 20, true));
+        card.addView(body("Двойное нажатие по пустому месту рабочего стола открывает список недавних приложений. Пока тумблер выключен, штатный жест не трогается: если в лаунчере стоит блокировка экрана по двойному нажатию, она остаётся. Когда тумблер включён, блокировка этим жестом пропускается, вместо неё уходят недавние. Нужны галочки LSPosed на лаунчер и на Интерфейс. После включения один раз нажми «Лаунчер» и «Интерфейс»."));
+        card.addView(devSwitch("desk_recents", "Двойное нажатие: недавние", "0"));
+        card.addView(body("Если жест не сработал, в логе LSPosed есть строка «двойной тап, хуков N». Ноль значит, что класс рабочего стола назван иначе. Напиши, подстрою. Одно нажатие, свайп страниц и значки не перехватываются."));
+        Button launcher = button("Перезапустить лаунчер", Look.onAccent, Look.accent);
+        launcher.setOnClickListener(v -> restartLauncher());
+        card.addView(launcher, topGap());
+        return card;
+    }
+
+    private Switch devSwitch(String key, String title, String fallback) {
+        boolean on = "1".equals(TargetStore.get(this, key, fallback));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(on);
+        toggle.setText(on ? title + ": включено" : title + ": отключено");
+        toggle.setTextColor(titleColor);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setPadding(0, dp(8), 0, 0);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, key, checked ? "1" : "0");
+            button.setText(checked ? title + ": включено" : title + ": отключено");
+            try {
+                PrefsBus.send(this);
+            } catch (Throwable ignored) {
+            }
+            if (key.startsWith("dev_")) {
+                new Thread(() -> DevHold.applyRoot(SettingsActivity.this), "dev-hold").start();
+            }
+        });
+        return toggle;
     }
 
     /** Вход в отдельный экран порядка. Сам список живёт не на главной. */
