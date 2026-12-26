@@ -1002,8 +1002,8 @@ public final class IslandLabels {
                             base = new int[] { width };
                             view.setTag(WIDE_BASE, base);
                         }
-                        // Только вправо, примерно на две буквы. Влево не растём: там край экрана.
-                        int target = base[0] + dp(view, 16);
+                        // Только вправо. «Зарядка» и «Батарея» чуть длиннее, хватает на две с половиной буквы.
+                        int target = base[0] + dp(view, 22);
                         if (width >= target) {
                             return;
                         }
@@ -1100,7 +1100,7 @@ public final class IslandLabels {
             if (paint.getTextAlign() == android.graphics.Paint.Align.RIGHT) {
                 return;
             }
-            float letter = paint.measureText("З");
+            float letter = paint.measureText("З") * 1.45f;
             if (letter >= 8f && letter <= 80f) {
                 dx = letter;
             }
@@ -1178,7 +1178,7 @@ public final class IslandLabels {
         if (WIDE_X > 0f && Math.abs(center - WIDE_X) > 260f) {
             return null;
         }
-        float extra = LAST_DX > 8f ? LAST_DX + 8f : 36f;
+        float extra = LAST_DX > 8f ? LAST_DX + 16f : 48f;
         return new float[] { left, right + extra };
     }
 
