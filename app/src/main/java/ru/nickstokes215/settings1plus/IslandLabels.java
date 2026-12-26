@@ -79,7 +79,8 @@ public final class IslandLabels {
         hookDraw(loader, "android.view.RecordingCanvas");
         hookDraw(loader, "android.view.GLES20RecordingCanvas");
         hookTextLine(loader);
-        hookMeasure(loader);
+        hookLayout(loader);
+        hookRound(loader);
     }
 
     /** Строку из ресурсов меняем, кроме заголовка списка уведомлений. */
@@ -353,6 +354,7 @@ public final class IslandLabels {
                 args[0] = word;
             }
             widenDrawn(word);
+            noteWideDraw(args);
             return;
         }
         if (piece != null && norm(piece).equals("низкий") && args[0] instanceof String) {
@@ -952,6 +954,7 @@ public final class IslandLabels {
                 break;
             }
             box.setTag(WIDE, Boolean.TRUE);
+            box.setClipToOutline(false);
             if (box instanceof android.view.ViewGroup) {
                 ((android.view.ViewGroup) box).setClipChildren(false);
                 ((android.view.ViewGroup) box).setClipToPadding(false);
@@ -960,6 +963,144 @@ public final class IslandLabels {
             guard++;
         }
         view.requestLayout();
+    }
+
+    private static final int WIDE_BASE = 0x51a71005;
+    private static volatile long WIDE_AT;
+    private static volatile float WIDE_X = -1f;
+
+    /** Плашка получает кадр шире того, что выдала прошивка. Повторный layout от уже расширенной базы не растёт. */
+    private static void hookLayout(ClassLoader loader) {
+        try {
+            Class<?> viewClass = XposedHelpers.findClass("android.view.View", loader);
+            XposedBridge.hookAllMethods(viewClass, "layout", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!islandProcess() || !(param.thisObject instanceof View)) {
+                            return;
+                        }
+                        View view = (View) param.thisObject;
+                        if (view.getTag(WIDE) != Boolean.TRUE) {
+                            return;
+                        }
+                        int left = (Integer) param.args[0];
+                        int top = (Integer) param.args[1];
+                        int right = (Integer) param.args[2];
+                        int bottom = (Integer) param.args[3];
+                        int width = right - left;
+                        int height = bottom - top;
+                        if (width < dp(view, 28) || height < dp(view, 12) || height > dp(view, 72)
+                                || width > dp(view, 260)) {
+                            return;
+                        }
+                        int[] base = (int[]) view.getTag(WIDE_BASE);
+                        if (base == null || width < base[0]) {
+                            base = new int[] { width };
+                            view.setTag(WIDE_BASE, base);
+                        }
+                        int target = Math.round(base[0] * 1.40f);
+                        if (width >= target) {
+                            return;
+                        }
+                        int extra = target - width;
+                        int half = extra / 2;
+                        param.args[0] = Integer.valueOf(left - half);
+                        param.args[2] = Integer.valueOf(right + (extra - half));
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void noteWideDraw(Object[] args) {
+        WIDE_AT = android.os.SystemClock.uptimeMillis();
+        if (args == null) {
+            return;
+        }
+        for (int i = 1; i < args.length; i++) {
+            if (args[i] instanceof Float) {
+                float x = (Float) args[i];
+                if (x > 0f && x < 4000f) {
+                    WIDE_X = x;
+                    return;
+                }
+            }
+        }
+    }
+
+    /** Скругление капсулы рисуется отдельно от текста. Расширяем сам прямоугольник, иначе буквы режутся. */
+    private static void hookRound(ClassLoader loader) {
+        String[] names = new String[] {
+                "android.graphics.Canvas",
+                "android.graphics.BaseCanvas",
+                "android.graphics.BaseRecordingCanvas",
+                "android.graphics.RecordingCanvas",
+                "android.view.RecordingCanvas",
+                "android.view.GLES20RecordingCanvas"
+        };
+        for (int i = 0; i < names.length; i++) {
+            try {
+                Class<?> canvas = XposedHelpers.findClass(names[i], loader);
+                XposedBridge.hookAllMethods(canvas, "drawRoundRect", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        stretchRound(param.args);
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void stretchRound(Object[] args) {
+        if (args == null || !islandProcess()) {
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (WIDE_AT == 0L || now - WIDE_AT > 500L) {
+            return;
+        }
+        if (args.length >= 6 && args[0] instanceof Float && args[1] instanceof Float
+                && args[2] instanceof Float && args[3] instanceof Float) {
+            float left = (Float) args[0];
+            float top = (Float) args[1];
+            float right = (Float) args[2];
+            float bottom = (Float) args[3];
+            float[] next = growPill(left, top, right, bottom);
+            if (next == null) {
+                return;
+            }
+            args[0] = Float.valueOf(next[0]);
+            args[2] = Float.valueOf(next[1]);
+            return;
+        }
+        if (args.length >= 1 && args[0] instanceof android.graphics.RectF) {
+            android.graphics.RectF rect = (android.graphics.RectF) args[0];
+            float[] next = growPill(rect.left, rect.top, rect.right, rect.bottom);
+            if (next == null) {
+                return;
+            }
+            android.graphics.RectF copy = new android.graphics.RectF(next[0], rect.top, next[1], rect.bottom);
+            args[0] = copy;
+        }
+    }
+
+    /** null — это не плашка капсулы. Иначе левый и правый край. */
+    private static float[] growPill(float left, float top, float right, float bottom) {
+        float width = right - left;
+        float height = bottom - top;
+        if (width < 70f || width > 700f || height < 36f || height > 190f || top > 280f) {
+            return null;
+        }
+        float center = (left + right) / 2f;
+        if (WIDE_X > 0f && Math.abs(center - WIDE_X) > 220f) {
+            return null;
+        }
+        float extra = width * 0.40f;
+        return new float[] { left - extra / 2f, right + extra / 2f };
     }
 
     /** «Зарядка» и «Батарея» длиннее заводских слов. Плашку расширяем, иначе скругление съедает первую букву. */
