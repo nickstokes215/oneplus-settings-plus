@@ -347,17 +347,22 @@ public final class IslandLabels {
         }
         if (piece != null && going(piece)) {
             markGoes();
+            String word = paint(ROWS[4], piece);
             if (args[0] instanceof String) {
-                args[0] = paint(ROWS[4], piece);
+                args[0] = word;
             }
+            widenDrawn(word);
             return;
         }
         if (piece != null && norm(piece).equals("низкий") && args[0] instanceof String) {
             markLow(piece);
-            args[0] = paint(ROWS[3], piece);
+            String word = paint(ROWS[3], piece);
+            args[0] = word;
+            widenDrawn(word);
         }
         if (chargeFamily(drawnPiece(args))) {
             applyDrawn(param);
+            widenDrawn(drawnPiece(args));
             return;
         }
         if (drawingShade() || drawingMuteShade()) {
@@ -878,36 +883,90 @@ public final class IslandLabels {
         }
     }
 
-    /** Плашка капсулы чуть шире слова, чтобы первую букву не срезало скруглением. */
+    /** «Зарядка» и «Батарея» длиннее заводских слов. Плашку расширяем, иначе скругление съедает первую букву. */
+    private static boolean wideWord(String word) {
+        if (word == null) {
+            return false;
+        }
+        String plain = norm(word);
+        return plain.contains("заряд") || plain.contains("батар") || plain.contains("энерго");
+    }
+
     private static void widen(TextView view, String word) {
         if (view == null || word == null || word.length() == 0) {
             return;
         }
         float density = view.getResources().getDisplayMetrics().density;
-        int side = Math.round(8 * density);
+        if (density <= 0f) {
+            density = 3f;
+        }
+        // 30% сверху для своих длинных слов. Иначе «Зарядка» рисуется как «арядка».
+        float extra = wideWord(word) ? 1.35f : 1.12f;
+        int side = Math.round((wideWord(word) ? 14 : 8) * density);
         view.setPadding(Math.max(view.getPaddingLeft(), side), view.getPaddingTop(),
                 Math.max(view.getPaddingRight(), side), view.getPaddingBottom());
-        int need = Math.round(view.getPaint().measureText(word)) + side * 2 + Math.round(12 * density);
+        view.setEllipsize(null);
+        view.setHorizontallyScrolling(false);
+        int text = Math.round(view.getPaint().measureText(word));
+        int need = Math.round(text * extra) + side * 2;
         if (view.getMinimumWidth() < need) {
             view.setMinimumWidth(need);
         }
         android.view.ViewParent parent = view.getParent();
         int guard = 0;
-        while (parent instanceof View && guard < 5) {
+        while (parent instanceof View && guard < 8) {
             View box = (View) parent;
-            int want = need + box.getPaddingLeft() + box.getPaddingRight();
+            String name = box.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("notification") || name.contains("shade") || name.contains("stackscroll")) {
+                break;
+            }
+            int want = need + box.getPaddingLeft() + box.getPaddingRight() + Math.round(8 * density);
             if (box.getMinimumWidth() < want) {
                 box.setMinimumWidth(want);
             }
             android.view.ViewGroup.LayoutParams lp = box.getLayoutParams();
-            if (lp != null && lp.width > 0 && lp.width < want && lp.width < Math.round(240 * density)) {
-                lp.width = want;
-                box.setLayoutParams(lp);
+            if (lp != null) {
+                boolean tight = lp.width > 0 && lp.width < want;
+                boolean wrap = lp.width == android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+                if (tight || (wideWord(word) && wrap)) {
+                    lp.width = want;
+                    box.setLayoutParams(lp);
+                }
             }
             parent = box.getParent();
             guard++;
         }
         view.requestLayout();
+    }
+
+    /** Тот же запас, если слово нарисовали мимо TextView. */
+    private static void widenDrawn(String word) {
+        ArrayList<View> stack = DRAWING.get();
+        if (stack == null || stack.isEmpty() || word == null) {
+            return;
+        }
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            View view = stack.get(i);
+            if (view instanceof TextView) {
+                widen((TextView) view, word);
+                return;
+            }
+        }
+        View box = stack.get(stack.size() - 1);
+        if (box == null) {
+            return;
+        }
+        float density = box.getResources().getDisplayMetrics().density;
+        if (density <= 0f) {
+            density = 3f;
+        }
+        int want = Math.round(box.getWidth() * (wideWord(word) ? 1.35f : 1.12f));
+        if (want < Math.round(96 * density)) {
+            want = Math.round(96 * density);
+        }
+        if (box.getMinimumWidth() < want) {
+            box.setMinimumWidth(want);
+        }
     }
 
     private static void rewrite(XC_MethodHook.MethodHookParam param) {
@@ -927,7 +986,9 @@ public final class IslandLabels {
         }
         if (going(raw) && !shadeList(view) && !dialogWindow(view)) {
             markGoes();
-            param.args[0] = paint(ROWS[4], raw);
+            String word = paint(ROWS[4], raw);
+            param.args[0] = word;
+            widen(view, word);
             return;
         }
         if ((justGoes(raw) || shortSecond(raw)) && !shadeList(view) && !dialogWindow(view)
