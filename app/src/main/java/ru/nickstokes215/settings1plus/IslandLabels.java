@@ -79,6 +79,7 @@ public final class IslandLabels {
         hookDraw(loader, "android.view.RecordingCanvas");
         hookDraw(loader, "android.view.GLES20RecordingCanvas");
         hookTextLine(loader);
+        hookMeasure(loader);
     }
 
     /** Строку из ресурсов меняем, кроме заголовка списка уведомлений. */
@@ -883,6 +884,84 @@ public final class IslandLabels {
         }
     }
 
+
+    private static final int WIDE = 0x51a71004;
+
+    /** Прошивка сама мерит плашку. minWidth она не слушает, поэтому дописываем ширину после onMeasure. */
+    private static void hookMeasure(ClassLoader loader) {
+        try {
+            Class<?> viewClass = XposedHelpers.findClass("android.view.View", loader);
+            XposedBridge.hookAllMethods(viewClass, "onMeasure", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!islandProcess() || !(param.thisObject instanceof View)) {
+                            return;
+                        }
+                        View view = (View) param.thisObject;
+                        if (view.getTag(WIDE) != Boolean.TRUE) {
+                            return;
+                        }
+                        int width = view.getMeasuredWidth();
+                        int height = view.getMeasuredHeight();
+                        if (width <= 0 || height <= 0 || height > dp(view, 180)) {
+                            return;
+                        }
+                        int grown = Math.round(width * 1.40f);
+                        int least = width + dp(view, 36);
+                        if (grown < least) {
+                            grown = least;
+                        }
+                        java.lang.reflect.Method measure = android.view.View.class.getDeclaredMethod(
+                                "setMeasuredDimension", int.class, int.class);
+                        measure.setAccessible(true);
+                        measure.invoke(view, Integer.valueOf(grown), Integer.valueOf(height));
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static int dp(View view, int value) {
+        float density = view.getResources().getDisplayMetrics().density;
+        if (density <= 0f) {
+            density = 3f;
+        }
+        return Math.round(value * density);
+    }
+
+    /** Помечает плашку, чтобы onMeasure выдал ей больше места. Клип родителей снимается. */
+    private static void markWide(View view) {
+        if (view == null) {
+            return;
+        }
+        view.setTag(WIDE, Boolean.TRUE);
+        view.setClipToOutline(false);
+        android.view.ViewParent parent = view.getParent();
+        int guard = 0;
+        while (parent instanceof View && guard < 6) {
+            View box = (View) parent;
+            String name = box.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("notification") || name.contains("shade") || name.contains("stackscroll")) {
+                break;
+            }
+            int height = box.getHeight();
+            if (height > dp(box, 200) && height > 0) {
+                break;
+            }
+            box.setTag(WIDE, Boolean.TRUE);
+            if (box instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) box).setClipChildren(false);
+                ((android.view.ViewGroup) box).setClipToPadding(false);
+            }
+            parent = box.getParent();
+            guard++;
+        }
+        view.requestLayout();
+    }
+
     /** «Зарядка» и «Батарея» длиннее заводских слов. Плашку расширяем, иначе скругление съедает первую букву. */
     private static boolean wideWord(String word) {
         if (word == null) {
@@ -936,6 +1015,7 @@ public final class IslandLabels {
             parent = box.getParent();
             guard++;
         }
+        markWide(view);
         view.requestLayout();
     }
 
@@ -967,6 +1047,7 @@ public final class IslandLabels {
         if (box.getMinimumWidth() < want) {
             box.setMinimumWidth(want);
         }
+        markWide(box);
     }
 
     private static void rewrite(XC_MethodHook.MethodHookParam param) {
