@@ -169,7 +169,9 @@ IXposedHookZygoteInit {
         boolean island = "com.oplus.pantanal.ums".equals(string)
                 || "com.oplus.exsystemservice".equals(string)
                 || "com.oplus.metis".equals(string)
-                || "com.oplus.deepthinker".equals(string);
+                || "com.oplus.deepthinker".equals(string)
+                || "com.oplus.systemui".equals(string)
+                || "com.oplus.seedling".equals(string);
         boolean bl4 = bl = "com.android.launcher".equals(string)
                 || "com.oplus.launcher".equals(string)
                 || "com.oplus.uxdesign".equals(string);
@@ -299,6 +301,7 @@ IXposedHookZygoteInit {
             hookOtaResume(loadPackageParam.classLoader);
             hookOtaAdd(loadPackageParam.classLoader);
             hookOtaText(loadPackageParam.classLoader);
+            hookOtaLock(loadPackageParam.classLoader);
         }
     }
 
@@ -313,6 +316,7 @@ IXposedHookZygoteInit {
     }
 
     private static final int OTA_WATCH = 0x51a70da;
+    private static final int OTA_DEAD = 0x51a70db;
 
     /** Прячем карточку до первого кадра, а не после. Иначе она мигает несколько секунд. */
     private static void watchOta(View decor) {
@@ -320,15 +324,20 @@ IXposedHookZygoteInit {
             return;
         }
         decor.setTag(OTA_WATCH, Boolean.TRUE);
-        final long until = android.os.SystemClock.uptimeMillis() + 4000L;
+        final long until = android.os.SystemClock.uptimeMillis() + 60000L;
+        final long[] next = new long[] {0L};
         decor.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
-                try {
-                    MainHook.sweepOta(decor);
-                } catch (Throwable ignored) {
+                long now = android.os.SystemClock.uptimeMillis();
+                if (now >= next[0]) {
+                    next[0] = now + 80L;
+                    try {
+                        MainHook.sweepOta(decor);
+                    } catch (Throwable ignored) {
+                    }
                 }
-                if (android.os.SystemClock.uptimeMillis() > until) {
+                if (now > until) {
                     android.view.ViewTreeObserver live = decor.getViewTreeObserver();
                     if (live.isAlive()) {
                         live.removeOnPreDrawListener(this);
@@ -400,7 +409,8 @@ IXposedHookZygoteInit {
                     String text = cs.toString().toLowerCase(Locale.ROOT).trim();
                     if (!(text.startsWith("обновление программного")
                             || text.startsWith("software update")
-                            || text.startsWith("system update"))) {
+                            || text.startsWith("system update")
+                            || text.startsWith("чтобы воспользоваться новыми функциями"))) {
                         return;
                     }
                     Context context = view.getContext();
@@ -426,30 +436,121 @@ IXposedHookZygoteInit {
     }
 
     private void hookOtaResume(ClassLoader loader) {
+        String[] methods = new String[] {"onStart", "onResume"};
+        for (int m = 0; m < methods.length; m++) {
+            try {
+                Class<?> clazz = XposedHelpers.findClass("android.app.Activity", loader);
+                XposedBridge.hookAllMethods(clazz, methods[m], new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        if (!(param.thisObject instanceof Activity)) {
+                            return;
+                        }
+                        Activity activity = (Activity) param.thisObject;
+                        if (!"1".equals(MainHook.liveText(activity, "hide_home_ota"))
+                                && !"1".equals(MainHook.liveText(activity, "home_ota_never"))) {
+                            return;
+                        }
+                        CharSequence title = activity.getTitle();
+                        if (title != null && title.toString().toLowerCase(Locale.ROOT).startsWith("система и обнов")) {
+                            return;
+                        }
+                        View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
+                        if (decor == null) {
+                            return;
+                        }
+                        MainHook.watchOta(decor);
+                        decor.post(() -> MainHook.sweepOta(decor));
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** Карточку, которую уже поймали, система не имеет права показать снова. */
+    private static void hookOtaLock(ClassLoader loader) {
         try {
-            Class<?> clazz = XposedHelpers.findClass("android.app.Activity", loader);
-            XposedBridge.hookAllMethods(clazz, "onResume", new XC_MethodHook() {
+            Class<?> viewClass = XposedHelpers.findClass("android.view.View", loader);
+            XposedBridge.hookAllMethods(viewClass, "setVisibility", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof View) || param.args == null || param.args.length == 0) {
+                        return;
+                    }
+                    if (((View) param.thisObject).getTag(OTA_DEAD) == null) {
+                        return;
+                    }
+                    param.args[0] = Integer.valueOf(View.GONE);
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        String[] prefs = new String[] {
+                "androidx.preference.Preference",
+                "android.support.v7.preference.Preference"
+        };
+        for (int i = 0; i < prefs.length; i++) {
+            try {
+                Class<?> clazz = XposedHelpers.findClass(prefs[i], loader);
+                XposedBridge.hookAllMethods(clazz, "setVisible", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (param.args == null || param.args.length == 0 || !Boolean.TRUE.equals(param.args[0])) {
+                            return;
+                        }
+                        if (MainHook.systemUpdatePage(param.thisObject) || MainHook.systemAncestor(param.thisObject)) {
+                            return;
+                        }
+                        Context context = null;
+                        try {
+                            context = (Context) MainHook.callObject(param.thisObject, "getContext", new Object[0]);
+                        } catch (Throwable ignored) {
+                        }
+                        if (context == null) {
+                            return;
+                        }
+                        if (!"1".equals(MainHook.liveText(context, "hide_home_ota"))
+                                && !"1".equals(MainHook.liveText(context, "home_ota_never"))) {
+                            return;
+                        }
+                        if (MainHook.otaBanner(param.thisObject)) {
+                            param.args[0] = Boolean.FALSE;
+                        }
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            Class<?> group = XposedHelpers.findClass("android.view.ViewGroup", loader);
+            XposedBridge.hookAllMethods(group, "addView", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof Activity)) {
+                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof View)) {
                         return;
                     }
-                    Activity activity = (Activity) param.thisObject;
-                    if (!"1".equals(MainHook.liveText(activity, "hide_home_ota"))
-                            && !"1".equals(MainHook.liveText(activity, "home_ota_never"))) {
+                    View child = (View) param.args[0];
+                    Context context = child.getContext();
+                    if (context == null) {
                         return;
                     }
-                    CharSequence title = activity.getTitle();
-                    if (title != null && title.toString().toLowerCase(Locale.ROOT).startsWith("система и обнов")) {
+                    if (!"1".equals(MainHook.liveText(context, "hide_home_ota"))
+                            && !"1".equals(MainHook.liveText(context, "home_ota_never"))) {
                         return;
                     }
-                    View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
-                    if (decor == null) {
-                        return;
+                    Activity host = MainHook.activityOf(context);
+                    if (host != null) {
+                        CharSequence title = host.getTitle();
+                        if (title != null && title.toString().toLowerCase(Locale.ROOT).startsWith("система и обнов")) {
+                            return;
+                        }
                     }
-                    MainHook.watchOta(decor);
-                    decor.post(() -> MainHook.sweepOta(decor));
-                    decor.postDelayed(() -> MainHook.sweepOta(decor), 600L);
+                    if (child instanceof TextView || (child instanceof ViewGroup && ((ViewGroup) child).getChildCount() <= 8)) {
+                        if (MainHook.viewSaysOta(child)) {
+                            MainHook.hideCard(child);
+                        }
+                    }
                 }
             });
         } catch (Throwable ignored) {
@@ -1998,7 +2099,8 @@ IXposedHookZygoteInit {
             String text = ((TextView) view).getText().toString().toLowerCase(Locale.ROOT).trim();
             if (text.startsWith("обновление программного")
                     || text.startsWith("software update")
-                    || text.startsWith("system update")) {
+                    || text.startsWith("system update")
+                    || text.startsWith("чтобы воспользоваться новыми функциями")) {
                 return true;
             }
         }
@@ -2018,7 +2120,8 @@ IXposedHookZygoteInit {
             String text = ((TextView) view).getText().toString().toLowerCase(Locale.ROOT).trim();
             if (text.startsWith("обновление программного")
                     || text.startsWith("software update")
-                    || text.startsWith("system update")) {
+                    || text.startsWith("system update")
+                    || text.startsWith("чтобы воспользоваться новыми функциями")) {
                 MainHook.hideCard(view);
             }
         }
@@ -2031,26 +2134,107 @@ IXposedHookZygoteInit {
     }
 
     private static void hideCard(View text) {
+        float density = text.getResources().getDisplayMetrics().density;
+        if (density <= 0f) {
+            density = 3f;
+        }
+        int maxCard = Math.round(280f * density);
         View card = text;
         android.view.ViewParent parent = text.getParent();
-        for (int i = 0; i < 4 && parent instanceof View; i++) {
+        for (int i = 0; i < 14 && parent instanceof View; i++) {
             View next = (View) parent;
             if (next.getId() == android.R.id.content) {
                 break;
             }
             String name = next.getClass().getName();
-            if (name.contains("RecyclerView") || name.contains("Coordinator") || name.contains("NestedScroll")) {
+            if (name.contains("RecyclerView") || name.contains("Coordinator")
+                    || name.contains("NestedScroll") || name.contains("ScrollView")) {
+                break;
+            }
+            if (next instanceof ViewGroup && ((ViewGroup) next).getChildCount() > 8) {
+                break;
+            }
+            if (!MainHook.onlyOta(next)) {
+                break;
+            }
+            int height = next.getHeight();
+            if (height > maxCard) {
                 break;
             }
             card = next;
             parent = next.getParent();
         }
+        text.setTag(OTA_DEAD, Boolean.TRUE);
+        card.setTag(OTA_DEAD, Boolean.TRUE);
+        if (card.getParent() instanceof ViewGroup) {
+            ViewGroup holder = (ViewGroup) card.getParent();
+            if (holder.getLayoutTransition() != null) {
+                holder.setLayoutTransition(null);
+            }
+        }
+        card.setAlpha(0f);
         card.setVisibility(View.GONE);
+        card.setClickable(false);
         ViewGroup.LayoutParams lp = card.getLayoutParams();
         if (lp != null) {
             lp.height = 0;
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ((ViewGroup.MarginLayoutParams) lp).topMargin = 0;
+                ((ViewGroup.MarginLayoutParams) lp).bottomMargin = 0;
+            }
             card.setLayoutParams(lp);
         }
+    }
+
+    /** Родитель годится в карточку, только если в нём нет чужого текста. Аккаунт и поиск так не прячутся. */
+    private static boolean onlyOta(View view) {
+        String[] bag = new String[8];
+        int[] count = new int[] {0};
+        MainHook.collectOta(view, bag, count);
+        if (count[0] == 0) {
+            return false;
+        }
+        for (int i = 0; i < count[0]; i++) {
+            if (!MainHook.otaPhrase(bag[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void collectOta(View view, String[] bag, int[] count) {
+        if (count[0] >= bag.length || view == null) {
+            return;
+        }
+        if (view instanceof TextView) {
+            CharSequence cs = ((TextView) view).getText();
+            if (cs != null) {
+                String text = cs.toString().trim().toLowerCase(Locale.ROOT);
+                if (text.length() >= 2 && count[0] < bag.length) {
+                    bag[count[0]] = text;
+                    count[0] = count[0] + 1;
+                }
+            }
+            return;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            int limit = Math.min(group.getChildCount(), 12);
+            for (int i = 0; i < limit; i++) {
+                MainHook.collectOta(group.getChildAt(i), bag, count);
+                if (count[0] >= bag.length) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private static boolean otaPhrase(String text) {
+        return text.startsWith("обновление программного")
+                || text.startsWith("software update")
+                || text.startsWith("system update")
+                || text.startsWith("чтобы воспользоваться новыми функциями")
+                || text.equals("обновление системы");
     }
 
     private static boolean homeScreen(Object object, int depth) {

@@ -47,7 +47,7 @@ public final class IslandLabels {
         if (installed) {
             return;
         }
-        installed = true;
+        boolean textHooked = false;
         try {
             Class<?> clazz = XposedHelpers.findClass("android.widget.TextView", loader);
             XposedBridge.hookAllMethods(clazz, "setText", new XC_MethodHook() {
@@ -59,11 +59,17 @@ public final class IslandLabels {
                     }
                 }
             });
+            textHooked = true;
             XposedBridge.log("SettingsPlus: остров слушается");
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: остров не хукается");
             XposedBridge.log(t);
         }
+        if (!textHooked) {
+            // Zygote иногда не видит класс. Процесс SystemUI попробует ещё раз.
+            return;
+        }
+        installed = true;
         hookDrawStack(loader);
         hookResources(loader);
         hookDraw(loader, "android.graphics.Canvas");
@@ -72,6 +78,7 @@ public final class IslandLabels {
         hookDraw(loader, "android.graphics.RecordingCanvas");
         hookDraw(loader, "android.view.RecordingCanvas");
         hookDraw(loader, "android.view.GLES20RecordingCanvas");
+        hookTextLine(loader);
     }
 
     /** Строку из ресурсов меняем, кроме заголовка списка уведомлений. */
@@ -152,8 +159,14 @@ public final class IslandLabels {
             return known.booleanValue();
         }
         String name = type.getName().toLowerCase(Locale.ROOT);
-        boolean yes = name.contains("seedling") || name.contains("capsule") || name.contains("fluid")
-                || name.contains("island") || name.contains("livealert");
+        boolean shade = name.contains("notification") || name.contains("shade")
+                || name.contains("stackscroll") || name.contains("sectionheader")
+                || name.contains("qstile") || name.contains(".qs.");
+        boolean bar = name.contains("seedling") || name.contains("capsule") || name.contains("fluid")
+                || name.contains("island") || name.contains("livealert")
+                || name.contains("statusbar") || name.contains("status_bar")
+                || name.contains("collapsedstatus");
+        boolean yes = bar && !shade;
         if (TRACK.size() < 500) {
             TRACK.put(type, Boolean.valueOf(yes));
         }
@@ -213,15 +226,22 @@ public final class IslandLabels {
             }
             processName = name;
         }
-        return name.equals("com.android.systemui")
-                || name.equals("com.oplus.battery")
-                || name.equals("com.oplus.powermanager")
-                || name.equals("com.coloros.oppoguardelf")
-                || name.equals("com.oplus.pantanal.ums")
-                || name.equals("com.oplus.exsystemservice")
-                || name.equals("com.oplus.metis")
-                || name.equals("com.oplus.deepthinker")
-                || name.equals("com.oplus.notificationmanager");
+        return hits(name, "com.android.systemui")
+                || hits(name, "com.oplus.systemui")
+                || hits(name, "com.oplus.seedling")
+                || hits(name, "com.oplus.battery")
+                || hits(name, "com.oplus.powermanager")
+                || hits(name, "com.coloros.oppoguardelf")
+                || hits(name, "com.oplus.pantanal.ums")
+                || hits(name, "com.oplus.exsystemservice")
+                || hits(name, "com.oplus.metis")
+                || hits(name, "com.oplus.deepthinker")
+                || hits(name, "com.oplus.notificationmanager");
+    }
+
+    /** Подпроцесс «пакет:служба» тоже капсула. Точное равенство его пропускало. */
+    private static boolean hits(String name, String pkg) {
+        return name.equals(pkg) || name.startsWith(pkg + ":");
     }
 
     /** Строка капсулы собирается здесь, до Canvas. */
@@ -258,12 +278,21 @@ public final class IslandLabels {
                             || raw.indexOf('!') >= 0 || raw.indexOf('?') >= 0) {
                         return;
                     }
+                    if (going(raw) && (capsulePiece(null) || callerLooksCapsule())) {
+                        markGoes();
+                        writeChars(text, paint(ROWS[4], raw));
+                        return;
+                    }
+                    if ((justGoes(raw) || (shortSecond(raw) && callerLooksCapsule()))
+                            && capsulePiece(null) && !callerIsDialog()) {
+                        for (int i = 0; i < text.length; i++) {
+                            text[i] = ' ';
+                        }
+                        return;
+                    }
                     String next = swap(raw);
                     if (next != null && chargeFamily(raw)) {
-                        char[] put = next.toCharArray();
-                        for (int i = 0; i < text.length; i++) {
-                            text[i] = i < put.length ? put[i] : ' ';
-                        }
+                        writeChars(text, next);
                     }
                 }
                 return;
@@ -293,7 +322,10 @@ public final class IslandLabels {
     }
 
     private static void rewriteDraw(XC_MethodHook.MethodHookParam param) {
-        if (!islandProcess() || !drawingIsland()) {
+        if (!islandProcess()) {
+            return;
+        }
+        if (!drawingIsland() && !chargeCaller(param)) {
             return;
         }
         Object[] args = param.args;
@@ -308,7 +340,8 @@ public final class IslandLabels {
             return;
         }
         String piece = drawnPiece(args);
-        if (piece != null && (justLow(piece) || justGoes(piece))) {
+        if (piece != null && (justLow(piece) || justGoes(piece)
+                || (shortSecond(piece) && callerLooksCapsule() && !callerIsDialog()))) {
             blankDraw(param);
             return;
         }
@@ -398,6 +431,53 @@ public final class IslandLabels {
         }
     }
 
+    private static void writeChars(char[] text, String next) {
+        char[] put = next == null ? new char[0] : next.toCharArray();
+        for (int i = 0; i < text.length; i++) {
+            text[i] = i < put.length ? put[i] : ' ';
+        }
+    }
+
+    /** Кусок «Идет» только в капсуле сверху, не в окне на 2%. */
+    private static boolean capsulePiece(View view) {
+        if (view != null) {
+            if (islandNamed(view)) {
+                return true;
+            }
+            return nearTop(view);
+        }
+        ArrayList<View> stack = DRAWING.get();
+        if (stack == null) {
+            return false;
+        }
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            View item = stack.get(i);
+            if (item != null && (islandNamed(item) || nearTop(item))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean nearTop(View view) {
+        try {
+            int height = view.getHeight();
+            if (height <= 0) {
+                return false;
+            }
+            int[] loc = new int[2];
+            view.getLocationOnScreen(loc);
+            float density = view.getResources().getDisplayMetrics().density;
+            if (density <= 0f) {
+                density = 3f;
+            }
+            return loc[1] >= 0 && loc[1] < Math.round(200f * density)
+                    && height < Math.round(180f * density);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static long lowAt;
     private static long goesAt;
 
@@ -412,7 +492,7 @@ public final class IslandLabels {
     }
 
     private static boolean justGoes(String raw) {
-        if (!drawingTop()) {
+        if (!drawingTop() && !capsulePiece(null)) {
             return false;
         }
         String plain = norm(raw);
@@ -423,6 +503,109 @@ public final class IslandLabels {
             return false;
         }
         return android.os.SystemClock.uptimeMillis() - goesAt < 150;
+    }
+
+    /** Второй кусок «Зарядка» сразу после «Идет». Окно на 2% сюда не входит. */
+    private static boolean shortSecond(String raw) {
+        if (android.os.SystemClock.uptimeMillis() - goesAt >= 150L) {
+            return false;
+        }
+        String plain = norm(raw);
+        if (plain.contains("идет") || plain.contains("идёт")) {
+            return false;
+        }
+        return plain.equals("зарядка") || plain.equals("заряд") || plain.startsWith("зарядк");
+    }
+
+    /** Короткое слово зарядки, нарисованное кодом капсулы, а не шторкой. */
+    private static boolean chargeCaller(XC_MethodHook.MethodHookParam param) {
+        Object[] args = param.args;
+        if (args == null || args.length == 0 || args[0] == null) {
+            return false;
+        }
+        String piece = null;
+        if (args[0] instanceof String) {
+            piece = (String) args[0];
+        } else if (args[0] instanceof CharSequence && !(args[0] instanceof char[])) {
+            String whole = args[0].toString();
+            if (whole.length() <= 24) {
+                piece = whole;
+            }
+        }
+        if (piece == null || piece.length() == 0 || piece.length() > 24 || !worth(piece)) {
+            return false;
+        }
+        String plain = norm(piece);
+        boolean charge = plain.equals("идет") || plain.equals("идёт")
+                || plain.equals("зарядка") || plain.equals("заряд")
+                || (plain.contains("заряд") && (plain.contains("идет") || plain.contains("идёт")));
+        if (!charge || callerIsDialog()) {
+            return false;
+        }
+        return callerLooksCapsule();
+    }
+
+    private static boolean callerLooksCapsule() {
+        StackTraceElement[] trace = Thread.currentThread().getStackTrace();
+        int limit = Math.min(trace.length, 28);
+        boolean hit = false;
+        for (int i = 0; i < limit; i++) {
+            String name = trace[i].getClassName().toLowerCase(Locale.ROOT);
+            if (name.contains("dialog") || name.contains("alert") || name.contains("popup")) {
+                return false;
+            }
+            if (name.contains("notification") || name.contains("shade")) {
+                continue;
+            }
+            if (name.contains("seedling") || name.contains("capsule") || name.contains("fluid")
+                    || name.contains("island") || name.contains("livealert")
+                    || name.contains("statusbar") || name.contains("status_bar")) {
+                hit = true;
+            }
+        }
+        return hit;
+    }
+
+    private static boolean callerIsDialog() {
+        StackTraceElement[] trace = Thread.currentThread().getStackTrace();
+        int limit = Math.min(trace.length, 28);
+        for (int i = 0; i < limit; i++) {
+            String name = trace[i].getClassName().toLowerCase(Locale.ROOT);
+            if (name.contains("dialog") || name.contains("alert") || name.contains("popup")
+                    || name.contains("lowpower") || name.contains("chargeactivity")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Окно «Зарядка» на 2% — обычное приложение, не статус-бар. */
+    private static boolean dialogWindow(View view) {
+        if (view == null) {
+            return false;
+        }
+        try {
+            View root = view.getRootView();
+            android.view.ViewGroup.LayoutParams lp = root == null ? null : root.getLayoutParams();
+            if (lp instanceof android.view.WindowManager.LayoutParams) {
+                int type = ((android.view.WindowManager.LayoutParams) lp).type;
+                if (type == android.view.WindowManager.LayoutParams.TYPE_APPLICATION
+                        || type == android.view.WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG
+                        || type == android.view.WindowManager.LayoutParams.TYPE_APPLICATION_PANEL) {
+                    return true;
+                }
+            }
+            android.content.Context context = view.getContext();
+            while (context instanceof android.content.ContextWrapper) {
+                String name = context.getClass().getName().toLowerCase(Locale.ROOT);
+                if (name.contains("dialog")) {
+                    return true;
+                }
+                context = ((android.content.ContextWrapper) context).getBaseContext();
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     /** «Низкий Зарядка» приходит двумя кусками. Второй не рисуем, иначе они садятся друг на друга. */
@@ -740,6 +923,16 @@ public final class IslandLabels {
         TextView view = (TextView) param.thisObject;
         String raw = param.args[0].toString();
         if (raw.length() == 0 || raw.length() > 96) {
+            return;
+        }
+        if (going(raw) && !shadeList(view) && !dialogWindow(view)) {
+            markGoes();
+            param.args[0] = paint(ROWS[4], raw);
+            return;
+        }
+        if ((justGoes(raw) || shortSecond(raw)) && !shadeList(view) && !dialogWindow(view)
+                && (capsulePiece(view) || nearTop(view) || islandNamed(view) || callerLooksCapsule())) {
+            param.args[0] = "";
             return;
         }
         int tagged = -1;
