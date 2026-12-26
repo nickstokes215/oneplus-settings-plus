@@ -909,8 +909,8 @@ public final class IslandLabels {
                         if (width <= 0 || height <= 0 || height > dp(view, 180)) {
                             return;
                         }
-                        int grown = Math.round(width * 1.40f);
-                        int least = width + dp(view, 36);
+                        int grown = Math.round(width * 1.10f);
+                        int least = width + dp(view, 10);
                         if (grown < least) {
                             grown = least;
                         }
@@ -999,7 +999,7 @@ public final class IslandLabels {
                             base = new int[] { width };
                             view.setTag(WIDE_BASE, base);
                         }
-                        int target = Math.round(base[0] * 1.40f);
+                        int target = Math.round(base[0] * 1.10f);
                         if (width >= target) {
                             return;
                         }
@@ -1099,7 +1099,7 @@ public final class IslandLabels {
         if (WIDE_X > 0f && Math.abs(center - WIDE_X) > 220f) {
             return null;
         }
-        float extra = width * 0.40f;
+        float extra = width * 0.10f;
         return new float[] { left - extra / 2f, right + extra / 2f };
     }
 
