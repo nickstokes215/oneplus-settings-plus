@@ -39,7 +39,7 @@ public final class IslandActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.addView(text("Динамический остров", 24, true, Look.text));
-        TextView lead = text("Короткие слова капсулы сверху. «Низкий Зарядка» становится «Батарея», «Идет Зарядка» — «Зарядка». Длинная рекомендация становится «Энергосбережение», без бегущей строки.", 14, false, Look.body);
+        TextView lead = text("Короткие слова капсулы сверху. «Низкий Зарядка» становится «Батарея», «Идет Зарядка» — «Зарядка». Для этих двух слов капсула шире примерно на две буквы вправо, а сама надпись сдвинута внутрь плашки, чтобы не обрезалась. Остальные слова не расширяют капсулу. Длинная рекомендация становится «Энергосбережение», без бегущей строки.", 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 

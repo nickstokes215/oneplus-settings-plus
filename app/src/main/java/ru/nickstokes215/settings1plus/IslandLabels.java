@@ -355,6 +355,7 @@ public final class IslandLabels {
             }
             widenDrawn(word);
             noteWideDraw(args);
+            shiftWideDraw(param, word);
             return;
         }
         if (piece != null && norm(piece).equals("низкий") && args[0] instanceof String) {
@@ -362,10 +363,12 @@ public final class IslandLabels {
             String word = paint(ROWS[3], piece);
             args[0] = word;
             widenDrawn(word);
+            shiftWideDraw(param, word);
         }
         if (chargeFamily(drawnPiece(args))) {
             applyDrawn(param);
             widenDrawn(drawnPiece(args));
+            shiftWideDraw(param, drawnPiece(args));
             return;
         }
         if (drawingShade() || drawingMuteShade()) {
@@ -373,6 +376,7 @@ public final class IslandLabels {
             return;
         }
         applyDrawn(param);
+        shiftWideDraw(param, drawnPiece(args));
     }
 
     /** Уже собранную строку не переписываем по буквам: от этого «Низкий заряд» рисуется дважды. */
@@ -953,7 +957,6 @@ public final class IslandLabels {
             if (height > dp(box, 200) && height > 0) {
                 break;
             }
-            box.setTag(WIDE, Boolean.TRUE);
             box.setClipToOutline(false);
             if (box instanceof android.view.ViewGroup) {
                 ((android.view.ViewGroup) box).setClipChildren(false);
@@ -981,7 +984,7 @@ public final class IslandLabels {
                             return;
                         }
                         View view = (View) param.thisObject;
-                        if (view.getTag(WIDE) != Boolean.TRUE) {
+                        if (view.getTag(WIDE) != Boolean.TRUE || !islandNamed(view)) {
                             return;
                         }
                         int left = (Integer) param.args[0];
@@ -999,14 +1002,12 @@ public final class IslandLabels {
                             base = new int[] { width };
                             view.setTag(WIDE_BASE, base);
                         }
-                        int target = Math.round(base[0] * 1.10f);
+                        // Только вправо, примерно на две буквы. Влево не растём: там край экрана.
+                        int target = base[0] + dp(view, 16);
                         if (width >= target) {
                             return;
                         }
-                        int extra = target - width;
-                        int half = extra / 2;
-                        param.args[0] = Integer.valueOf(left - half);
-                        param.args[2] = Integer.valueOf(right + (extra - half));
+                        param.args[2] = Integer.valueOf(right + (target - width));
                     } catch (Throwable ignored) {
                     }
                 }
@@ -1047,7 +1048,7 @@ public final class IslandLabels {
                 XposedBridge.hookAllMethods(canvas, "drawRoundRect", new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
-                        stretchRound(param.args);
+                        stretchRound(param);
                     }
                 });
             } catch (Throwable ignored) {
@@ -1055,8 +1056,80 @@ public final class IslandLabels {
         }
     }
 
-    private static void stretchRound(Object[] args) {
-        if (args == null || !islandProcess()) {
+    private static final ThreadLocal<Long> SHIFT_AT = new ThreadLocal<Long>();
+    private static volatile float LAST_DX = 32f;
+
+    /** «Зарядка» и «Батарея» рисуются от старого края и вылезают из плашки. Сдвиг вправо на букву. */
+    private static void shiftWideDraw(XC_MethodHook.MethodHookParam param, String word) {
+        if (!wideLabel(word) || drawingShade() || callerIsDialog()) {
+            return;
+        }
+        if (!drawingTop() && !callerLooksCapsule()) {
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        Long prev = SHIFT_AT.get();
+        if (prev != null && now - prev.longValue() < 12L) {
+            return;
+        }
+        Object[] args = param.args;
+        if (args == null || !(param.method instanceof java.lang.reflect.Method)) {
+            return;
+        }
+        Class<?>[] types = ((java.lang.reflect.Method) param.method).getParameterTypes();
+        int xIndex = -1;
+        for (int i = 0; i < types.length - 1 && i + 1 < args.length; i++) {
+            if (types[i] == float.class && types[i + 1] == float.class
+                    && args[i] instanceof Float && args[i + 1] instanceof Float) {
+                xIndex = i;
+                break;
+            }
+        }
+        if (xIndex < 0) {
+            return;
+        }
+        android.graphics.Paint paint = null;
+        for (int i = 0; i < args.length; i++) {
+            if (args[i] instanceof android.graphics.Paint) {
+                paint = (android.graphics.Paint) args[i];
+                break;
+            }
+        }
+        float dx = 32f;
+        if (paint != null) {
+            if (paint.getTextAlign() == android.graphics.Paint.Align.RIGHT) {
+                return;
+            }
+            float letter = paint.measureText("З");
+            if (letter >= 8f && letter <= 80f) {
+                dx = letter;
+            }
+        }
+        float x = ((Float) args[xIndex]).floatValue();
+        args[xIndex] = Float.valueOf(x + dx);
+        LAST_DX = dx;
+        SHIFT_AT.set(Long.valueOf(now));
+    }
+
+    /** Свои короткие слова, для которых плашка шире. Остальной текст не двигаем. */
+    private static boolean wideLabel(String word) {
+        if (word == null) {
+            return false;
+        }
+        String plain = norm(word);
+        if (plain.length() == 0 || plain.length() > 24 || plain.indexOf('%') >= 0 || plain.contains("энерго")) {
+            return false;
+        }
+        String low = norm(paint(ROWS[3], ROWS[3].original));
+        String charge = norm(paint(ROWS[4], ROWS[4].original));
+        return plain.equals(low) || plain.equals(charge)
+                || plain.equals("зарядка") || plain.equals("батарея");
+    }
+
+    private static void stretchRound(XC_MethodHook.MethodHookParam param) {
+        Object[] args = param.args;
+        // Только пока рисуется капсула. Иначе тот же хук раздувает индикатор батареи на AOD.
+        if (args == null || !islandProcess() || !drawingTop()) {
             return;
         }
         long now = android.os.SystemClock.uptimeMillis();
@@ -1069,7 +1142,7 @@ public final class IslandLabels {
             float top = (Float) args[1];
             float right = (Float) args[2];
             float bottom = (Float) args[3];
-            float[] next = growPill(left, top, right, bottom);
+            float[] next = growPill(param.thisObject, left, top, right, bottom);
             if (next == null) {
                 return;
             }
@@ -1079,7 +1152,7 @@ public final class IslandLabels {
         }
         if (args.length >= 1 && args[0] instanceof android.graphics.RectF) {
             android.graphics.RectF rect = (android.graphics.RectF) args[0];
-            float[] next = growPill(rect.left, rect.top, rect.right, rect.bottom);
+            float[] next = growPill(param.thisObject, rect.left, rect.top, rect.right, rect.bottom);
             if (next == null) {
                 return;
             }
@@ -1088,19 +1161,35 @@ public final class IslandLabels {
         }
     }
 
-    /** null — это не плашка капсулы. Иначе левый и правый край. */
-    private static float[] growPill(float left, float top, float right, float bottom) {
+    /** null — это не плашка капсулы. Левый край не трогаем, запас только справа. */
+    private static float[] growPill(Object canvas, float left, float top, float right, float bottom) {
         float width = right - left;
         float height = bottom - top;
-        if (width < 70f || width > 700f || height < 36f || height > 190f || top > 280f) {
+        if (width < 100f || width > 640f || height < 28f || height > 160f) {
+            return null;
+        }
+        if (width < height * 2.2f) {
+            return null;
+        }
+        if (!statusBarY(canvas, top, bottom)) {
             return null;
         }
         float center = (left + right) / 2f;
-        if (WIDE_X > 0f && Math.abs(center - WIDE_X) > 220f) {
+        if (WIDE_X > 0f && Math.abs(center - WIDE_X) > 260f) {
             return null;
         }
-        float extra = width * 0.10f;
-        return new float[] { left - extra / 2f, right + extra / 2f };
+        float extra = LAST_DX > 8f ? LAST_DX + 8f : 36f;
+        return new float[] { left, right + extra };
+    }
+
+    /** Координаты холста переводим в экран. Индикатор AOD в середине сюда не попадает. */
+    private static boolean statusBarY(Object canvas, float top, float bottom) {
+        if (!(canvas instanceof android.graphics.Canvas)) {
+            return top >= 0f && top < 180f;
+        }
+        float[] point = new float[] { 0f, (top + bottom) / 2f };
+        ((android.graphics.Canvas) canvas).getMatrix().mapPoints(point);
+        return point[1] >= 0f && point[1] < 420f;
     }
 
     /** «Зарядка» и «Батарея» длиннее заводских слов. Плашку расширяем, иначе скругление съедает первую букву. */
@@ -1120,7 +1209,7 @@ public final class IslandLabels {
         if (density <= 0f) {
             density = 3f;
         }
-        // 30% сверху для своих длинных слов. Иначе «Зарядка» рисуется как «арядка».
+        // Две буквы справа для «Зарядка» и «Батарея». Влево не растим.
         float extra = wideWord(word) ? 1.35f : 1.12f;
         int side = Math.round((wideWord(word) ? 14 : 8) * density);
         view.setPadding(Math.max(view.getPaddingLeft(), side), view.getPaddingTop(),

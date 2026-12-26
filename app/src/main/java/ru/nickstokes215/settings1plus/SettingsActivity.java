@@ -2677,7 +2677,7 @@ public class SettingsActivity extends Activity {
     private LinearLayout islandEntry() {
         LinearLayout card = card();
         card.addView(label("Капсула"));
-        card.addView(body("Короткие слова капсулы сверху: звонок, вибрация, тишина и низкий заряд. Каждое можно назвать самому. Кнопка внутри перезапускает SystemUI (Интерфейс)."));
+        card.addView(body("Короткие слова капсулы сверху: звонок, вибрация, тишина и низкий заряд. Каждое можно назвать самому. Для «Батарея» и «Зарядка» капсула расширяется примерно на две буквы вправо, текст сдвигается внутрь плашки. Кнопка внутри перезапускает SystemUI (Интерфейс)."));
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, IslandActivity.class)));
         card.addView(open, topGap());
