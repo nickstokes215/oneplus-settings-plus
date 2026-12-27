@@ -1170,7 +1170,12 @@ public final class SectionHook {
             return;
         }
         String pkg = activity.getPackageName();
-        if (!"com.oplus.wirelesssettings".equals(pkg)) {
+        String blob = (className + " " + title).toLowerCase(java.util.Locale.ROOT);
+        boolean wallpaper = pkg.contains("wallpaper") || pkg.contains(".aod") || pkg.contains("uxdesign")
+                || blob.contains("wallpaper") || blob.contains("aod") || blob.contains("обои")
+                || blob.contains("шрифт") || blob.contains("значк") || blob.contains("кромк")
+                || blob.contains("theme") || blob.contains("font");
+        if (!wallpaper && !"com.oplus.wirelesssettings".equals(pkg)) {
             return;
         }
         String key = className + "|" + title;

@@ -11,9 +11,9 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
 /**
- * Три пункта «Для разработчиков», которые прошивка гасит на перезагрузке.
- * Пишем их заново: из процесса Настроек и Интерфейса, и из root после загрузки.
- * Тёмная тема экрана (ui_night_mode) здесь не трогается. Это другое свойство.
+ * Пункты «Для разработчиков», которые Oxygen гасит на перезагрузке.
+ * Касания, указатель, границы, перерисовка, слои, наложения и поиск Wi-Fi
+ * переживают перезагрузку сами, поэтому модуль их больше не переписывает.
  */
 public final class DevHold {
 
@@ -53,23 +53,13 @@ public final class DevHold {
         boolean wifi = "1".equals(flag("dev_wifi", "0"));
         boolean msaa = "1".equals(flag("dev_msaa", "0"));
         boolean dark = "1".equals(flag("dev_dark", "0"));
-        boolean touches = "1".equals(flag("dev_touches", "0"));
-        boolean pointer = "1".equals(flag("dev_pointer", "0"));
-        boolean layout = "1".equals(flag("dev_layout", "0"));
-        boolean over = "1".equals(flag("dev_overdraw", "0"));
-        boolean layers = "1".equals(flag("dev_layers", "0"));
-        boolean scan = "1".equals(flag("dev_scan", "0"));
-        boolean overlays = "1".equals(flag("dev_overlays", "0"));
         boolean hz = "1".equals(flag("dev_120", "0"));
         boolean rate = "1".equals(flag("dev_hz", "0"));
         try {
             Settings.Global.putInt(ctx.getContentResolver(), "wifi_verbose_logging_enabled", wifi ? 1 : 0);
-            Settings.Global.putInt(ctx.getContentResolver(), "wifi_scan_throttle_enabled", scan ? 0 : 1);
         } catch (Throwable ignored) {
         }
         try {
-            Settings.System.putInt(ctx.getContentResolver(), "show_touches", touches ? 1 : 0);
-            Settings.System.putInt(ctx.getContentResolver(), "pointer_location", pointer ? 1 : 0);
             Settings.System.putInt(ctx.getContentResolver(), "show_refresh_rate", rate ? 1 : 0);
             Settings.System.putInt(ctx.getContentResolver(), "min_refresh_rate", hz ? 120 : 0);
             Settings.System.putInt(ctx.getContentResolver(), "peak_refresh_rate", hz ? 120 : 0);
@@ -86,10 +76,6 @@ public final class DevHold {
         }
         prop("debug.egl.force_msaa", msaa ? "true" : "false");
         prop("debug.hwui.force_dark", dark ? "true" : "false");
-        prop("debug.layout", layout ? "true" : "false");
-        prop("debug.hwui.overdraw", over ? "show" : "false");
-        prop("debug.hwui.show_layers_updates", layers ? "true" : "false");
-        prop("debug.hwui.disable_overlays", overlays ? "true" : "false");
     }
 
     /** Root-запись. Её вызывает приёмник загрузки и тумблер в самом модуле. */
@@ -100,29 +86,15 @@ public final class DevHold {
         boolean wifi = "1".equals(readApp(ctx, "dev_wifi"));
         boolean msaa = "1".equals(readApp(ctx, "dev_msaa"));
         boolean dark = "1".equals(readApp(ctx, "dev_dark"));
-        boolean touches = "1".equals(readApp(ctx, "dev_touches"));
-        boolean pointer = "1".equals(readApp(ctx, "dev_pointer"));
-        boolean layout = "1".equals(readApp(ctx, "dev_layout"));
-        boolean over = "1".equals(readApp(ctx, "dev_overdraw"));
-        boolean layers = "1".equals(readApp(ctx, "dev_layers"));
-        boolean scan = "1".equals(readApp(ctx, "dev_scan"));
-        boolean overlays = "1".equals(readApp(ctx, "dev_overlays"));
         boolean hz = "1".equals(readApp(ctx, "dev_120"));
         boolean rate = "1".equals(readApp(ctx, "dev_hz"));
         String script = ""
                 + "settings put global wifi_verbose_logging_enabled " + (wifi ? "1" : "0") + "\n"
-                + "settings put global wifi_scan_throttle_enabled " + (scan ? "0" : "1") + "\n"
-                + "settings put system show_touches " + (touches ? "1" : "0") + "\n"
-                + "settings put system pointer_location " + (pointer ? "1" : "0") + "\n"
                 + "settings put system show_refresh_rate " + (rate ? "1" : "0") + "\n"
                 + "settings put system min_refresh_rate " + (hz ? "120" : "0") + "\n"
                 + "settings put system peak_refresh_rate " + (hz ? "120" : "0") + "\n"
                 + "setprop debug.egl.force_msaa " + (msaa ? "true" : "false") + "\n"
                 + "setprop debug.hwui.force_dark " + (dark ? "true" : "false") + "\n"
-                + "setprop debug.layout " + (layout ? "true" : "false") + "\n"
-                + "setprop debug.hwui.overdraw " + (over ? "show" : "false") + "\n"
-                + "setprop debug.hwui.show_layers_updates " + (layers ? "true" : "false") + "\n"
-                + "setprop debug.hwui.disable_overlays " + (overlays ? "true" : "false") + "\n"
                 + "exit\n";
         try {
             Process process = new ProcessBuilder("su").redirectErrorStream(true).start();

@@ -2,8 +2,11 @@ package ru.nickstokes215.settings1plus;
 
 import android.app.Notification;
 import android.app.NotificationManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -36,6 +39,12 @@ public final class CallWatch {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     report(param);
+                }
+            });
+            XposedBridge.hookAllMethods(ContentResolver.class, "insert", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    inserted(param);
                 }
             });
             XposedBridge.log("SettingsPlus: телефонные уведомления слушаются");
@@ -100,12 +109,78 @@ public final class CallWatch {
         if (channel.contains("missed")) {
             return true;
         }
-        if (note.extras == null) {
+        if (note.extras == null && note.tickerText == null) {
+            boolean ongoing = (note.flags & Notification.FLAG_ONGOING_EVENT) != 0
+                    || Notification.CATEGORY_CALL.equals(note.category);
+            return dialerProcess() && !ongoing;
+        }
+        CharSequence title = note.extras == null ? null : note.extras.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence text = note.extras == null ? null : note.extras.getCharSequence(Notification.EXTRA_TEXT);
+        String blob = ((title == null ? "" : title) + " " + (text == null ? "" : text)).toLowerCase(java.util.Locale.ROOT);
+        if (note.tickerText != null) {
+            blob = blob + " " + note.tickerText.toString().toLowerCase(java.util.Locale.ROOT);
+        }
+        if (blob.contains("пропущ") || blob.contains("missed")) {
+            return true;
+        }
+        boolean ongoing = (note.flags & Notification.FLAG_ONGOING_EVENT) != 0
+                || Notification.CATEGORY_CALL.equals(note.category);
+        return dialerProcess() && !ongoing;
+    }
+
+    /** Запись пропущенного в журнал. Уведомление телефона иногда без слова «пропущенный». */
+    private static void inserted(XC_MethodHook.MethodHookParam param) {
+        if (param.args == null || param.args.length < 2) {
+            return;
+        }
+        if (!(param.args[0] instanceof Uri) || !(param.args[1] instanceof ContentValues)) {
+            return;
+        }
+        Uri uri = (Uri) param.args[0];
+        if (uri == null || uri.toString().toLowerCase(java.util.Locale.ROOT).indexOf("calls") < 0) {
+            return;
+        }
+        Integer type = ((ContentValues) param.args[1]).getAsInteger("type");
+        if (type == null || type.intValue() != 3) {
+            return;
+        }
+        Context from = app();
+        if (from == null) {
+            return;
+        }
+        try {
+            Intent intent = new Intent(ACTION);
+            intent.setPackage("com.android.systemui");
+            intent.putExtra("on", "1");
+            from.sendBroadcast(intent);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean dialerProcess() {
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object pkg = at.getMethod("currentPackageName").invoke(null);
+            if (!(pkg instanceof String)) {
+                return false;
+            }
+            String name = ((String) pkg).toLowerCase(java.util.Locale.ROOT);
+            return name.contains("dialer") || name.contains("telecom") || name.contains("incall")
+                    || name.equals("com.android.phone") || name.contains("contacts");
+        } catch (Throwable t) {
             return false;
         }
-        CharSequence title = note.extras.getCharSequence(Notification.EXTRA_TITLE);
-        CharSequence text = note.extras.getCharSequence(Notification.EXTRA_TEXT);
-        String blob = ((title == null ? "" : title) + " " + (text == null ? "" : text)).toLowerCase(java.util.Locale.ROOT);
-        return blob.contains("пропущ") || blob.contains("missed call");
+    }
+
+    private static Context app() {
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object application = at.getMethod("currentApplication").invoke(null);
+            if (application instanceof Context) {
+                return (Context) application;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 }

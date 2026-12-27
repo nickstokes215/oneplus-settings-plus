@@ -335,7 +335,8 @@ public final class HomeOrder {
                 || key.equals("кастомизация")) {
             return "oxygen";
         }
-        if (key.equals("для разработчиков") || key.equals("параметры разработчика")) {
+        if (key.equals("для разработчиков") || key.equals("параметры разработчика")
+                || key.equals("возможности разработчика")) {
             return "developer";
         }
         if (key.equals("мобильная сеть") || key.startsWith("мобильная сеть ")
