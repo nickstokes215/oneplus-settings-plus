@@ -1,0 +1,391 @@
+package ru.nickstokes215.settings1plus;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.os.SystemClock;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * Окно в самом модуле. Рисует, что опция сделает на телефоне.
+ * Это не скриншот системы, а схема, чтобы было видно смысл до включения.
+ */
+public final class ScenePreview {
+
+    private ScenePreview() {
+    }
+
+    public static void show(Activity activity, String kind) {
+        Dialog dialog = new Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(Look.bg);
+        int pad = dp(activity, 16);
+        box.setPadding(pad, pad, pad, pad);
+        TextView title = new TextView(activity);
+        title.setText(titleOf(kind));
+        title.setTextColor(Look.text);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        box.addView(title);
+        TextView lead = new TextView(activity);
+        lead.setText(leadOf(kind));
+        lead.setTextColor(Look.body);
+        lead.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        lead.setPadding(0, dp(activity, 8), 0, dp(activity, 10));
+        box.addView(lead);
+        Stage stage = new Stage(activity, kind);
+        LinearLayout.LayoutParams stageLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 220));
+        box.addView(stage, stageLp);
+        Button close = new Button(activity);
+        close.setText("Закрыть");
+        close.setTextColor(Look.onAccent);
+        close.setBackgroundColor(Look.accent);
+        close.setOnClickListener(v -> dialog.dismiss());
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        closeLp.topMargin = dp(activity, 12);
+        box.addView(close, closeLp);
+        dialog.setContentView(box);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setLayout(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dialog.getWindow().setGravity(Gravity.CENTER);
+        }
+    }
+
+    private static String titleOf(String kind) {
+        if ("rings".equals(kind)) return "Кольца вокруг выреза";
+        if ("seconds".equals(kind)) return "Секунды на блокировке";
+        if ("desk".equals(kind)) return "Двойное нажатие";
+        if ("shade".equals(kind)) return "Дата в шторке";
+        if ("ticker".equals(kind)) return "Тикер в шапке";
+        if ("traffic".equals(kind)) return "Трафик на панели";
+        if ("side".equals(kind)) return "Кнопка «Все»";
+        if ("pct".equals(kind)) return "Проценты на ползунке";
+        if ("actions".equals(kind)) return "Кнопки уведомления";
+        if ("hz".equals(kind)) return "Цифра герц";
+        if ("wifi".equals(kind)) return "Уровень сигнала";
+        if ("airplane".equals(kind)) return "Что гасит авиарежим";
+        if ("cast".equals(kind)) return "Подтверждение трансляции";
+        return "Как это выглядит";
+    }
+
+    private static String leadOf(String kind) {
+        if ("rings".equals(kind)) {
+            return "Голубое — пропущенный звонок, зелёное — непрочитанное SMS. Оба сразу делят кольцо пополам. На обычном экране этого нет: только пока экран погашен и значок ещё в статус-баре.";
+        }
+        if ("seconds".equals(kind)) {
+            return "Крупные часы заблокированного экрана получают секунды и тикают каждую секунду. Часы AOD и часы в статус-баре остаются как были.";
+        }
+        if ("desk".equals(kind)) {
+            return "Два быстрых касания пустого места страницы открывают недавние. Значок, папка, виджет и док не считаются. Одно касание и листание страниц не перехватываются.";
+        }
+        if ("shade".equals(kind)) {
+            return "Короткая дата в шапке шторки становится полной. Шаблон можно сменить. К тикеру и к часам это не относится.";
+        }
+        if ("ticker".equals(kind)) {
+            return "В шапке шторки, слева, имя того, что сейчас звучит или пришло. Уведомление важнее музыки. На внутреннем экране строки остаются слева.";
+        }
+        if ("traffic".equals(kind)) {
+            return "Правая строка раскрытой панели. Можно оставить системную, показать день, месяц, оба числа или спрятать.";
+        }
+        if ("side".equals(kind)) {
+            return "Внизу умной боковой панели есть кнопка «Все». По умолчанию модуль её убирает. Подписи кнопок можно сделать мельче или крупнее.";
+        }
+        if ("pct".equals(kind)) {
+            return "На ползунке яркости и громкости появляется цифра. На тонкой полоске её нет: не помещается. Можно показывать только пока палец двигает.";
+        }
+        if ("actions".equals(kind)) {
+            return "Кнопки под уведомлением становятся шире и не упираются в скругление. Входящий звонок модуль не трогает.";
+        }
+        if ("hz".equals(kind)) {
+            return "В углу появляется текущая частота. Сами герцы это не меняет: 60 останется 60, 120 останется 120.";
+        }
+        if ("wifi".equals(kind)) {
+            return "У строки сети появляется уровень сигнала. Сам Wi-Fi не включается и не выключается.";
+        }
+        if ("airplane".equals(kind)) {
+            return "Авиарежим гасит только отмеченное: сотовую, Wi-Fi, Bluetooth, NFC. Неотмеченное остаётся. Диалог в Настройках спрашивает то же самое.";
+        }
+        if ("cast".equals(kind)) {
+            return "Системный запрос «показать экран» закрывается сам: выбирается весь экран и нажимается «Начать». Так спрашивают Связь с Windows, AnyDesk и видеозвонок.";
+        }
+        return "";
+    }
+
+    private static int dp(Activity activity, int value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private static final class Stage extends View {
+        private final String kind;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Stage(Activity activity, String kind) {
+            super(activity);
+            this.kind = kind;
+            setBackgroundColor(0xFF101010);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            long t = SystemClock.uptimeMillis();
+            float phase = (t % 4000L) / 4000f;
+            int w = getWidth();
+            int h = getHeight();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFF101010);
+            canvas.drawRect(0, 0, w, h, paint);
+            if ("rings".equals(kind)) drawRings(canvas, w, h, phase);
+            else if ("seconds".equals(kind)) drawSeconds(canvas, w, h);
+            else if ("desk".equals(kind)) drawDesk(canvas, w, h, phase);
+            else if ("shade".equals(kind)) drawShade(canvas, w, h, phase);
+            else if ("ticker".equals(kind)) drawTicker(canvas, w, h, phase);
+            else if ("traffic".equals(kind)) drawTraffic(canvas, w, h, phase);
+            else if ("side".equals(kind)) drawSide(canvas, w, h, phase);
+            else if ("pct".equals(kind)) drawPct(canvas, w, h, phase);
+            else if ("actions".equals(kind)) drawActions(canvas, w, h, phase);
+            else if ("hz".equals(kind)) drawHz(canvas, w, h, phase);
+            else if ("wifi".equals(kind)) drawWifi(canvas, w, h);
+            else if ("airplane".equals(kind)) drawAirplane(canvas, w, h, phase);
+            else if ("cast".equals(kind)) drawCast(canvas, w, h, phase);
+            postInvalidateDelayed(40L);
+        }
+
+        private void drawRings(Canvas canvas, int w, int h, float phase) {
+            float cx = w / 2f;
+            float cy = h * 0.42f;
+            float r = Math.min(w, h) * 0.22f;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(10));
+            boolean both = phase > 0.55f;
+            if (both) {
+                paint.setColor(0xFF3DA5FF);
+                canvas.drawArc(cx - r, cy - r, cx + r, cy + r, -90, 180, false, paint);
+                paint.setColor(0xFF3DDB7A);
+                canvas.drawArc(cx - r, cy - r, cx + r, cy + r, 90, 180, false, paint);
+            } else {
+                paint.setColor(0xFF3DA5FF);
+                canvas.drawCircle(cx, cy, r, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFF202020);
+            canvas.drawCircle(cx, cy, r * 0.45f, paint);
+            label(canvas, both ? "звонок и SMS" : "только звонок", w, h);
+        }
+
+        private void drawSeconds(Canvas canvas, int w, int h) {
+            String time = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+                    .format(new java.util.Date());
+            paint.setColor(Color.WHITE);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(sp(36));
+            paint.setFakeBoldText(true);
+            canvas.drawText(time, w / 2f, h * 0.48f, paint);
+            paint.setFakeBoldText(false);
+            paint.setTextSize(sp(13));
+            paint.setColor(0xFF9A9A9A);
+            canvas.drawText("экран блокировки", w / 2f, h * 0.68f, paint);
+        }
+
+        private void drawDesk(Canvas canvas, int w, int h, float phase) {
+            RectF phone = new RectF(w * 0.28f, h * 0.12f, w * 0.72f, h * 0.78f);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(2));
+            paint.setColor(0xFF4A4A4A);
+            canvas.drawRoundRect(phone, dp(16), dp(16), paint);
+            if (phase < 0.45f) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xFF3DA5FF);
+                float x = phone.centerX() + (phase < 0.22f ? -dp(10) : dp(10));
+                canvas.drawCircle(x, phone.centerY(), dp(7), paint);
+                label(canvas, "два касания пустого места", w, h);
+            } else {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xFF2A2A2A);
+                canvas.drawRoundRect(phone.left + dp(10), phone.top + dp(16),
+                        phone.right - dp(10), phone.centerY() - dp(4), dp(8), dp(8), paint);
+                canvas.drawRoundRect(phone.left + dp(10), phone.centerY() + dp(4),
+                        phone.right - dp(10), phone.bottom - dp(16), dp(8), dp(8), paint);
+                label(canvas, "открылись недавние", w, h);
+            }
+        }
+
+        private void drawShade(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF1C1C1C);
+            canvas.drawRect(0, h * 0.22f, w, h * 0.72f, paint);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(sp(18));
+            paint.setColor(Color.WHITE);
+            String text = phase < 0.5f ? "27 дек." : "суббота, 27 декабря";
+            canvas.drawText(text, w / 2f, h * 0.48f, paint);
+            label(canvas, phase < 0.5f ? "как в системе" : "полная дата", w, h);
+        }
+
+        private void drawTicker(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF1C1C1C);
+            canvas.drawRect(0, h * 0.28f, w, h * 0.62f, paint);
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setColor(Color.WHITE);
+            paint.setTextSize(sp(16));
+            canvas.drawText("Telegram", dp(16), h * 0.42f, paint);
+            paint.setColor(0xFFB5B5B5);
+            paint.setTextSize(sp(13));
+            String line = phase < 0.5f ? "Новое сообщение" : "Музыка ждёт второй строкой";
+            canvas.drawText(line, dp(16), h * 0.54f, paint);
+            label(canvas, "шапка шторки", w, h);
+        }
+
+        private void drawTraffic(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF1C1C1C);
+            canvas.drawRect(0, h * 0.24f, w, h * 0.7f, paint);
+            paint.setTextAlign(Paint.Align.RIGHT);
+            paint.setColor(Color.WHITE);
+            paint.setTextSize(sp(15));
+            String text = phase < 0.33f ? "Трафик. Сегодня: 120 МБ"
+                    : (phase < 0.66f ? "В этом месяце: 4,2 ГБ" : "Сегодня 120 МБ\nмесяц 4,2 ГБ");
+            String[] lines = text.split("\n");
+            float y = h * 0.42f;
+            for (int i = 0; i < lines.length; i++) {
+                canvas.drawText(lines[i], w - dp(16), y, paint);
+                y += sp(18);
+            }
+            label(canvas, "правая строка панели", w, h);
+        }
+
+        private void drawSide(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF242424);
+            canvas.drawRoundRect(w * 0.62f, h * 0.12f, w * 0.9f, h * 0.78f, dp(18), dp(18), paint);
+            paint.setColor(0xFF3A3A3A);
+            for (int i = 0; i < 3; i++) {
+                canvas.drawCircle(w * 0.76f, h * 0.26f + i * dp(36), dp(12), paint);
+            }
+            boolean shown = phase > 0.5f;
+            if (shown) {
+                paint.setColor(0xFFEB0028);
+                canvas.drawRoundRect(w * 0.66f, h * 0.64f, w * 0.86f, h * 0.74f, dp(10), dp(10), paint);
+                paint.setColor(Color.WHITE);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(sp(12));
+                canvas.drawText("Все", w * 0.76f, h * 0.71f, paint);
+            }
+            label(canvas, shown ? "кнопка на месте" : "кнопка убрана", w, h);
+        }
+
+        private void drawPct(Canvas canvas, int w, int h, float phase) {
+            float left = w * 0.12f;
+            float right = w * 0.88f;
+            float y = h * 0.48f;
+            paint.setColor(0xFF2A2A2A);
+            canvas.drawRoundRect(left, y - dp(6), right, y + dp(6), dp(6), dp(6), paint);
+            float at = left + (right - left) * (0.25f + 0.5f * phase);
+            paint.setColor(0xFFEB0028);
+            canvas.drawRoundRect(left, y - dp(6), at, y + dp(6), dp(6), dp(6), paint);
+            paint.setColor(Color.WHITE);
+            canvas.drawCircle(at, y, dp(10), paint);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(sp(13));
+            canvas.drawText(Math.round(25 + 50 * phase) + "%", at, y - dp(16), paint);
+            label(canvas, "цифра на ползунке", w, h);
+        }
+
+        private void drawActions(Canvas canvas, int w, int h, float phase) {
+            float grow = 0.55f + 0.35f * phase;
+            float width = w * 0.34f * grow;
+            float y = h * 0.46f;
+            paint.setColor(0xFF2A2A2A);
+            canvas.drawRoundRect(w * 0.16f, y, w * 0.16f + width, y + dp(36), dp(10), dp(10), paint);
+            canvas.drawRoundRect(w * 0.52f, y, w * 0.52f + width, y + dp(36), dp(10), dp(10), paint);
+            paint.setColor(Color.WHITE);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(sp(13));
+            canvas.drawText("Ответить", w * 0.16f + width / 2f, y + dp(23), paint);
+            canvas.drawText("Архив", w * 0.52f + width / 2f, y + dp(23), paint);
+            label(canvas, "кнопки шире, рамка целая", w, h);
+        }
+
+        private void drawHz(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF1C1C1C);
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setColor(0xFF7EB6FF);
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(sp(16));
+            String hz = phase < 0.5f ? "60" : "120";
+            canvas.drawText(hz, dp(12), dp(28), paint);
+            label(canvas, "только цифра, частота та же", w, h);
+        }
+
+        private void drawWifi(Canvas canvas, int w, int h) {
+            paint.setColor(0xFF1C1C1C);
+            canvas.drawRect(0, h * 0.22f, w, h * 0.7f, paint);
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setColor(Color.WHITE);
+            paint.setTextSize(sp(16));
+            canvas.drawText("Домашняя", dp(16), h * 0.4f, paint);
+            paint.setColor(0xFF7EB6FF);
+            paint.setTextSize(sp(13));
+            canvas.drawText("−48 дБм   5 ГГц", dp(16), h * 0.54f, paint);
+            label(canvas, "уровень у строки сети", w, h);
+        }
+
+        private void drawAirplane(Canvas canvas, int w, int h, float phase) {
+            String[] names = {"Сотовая", "Wi-Fi", "Bluetooth", "NFC"};
+            boolean[] off = {true, phase > 0.5f, false, true};
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(sp(15));
+            for (int i = 0; i < names.length; i++) {
+                float y = h * 0.22f + i * dp(36);
+                paint.setColor(off[i] ? 0xFF8A3A3A : 0xFF3DDB7A);
+                canvas.drawCircle(dp(22), y, dp(7), paint);
+                paint.setColor(Color.WHITE);
+                canvas.drawText(names[i] + (off[i] ? "  гаснет" : "  остаётся"), dp(40), y + dp(5), paint);
+            }
+        }
+
+        private void drawCast(Canvas canvas, int w, int h, float phase) {
+            RectF card = new RectF(w * 0.14f, h * 0.18f, w * 0.86f, h * 0.78f);
+            paint.setColor(0xFF242424);
+            canvas.drawRoundRect(card, dp(16), dp(16), paint);
+            paint.setColor(Color.WHITE);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(sp(15));
+            canvas.drawText("Показать экран?", card.centerX(), card.top + dp(36), paint);
+            paint.setColor(phase > 0.45f ? 0xFF3DDB7A : 0xFF3A3A3A);
+            canvas.drawRoundRect(card.left + dp(16), card.bottom - dp(52),
+                    card.right - dp(16), card.bottom - dp(16), dp(10), dp(10), paint);
+            paint.setColor(Color.WHITE);
+            paint.setTextSize(sp(14));
+            canvas.drawText(phase > 0.45f ? "Начать — само" : "ждёт", card.centerX(), card.bottom - dp(28), paint);
+        }
+
+        private void label(Canvas canvas, String text, int w, int h) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setColor(0xFF8A8A8A);
+            paint.setTextSize(sp(12));
+            canvas.drawText(text, w / 2f, h - dp(12), paint);
+        }
+
+        private float sp(int value) {
+            return TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_SP, value, getResources().getDisplayMetrics());
+        }
+
+        private int dp(int value) {
+            return Math.round(TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+        }
+    }
+}

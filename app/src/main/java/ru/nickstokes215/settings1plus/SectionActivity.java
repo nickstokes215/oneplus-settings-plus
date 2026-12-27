@@ -391,8 +391,13 @@ public class SectionActivity extends Activity {
             String extra = SectionMap.note(token);
             if (extra.length() > 0) {
                 TextView note = body(extra);
-                note.setTextColor(Look.muted);
-                note.setPadding(0, 0, 0, dp(6));
+                note.setTextColor(0xFF7EB6FF);
+                note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                note.setPadding(dp(8), dp(4), dp(8), dp(6));
+                GradientDrawable chip = new GradientDrawable();
+                chip.setColor(0x223DA5FF);
+                chip.setCornerRadius(dp(8));
+                note.setBackground(chip);
                 box.addView(note);
             }
             String custom = TargetStore.get(this, SectionMap.titleKey(section, token), "");
