@@ -41,6 +41,24 @@ public final class CallWatch {
                     report(param);
                 }
             });
+            XposedBridge.hookAllMethods(NotificationManager.class, "cancel", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    cleared();
+                }
+            });
+            XposedBridge.hookAllMethods(NotificationManager.class, "cancelAsUser", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    cleared();
+                }
+            });
+            XposedBridge.hookAllMethods(NotificationManager.class, "cancelAll", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    cleared();
+                }
+            });
             XposedBridge.hookAllMethods(ContentResolver.class, "insert", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
@@ -96,6 +114,24 @@ public final class CallWatch {
             Intent intent = new Intent(ACTION);
             intent.setPackage("com.android.systemui");
             intent.putExtra("on", "1");
+            from.sendBroadcast(intent);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Снятие уведомления телефона. Интерфейс гасит кольцо, если пропущенного в статус-баре больше нет. */
+    private static void cleared() {
+        if (!dialerProcess()) {
+            return;
+        }
+        Context from = app();
+        if (from == null) {
+            return;
+        }
+        try {
+            Intent intent = new Intent(ACTION);
+            intent.setPackage("com.android.systemui");
+            intent.putExtra("on", "0");
             from.sendBroadcast(intent);
         } catch (Throwable ignored) {
         }

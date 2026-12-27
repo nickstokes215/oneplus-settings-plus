@@ -134,6 +134,7 @@ public final class AodFace {
                 protected void afterHookedMethod(MethodHookParam param) {
                     if (param.args.length > 0 && param.args[0] instanceof StatusBarNotification) {
                         NOTES.remove(((StatusBarNotification) param.args[0]).getKey());
+                        syncRing();
                         poke();
                     }
                 }
@@ -181,6 +182,7 @@ public final class AodFace {
                     protected void afterHookedMethod(MethodHookParam param) {
                         if (param.args.length > 0 && param.args[0] instanceof StatusBarNotification) {
                             NOTES.remove(((StatusBarNotification) param.args[0]).getKey());
+                            syncRing();
                             poke();
                         }
                     }
@@ -246,7 +248,13 @@ public final class AodFace {
             public void onReceive(Context ctx, Intent intent) {
                 try {
                     if (intent != null && CallWatch.ACTION.equals(intent.getAction())) {
-                        broadcastMissed = !"0".equals(intent.getStringExtra("on"));
+                        boolean on = !"0".equals(intent.getStringExtra("on"));
+                        broadcastMissed = on;
+                        // Снятие уведомления гасит кольцо сразу, не ждёт следующего опроса.
+                        if (!on) {
+                            dropMissedNotes();
+                        }
+                        syncRing();
                         poke();
                         return;
                     }
@@ -286,6 +294,7 @@ public final class AodFace {
                 }
             }
             seeded = true;
+            syncRing();
             poke();
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: AOD снимок уведомлений " + t);
@@ -306,6 +315,7 @@ public final class AodFace {
         note.label = title == null ? note.pkg : title.toString();
         note.icon = n.getSmallIcon();
         NOTES.put(note.key, note);
+        syncRing();
         if (NOTES.size() > 24) {
             String drop = null;
             for (String key : NOTES.keySet()) {
@@ -663,16 +673,48 @@ public final class AodFace {
         }
     }
 
+    /** Кольцо только пока в статус-баре есть живое уведомление пропущенного. Журнал звонков кольцо не держит: запись остаётся и после просмотра. */
     private static boolean hasMissed() {
-        if (missedCache || callMissed || broadcastMissed) {
-            return true;
-        }
         for (Note note : NOTES.values()) {
             if (note.missed) {
                 return true;
             }
         }
-        return false;
+        if (seeded) {
+            return false;
+        }
+        return broadcastMissed;
+    }
+
+    private static void syncRing() {
+        boolean live = false;
+        for (Note note : NOTES.values()) {
+            if (note.missed) {
+                live = true;
+                break;
+            }
+        }
+        missedCache = live;
+        if (live) {
+            broadcastMissed = true;
+            return;
+        }
+        if (seeded) {
+            broadcastMissed = false;
+            callMissed = false;
+        }
+    }
+
+    private static void dropMissedNotes() {
+        java.util.ArrayList<String> drop = new java.util.ArrayList<String>();
+        for (java.util.Map.Entry<String, Note> entry : NOTES.entrySet()) {
+            if (entry.getValue().missed) {
+                drop.add(entry.getKey());
+            }
+        }
+        for (int i = 0; i < drop.size(); i++) {
+            NOTES.remove(drop.get(i));
+        }
     }
 
     /**
@@ -972,6 +1014,7 @@ public final class AodFace {
                             putNote(active[i]);
                         }
                         seeded = true;
+                        syncRing();
                         if (!pipeLogged) {
                             XposedBridge.log("SettingsPlus: уведомлений у слушателя " + active.length);
                             pipeLogged = true;
@@ -1034,6 +1077,7 @@ public final class AodFace {
                 putNote(found.get(i));
             }
             seeded = true;
+            syncRing();
             if (!pipeLogged) {
                 XposedBridge.log("SettingsPlus: уведомлений в очереди " + found.size());
                 pipeLogged = true;
