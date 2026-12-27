@@ -19,6 +19,15 @@
         <item>com.oplus.exsystemservice</item>
         <item>com.oplus.metis</item>
         <item>com.oplus.deepthinker</item>
+        <item>com.android.phone</item>
+        <item>com.android.server.telecom</item>
+        <item>com.google.android.dialer</item>
+        <item>com.android.dialer</item>
+        <item>com.android.incallui</item>
+        <item>com.android.contacts</item>
+        <item>com.google.android.contacts</item>
+        <item>com.oplus.dialer</item>
+        <item>com.coloros.dialer</item>
         <item>com.android.nfc</item>
         <item>com.oplus.nfc</item>
         <item>com.coloros.nfc</item>

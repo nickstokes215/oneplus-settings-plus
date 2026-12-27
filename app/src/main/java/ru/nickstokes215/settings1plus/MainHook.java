@@ -161,7 +161,7 @@ IXposedHookZygoteInit {
         // Кнопка и подписи шторки. Галочку на SystemUI ставят руками, даже если пакет уже в области.
         boolean systemui = "com.android.systemui".equals(string);
         // Пакета com.android.launcher3 на OnePlus Open нет. Хук на него не вешается.
-        // Процесс телефона и экран «Мобильная сеть» не хукаем.
+        // Экран «Мобильная сеть» не хукаем. Телефон нужен только для знака пропущенного вызова.
         boolean battery = "com.oplus.battery".equals(string)
                 || "com.oplus.powermanager".equals(string)
                 || "com.coloros.oppoguardelf".equals(string);
@@ -223,6 +223,11 @@ IXposedHookZygoteInit {
             return;
         }
         if (!(bl2 || bl3 || bl || wireless || notes || systemui)) {
+            if (dialerPackage(string)) {
+                XposedBridge.log((String)("SettingsPlus: телефон в " + string));
+                CallWatch.install(loadPackageParam.classLoader);
+                return;
+            }
             if (nfcPackage(string)) {
                 XposedBridge.log((String)("SettingsPlus: nfc в " + string));
                 AirplaneGuard.watch(loadPackageParam.classLoader);
@@ -315,6 +320,18 @@ IXposedHookZygoteInit {
             hookOtaText(loadPackageParam.classLoader);
             hookOtaLock(loadPackageParam.classLoader);
         }
+    }
+
+    private static boolean dialerPackage(String name) {
+        return "com.google.android.dialer".equals(name)
+                || "com.android.dialer".equals(name)
+                || "com.android.contacts".equals(name)
+                || "com.android.incallui".equals(name)
+                || "com.oplus.dialer".equals(name)
+                || "com.coloros.dialer".equals(name)
+                || "com.google.android.contacts".equals(name)
+                || "com.android.server.telecom".equals(name)
+                || "com.android.phone".equals(name);
     }
 
     private static boolean sidePackage(String name) {

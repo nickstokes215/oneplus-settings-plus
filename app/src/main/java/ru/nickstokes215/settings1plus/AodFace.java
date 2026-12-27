@@ -12,6 +12,10 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.os.Build;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -44,6 +48,7 @@ import de.robv.android.xposed.XposedHelpers;
 public final class AodFace {
 
     private static final int HOST = 0x51a71021;
+    private static final int TICK = 0x51a71022;
     private static WeakReference<View> best;
     private static int bestArea;
     private static boolean hooked;
@@ -54,8 +59,17 @@ public final class AodFace {
     private static Object xprefs;
     private static long xprefsAt;
     private static long drawAt;
+    private static long harvestAt;
     private static boolean missedCache;
+    private static boolean callMissed;
+    private static boolean broadcastMissed;
+    private static boolean pipeLogged;
+    private static boolean callLogged;
     private static final ArrayList<Note> DRAW = new ArrayList<Note>();
+    private static int coverSec = -2;
+    private static boolean nearNow;
+    private static SensorEventListener coverListener;
+    private static boolean coverLogged;
 
     private AodFace() {
     }
@@ -87,6 +101,18 @@ public final class AodFace {
             });
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: AOD draw " + t);
+        }
+        try {
+            XposedBridge.hookAllMethods(View.class, "onDetachedFromWindow", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    View view = (View) param.thisObject;
+                    if (Boolean.TRUE.equals(view.getTag(HOST))) {
+                        stopCover();
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
         }
         try {
             XposedBridge.hookAllMethods(NotificationListenerService.class, "onListenerConnected", new XC_MethodHook() {
@@ -157,6 +183,7 @@ public final class AodFace {
                 bestArea = area;
                 view.setTag(HOST, Boolean.TRUE);
                 listen(view.getContext());
+                syncCover(view);
                 XposedBridge.log("SettingsPlus: AOD холст " + view.getClass().getName()
                         + " " + w + "x" + h);
                 view.invalidate();
@@ -175,7 +202,16 @@ public final class AodFace {
             @Override
             public void onReceive(Context ctx, Intent intent) {
                 try {
+                    if (intent != null && CallWatch.ACTION.equals(intent.getAction())) {
+                        broadcastMissed = !"0".equals(intent.getStringExtra("on"));
+                        poke();
+                        return;
+                    }
                     PrefsBus.take(intent);
+                    View host = best == null ? null : best.get();
+                    if (host != null) {
+                        syncCover(host);
+                    }
                     poke();
                 } catch (Throwable ignored) {
                 }
@@ -183,6 +219,7 @@ public final class AodFace {
         };
         try {
             IntentFilter filter = new IntentFilter(QsLabels.REFRESH);
+            filter.addAction(CallWatch.ACTION);
             if (Build.VERSION.SDK_INT >= 33) {
                 app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
             } else {
@@ -284,19 +321,28 @@ public final class AodFace {
             return;
         }
         try {
+            syncCover(view);
+            scheduleBurn(view);
+            if (ring || modeNotes != 0) {
+                harvest(view.getContext());
+            }
             if (modeCal == 2) {
-                // Вместо штатных часов: закрываем то, что прошивка уже нарисовала на этом холсте.
+                // Вместо штатных часов: закрываем холст до сдвига, чтобы края не светились.
                 PAINT.setStyle(Paint.Style.FILL);
                 PAINT.setColor(Color.BLACK);
                 canvas.drawRect(0, 0, w, h, PAINT);
             }
             hideStock(view, modeCal == 2 || modeNotes == 2);
+            canvas.save();
+            float[] burn = burnShift(view);
+            canvas.translate(burn[0], burn[1]);
             if (modeCal != 0) {
                 calendar(view, canvas, modeCal == 1);
             }
             if (modeNotes != 0) {
                 notes(view, canvas, modeNotes);
             }
+            canvas.restore();
             if (ring && hasMissed()) {
                 ring(view, canvas);
             }
@@ -329,37 +375,77 @@ public final class AodFace {
     private static void calendar(View view, Canvas canvas, boolean overlay) {
         int w = view.getWidth();
         int h = view.getHeight();
-        float top = overlay ? h * 0.40f : h * 0.08f;
+        float scale = scaleOf();
+        boolean timeOn = part("aod_part_time", "1");
+        boolean weekOn = part("aod_part_week", "1");
+        boolean dateOn = part("aod_part_date", "1");
+        boolean gridOn = part("aod_part_grid", "1");
+        boolean border = "1".equals(flag("aod_grid_border", "0"));
+        String weight = flag("aod_day_weight", "normal");
+        float dayMul = dayMul();
+        int shift = shiftDp();
+        String anchor = flag("aod_cal_anchor", "under");
+        float grid = Math.min(w * 0.86f, dp(view, Math.round(220 * scale)));
+        float cell = grid / 7f;
+        float block = 0f;
+        if (timeOn) {
+            block += sp(view, Math.round(36 * scale)) + dp(view, 8);
+        }
+        if (weekOn) {
+            block += sp(view, Math.round(14 * scale)) + dp(view, 6);
+        }
+        if (dateOn) {
+            block += sp(view, Math.round(15 * scale)) + dp(view, 8);
+        }
+        if (gridOn) {
+            block += dp(view, 18) + cell * 0.86f * 6f;
+        }
+        float top = anchorTop(view, anchor, shift, block, h);
         if (overlay) {
             PAINT.setStyle(Paint.Style.FILL);
             PAINT.setColor(0xCC000000);
-            float pad = dp(view, 12);
-            canvas.drawRoundRect(pad, top - dp(view, 8), w - pad, Math.min(h - dp(view, 8), top + dp(view, 280)),
-                    dp(view, 16), dp(view, 16), PAINT);
+            float pad = dp(view, 10);
+            canvas.drawRoundRect(pad, top - dp(view, 6), w - pad, Math.min(h - dp(view, 8), top + block + dp(view, 8)),
+                    dp(view, 14), dp(view, 14), PAINT);
         }
         Calendar now = Calendar.getInstance();
         PAINT.setStyle(Paint.Style.FILL);
-        PAINT.setColor(Color.WHITE);
         PAINT.setTextAlign(Paint.Align.CENTER);
-        PAINT.setFakeBoldText(true);
-        PAINT.setTextSize(sp(view, overlay ? 40 : 64));
-        String time = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
-        canvas.drawText(time, w / 2f, top + PAINT.getTextSize(), PAINT);
-        PAINT.setFakeBoldText(false);
-        PAINT.setTextSize(sp(view, 16));
-        PAINT.setColor(0xFFE8E8E8);
-        String month = new SimpleDateFormat("LLLL yyyy", new Locale("ru")).format(now.getTime());
-        if (month.length() > 0) {
-            month = month.substring(0, 1).toUpperCase(new Locale("ru")) + month.substring(1);
+        float y = top;
+        if (timeOn) {
+            PAINT.setFakeBoldText(true);
+            PAINT.setColor(Color.WHITE);
+            PAINT.setTextSize(sp(view, Math.max(16, Math.round(36 * scale))));
+            String time = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
+            y += PAINT.getTextSize();
+            canvas.drawText(time, w / 2f, y, PAINT);
+            y += dp(view, 8);
         }
-        float monthY = top + PAINT.getTextSize() + sp(view, overlay ? 52 : 78);
-        canvas.drawText(month, w / 2f, monthY, PAINT);
+        PAINT.setFakeBoldText(false);
+        if (weekOn) {
+            PAINT.setColor(0xFFE8E8E8);
+            PAINT.setTextSize(sp(view, Math.max(11, Math.round(14 * scale))));
+            String weekday = new SimpleDateFormat("EEEE", new Locale("ru")).format(now.getTime());
+            y += PAINT.getTextSize();
+            canvas.drawText(weekday, w / 2f, y, PAINT);
+            y += dp(view, 6);
+        }
+        if (dateOn) {
+            PAINT.setColor(0xFFE8E8E8);
+            PAINT.setTextSize(sp(view, Math.max(11, Math.round(15 * scale))));
+            String month = new SimpleDateFormat("d MMMM yyyy", new Locale("ru")).format(now.getTime());
+            y += PAINT.getTextSize();
+            canvas.drawText(month, w / 2f, y, PAINT);
+            y += dp(view, 8);
+        }
+        if (!gridOn) {
+            return;
+        }
         String[] heads = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
-        float grid = Math.min(w * 0.92f, dp(view, 340));
-        float cell = grid / 7f;
         float left = (w - grid) / 2f;
-        float headY = monthY + dp(view, 22);
-        PAINT.setTextSize(sp(view, 12));
+        float headY = y + dp(view, 14);
+        PAINT.setTextSize(sp(view, Math.max(9, Math.round(11 * scale))));
+        PAINT.setFakeBoldText(false);
         for (int i = 0; i < 7; i++) {
             PAINT.setColor(i >= 5 ? 0xFF7EB6FF : 0xFFB0B0B0);
             canvas.drawText(heads[i], left + cell * i + cell / 2f, headY, PAINT);
@@ -370,32 +456,49 @@ public final class AodFace {
         int dow = cursor.get(Calendar.DAY_OF_WEEK);
         int lead = (dow + 5) % 7;
         int days = cursor.getActualMaximum(Calendar.DAY_OF_MONTH);
-        PAINT.setTextSize(sp(view, 14));
+        float daySp = sp(view, Math.max(9, Math.round(13 * scale * dayMul)));
+        PAINT.setTextSize(daySp);
+        boolean boldDays = "bold".equals(weight);
+        boolean lightDays = "light".equals(weight);
         for (int day = 1; day <= days; day++) {
             int index = lead + day - 1;
             int col = index % 7;
             int row = index / 7;
             float cx = left + cell * col + cell / 2f;
-            float cy = headY + dp(view, 18) + row * (cell * 0.92f);
+            float cy = headY + dp(view, 16) + row * (cell * 0.86f);
+            if (border) {
+                PAINT.setStyle(Paint.Style.STROKE);
+                PAINT.setStrokeWidth(Math.max(1f, dp(view, 1)));
+                PAINT.setColor(0x55FFFFFF);
+                float half = cell * 0.42f;
+                canvas.drawRect(cx - half, cy - half, cx + half, cy - half + cell * 0.82f, PAINT);
+            }
             if (day == today) {
                 PAINT.setStyle(Paint.Style.STROKE);
-                PAINT.setStrokeWidth(dp(view, 2));
+                PAINT.setStrokeWidth(Math.max(1f, dp(view, 1)));
                 PAINT.setColor(0xFF3DA5FF);
-                canvas.drawCircle(cx, cy - dp(view, 4), Math.min(cell, dp(view, 28)) * 0.38f, PAINT);
+                canvas.drawCircle(cx, cy - daySp * 0.32f, Math.min(cell, dp(view, 22)) * 0.36f, PAINT);
                 PAINT.setStyle(Paint.Style.FILL);
                 PAINT.setColor(Color.WHITE);
             } else {
                 PAINT.setStyle(Paint.Style.FILL);
                 PAINT.setColor(col >= 5 ? 0xFF9BB8DD : Color.WHITE);
             }
+            PAINT.setFakeBoldText(boldDays || day == today);
+            if (lightDays && day != today) {
+                PAINT.setFakeBoldText(false);
+            }
             canvas.drawText(Integer.toString(day), cx, cy, PAINT);
         }
+        PAINT.setFakeBoldText(false);
+        PAINT.setStyle(Paint.Style.FILL);
     }
 
     private static void notes(View view, Canvas canvas, int mode) {
         long now = android.os.SystemClock.uptimeMillis();
         if (now - drawAt > 1500L) {
             drawAt = now;
+            harvest(view.getContext());
             DRAW.clear();
             DRAW.addAll(NOTES.values());
             missedCache = false;
@@ -476,7 +579,7 @@ public final class AodFace {
     }
 
     private static boolean hasMissed() {
-        if (missedCache) {
+        if (missedCache || callMissed || broadcastMissed) {
             return true;
         }
         for (Note note : NOTES.values()) {
@@ -590,6 +693,388 @@ public final class AodFace {
     private static float sp(View view, int value) {
         return TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_SP, value, view.getResources().getDisplayMetrics());
+    }
+
+    private static float scaleOf() {
+        try {
+            int raw = Integer.parseInt(flag("aod_cal_scale", "60"));
+            if (raw < 40) {
+                raw = 40;
+            }
+            if (raw > 100) {
+                raw = 100;
+            }
+            return raw / 100f;
+        } catch (Throwable t) {
+            return 0.6f;
+        }
+    }
+
+    private static float dayMul() {
+        String raw = flag("aod_day_size", "100");
+        if ("80".equals(raw)) {
+            return 0.8f;
+        }
+        if ("130".equals(raw)) {
+            return 1.3f;
+        }
+        return 1f;
+    }
+
+    private static int shiftDp() {
+        try {
+            int raw = Integer.parseInt(flag("aod_cal_shift", "0"));
+            if (raw < 0) {
+                return 0;
+            }
+            if (raw > 240) {
+                return 240;
+            }
+            return raw;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static boolean part(String key, String fallback) {
+        return "1".equals(flag(key, fallback));
+    }
+
+    private static float anchorTop(View view, String anchor, int shift, float block, int h) {
+        float extra = dp(view, shift);
+        float top;
+        if ("over".equals(anchor)) {
+            top = dp(view, 40) + extra;
+        } else if ("low".equals(anchor)) {
+            top = view.getHeight() * 0.62f + extra;
+            if (mode("aod_notes") != 0) {
+                top = Math.max(top, notesBandBottom(view) + dp(view, 8) + extra);
+            }
+        } else {
+            top = clockBottom(view);
+            if (top <= 0f) {
+                top = h * 0.36f;
+            }
+            top += dp(view, 10) + extra;
+        }
+        float limit = h - Math.max(dp(view, 24), block * 0.25f);
+        if (top > limit) {
+            top = Math.max(dp(view, 28), limit);
+        }
+        if (top < dp(view, 8)) {
+            top = dp(view, 8);
+        }
+        return top;
+    }
+
+    private static float clockBottom(View view) {
+        if (!(view instanceof ViewGroup)) {
+            return 0f;
+        }
+        float[] bestY = new float[] {0f};
+        walkClock((ViewGroup) view, bestY);
+        return bestY[0];
+    }
+
+    private static void walkClock(ViewGroup group, float[] bestY) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof TextView) {
+                CharSequence text = ((TextView) child).getText();
+                if (text != null && text.toString().matches("\\d{1,2}:\\d{2}")) {
+                    int[] loc = new int[2];
+                    child.getLocationInWindow(loc);
+                    int[] host = new int[2];
+                    View root = group.getRootView();
+                    // Координата относительно холста AOD, не всего окна.
+                    View tagged = child;
+                    while (tagged != null && !Boolean.TRUE.equals(tagged.getTag(HOST))) {
+                        tagged = tagged.getParent() instanceof View ? (View) tagged.getParent() : null;
+                    }
+                    if (tagged != null) {
+                        tagged.getLocationInWindow(host);
+                        float bottom = loc[1] - host[1] + child.getHeight();
+                        if (bottom > bestY[0] && bottom < tagged.getHeight() * 0.7f) {
+                            bestY[0] = bottom;
+                        }
+                    }
+                }
+            } else if (child instanceof ViewGroup && !(child instanceof TextView)) {
+                walkClock((ViewGroup) child, bestY);
+            }
+        }
+    }
+
+    private static float notesBandBottom(View view) {
+        int count = Math.min(Math.max(NOTES.size(), 1), 18);
+        int rowsPref = 3;
+        try {
+            rowsPref = Integer.parseInt(flag("aod_notes_rows", "3"));
+        } catch (Throwable ignored) {
+        }
+        if (rowsPref != 2 && rowsPref != 3) {
+            rowsPref = 3;
+        }
+        int rows = Math.min(rowsPref, count);
+        float size = dp(view, 18);
+        float gap = dp(view, 6);
+        float y0 = view.getHeight() * 0.72f;
+        return y0 + rows * size + (rows - 1) * gap;
+    }
+
+    private static float[] burnShift(View view) {
+        int phase = (int) ((System.currentTimeMillis() / 60000L) % 9L);
+        int col = phase % 3;
+        int row = phase / 3;
+        float step = dp(view, 3);
+        return new float[] {(col - 1) * step, (row - 1) * step};
+    }
+
+    private static void scheduleBurn(View view) {
+        if (view.getTag(TICK) != null) {
+            return;
+        }
+        Runnable tick = new Runnable() {
+            @Override
+            public void run() {
+                View host = best == null ? null : best.get();
+                if (host == null) {
+                    return;
+                }
+                host.invalidate();
+                host.postDelayed(this, 60000L);
+            }
+        };
+        view.setTag(TICK, tick);
+        view.postDelayed(tick, 60000L);
+    }
+
+    private static void harvest(Context ctx) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - harvestAt < 2000L) {
+            return;
+        }
+        harvestAt = now;
+        if (!pullPipeline()) {
+            // Очередь не прочиталась: уже собранные значки не выбрасываем.
+        }
+        refreshCalls(ctx);
+    }
+
+    private static boolean pullPipeline() {
+        try {
+            Class<?> dep = Class.forName("com.android.systemui.Dependency");
+            String[] types = {
+                    "com.android.systemui.statusbar.notification.collection.NotifPipeline",
+                    "com.android.systemui.statusbar.notification.collection.notifcollection.CommonNotifCollection"
+            };
+            Object pipe = null;
+            for (int i = 0; i < types.length; i++) {
+                try {
+                    Class<?> clazz = Class.forName(types[i]);
+                    pipe = dep.getMethod("get", Class.class).invoke(null, clazz);
+                    if (pipe != null) {
+                        break;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (pipe == null) {
+                if (!pipeLogged) {
+                    XposedBridge.log("SettingsPlus: очередь уведомлений не найдена");
+                    pipeLogged = true;
+                }
+                return false;
+            }
+            Object list = null;
+            String[] methods = {"getAllNotifs", "getAllNotifications"};
+            for (int i = 0; i < methods.length; i++) {
+                try {
+                    list = pipe.getClass().getMethod(methods[i]).invoke(pipe);
+                    if (list != null) {
+                        break;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (!(list instanceof java.util.Collection)) {
+                if (!pipeLogged) {
+                    XposedBridge.log("SettingsPlus: очередь без списка " + pipe.getClass().getName());
+                    pipeLogged = true;
+                }
+                return false;
+            }
+            ArrayList<StatusBarNotification> found = new ArrayList<StatusBarNotification>();
+            for (Object entry : (java.util.Collection<?>) list) {
+                StatusBarNotification sbn = sbnOf(entry);
+                if (sbn != null) {
+                    found.add(sbn);
+                }
+            }
+            NOTES.clear();
+            for (int i = 0; i < found.size(); i++) {
+                putNote(found.get(i));
+            }
+            seeded = true;
+            if (!pipeLogged) {
+                XposedBridge.log("SettingsPlus: уведомлений в очереди " + found.size());
+                pipeLogged = true;
+            }
+            return true;
+        } catch (Throwable t) {
+            if (!pipeLogged) {
+                XposedBridge.log("SettingsPlus: очередь уведомлений " + t);
+                pipeLogged = true;
+            }
+            return false;
+        }
+    }
+
+    private static StatusBarNotification sbnOf(Object entry) {
+        if (entry instanceof StatusBarNotification) {
+            return (StatusBarNotification) entry;
+        }
+        if (entry == null) {
+            return null;
+        }
+        String[] methods = {"getSbn", "getStatusBarNotification"};
+        for (int i = 0; i < methods.length; i++) {
+            try {
+                Object value = entry.getClass().getMethod(methods[i]).invoke(entry);
+                if (value instanceof StatusBarNotification) {
+                    return (StatusBarNotification) value;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            java.lang.reflect.Field field = entry.getClass().getDeclaredField("mSbn");
+            field.setAccessible(true);
+            Object value = field.get(entry);
+            if (value instanceof StatusBarNotification) {
+                return (StatusBarNotification) value;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static void refreshCalls(Context ctx) {
+        if (ctx == null) {
+            return;
+        }
+        try {
+            android.database.Cursor cursor = ctx.getContentResolver().query(
+                    android.provider.CallLog.Calls.CONTENT_URI,
+                    new String[] {"_id"},
+                    "type=3 AND new=1",
+                    null,
+                    null);
+            if (cursor == null) {
+                return;
+            }
+            callMissed = cursor.getCount() > 0;
+            cursor.close();
+            if (!callMissed) {
+                broadcastMissed = false;
+            }
+            if (!callLogged) {
+                XposedBridge.log("SettingsPlus: журнал пропущенных " + (callMissed ? "есть" : "пусто"));
+                callLogged = true;
+            }
+        } catch (Throwable t) {
+            if (!callLogged) {
+                XposedBridge.log("SettingsPlus: журнал звонков недоступен " + t.getClass().getSimpleName());
+                callLogged = true;
+            }
+        }
+    }
+
+    private static int coverSeconds() {
+        String raw = flag("aod_cover", "stock");
+        if ("1".equals(raw) || "2".equals(raw) || "3".equals(raw) || "4".equals(raw) || "5".equals(raw)) {
+            return Integer.parseInt(raw);
+        }
+        return 0;
+    }
+
+    private static void syncCover(View view) {
+        int want = coverSeconds();
+        if (want == coverSec && (want == 0 || coverListener != null)) {
+            if (want == 0) {
+                view.setAlpha(1f);
+            }
+            return;
+        }
+        stopCover();
+        coverSec = want;
+        if (want == 0) {
+            view.setAlpha(1f);
+            return;
+        }
+        SensorManager manager = (SensorManager) view.getContext().getSystemService(Context.SENSOR_SERVICE);
+        if (manager == null) {
+            return;
+        }
+        Sensor sensor = manager.getDefaultSensor(Sensor.TYPE_PROXIMITY);
+        if (sensor == null) {
+            if (!coverLogged) {
+                XposedBridge.log("SettingsPlus: датчика приближения нет, AOD сам не гаснет");
+                coverLogged = true;
+            }
+            return;
+        }
+        final int delay = want;
+        coverListener = new SensorEventListener() {
+            @Override
+            public void onSensorChanged(SensorEvent event) {
+                boolean near = event.values != null && event.values.length > 0
+                        && event.values[0] < event.sensor.getMaximumRange();
+                nearNow = near;
+                View host = best == null ? null : best.get();
+                if (host == null) {
+                    return;
+                }
+                if (!near) {
+                    host.setAlpha(1f);
+                    return;
+                }
+                host.postDelayed(() -> {
+                    View later = best == null ? null : best.get();
+                    if (later != null && nearNow && coverSec == delay) {
+                        later.setAlpha(0f);
+                    }
+                }, delay * 1000L);
+            }
+
+            @Override
+            public void onAccuracyChanged(Sensor sensor, int accuracy) {
+            }
+        };
+        try {
+            manager.registerListener(coverListener, sensor, SensorManager.SENSOR_DELAY_NORMAL);
+        } catch (Throwable t) {
+            if (!coverLogged) {
+                XposedBridge.log("SettingsPlus: датчик приближения " + t);
+                coverLogged = true;
+            }
+        }
+    }
+
+    private static void stopCover() {
+        View host = best == null ? null : best.get();
+        if (coverListener != null && host != null) {
+            try {
+                SensorManager manager = (SensorManager) host.getContext().getSystemService(Context.SENSOR_SERVICE);
+                if (manager != null) {
+                    manager.unregisterListener(coverListener);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        coverListener = null;
+        nearNow = false;
+        coverSec = -2;
     }
 
     private static final class Note {
