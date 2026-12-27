@@ -490,7 +490,7 @@ public final class SectionMap {
 
     public static boolean has(String section) {
         // «Мобильная сеть» на главной остаётся пунктом. Внутрь раздела модуль больше не заходит.
-        if (section == null || "mobile".equals(section)) {
+        if (section == null || "mobile".equals(section) || "developer".equals(section)) {
             return false;
         }
         return MAP.containsKey(section);

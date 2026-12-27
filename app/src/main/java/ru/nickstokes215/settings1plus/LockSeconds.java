@@ -21,6 +21,7 @@ import de.robv.android.xposed.XposedBridge;
 public final class LockSeconds {
 
     private static boolean hooked;
+    private static boolean loggedHit;
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static WeakReference<TextView> clock;
     private static final Handler HANDLER = new Handler(Looper.getMainLooper());
@@ -104,25 +105,55 @@ public final class LockSeconds {
         } catch (Throwable ignored) {
         }
         String blob = view.getClass().getName().toLowerCase(Locale.ROOT) + " " + entry;
-        if (blob.contains("status") || blob.contains("carrier") || blob.contains("aod")) {
+        if (blob.contains("statusbar") || blob.contains("status_bar") || blob.contains("carrier")) {
             return false;
         }
-        boolean clock = blob.contains("clock");
-        boolean keyguard = false;
+        boolean doze = false;
+        try {
+            android.view.Display display = view.getDisplay();
+            if (display != null) {
+                int state = display.getState();
+                doze = state == android.view.Display.STATE_DOZE
+                        || state == android.view.Display.STATE_DOZE_SUSPEND
+                        || state == android.view.Display.STATE_OFF;
+            }
+        } catch (Throwable ignored) {
+        }
+        if (doze || blob.contains("doze")) {
+            return false;
+        }
+        boolean clock = blob.contains("clock") || blob.contains("time");
+        boolean keyguard = blob.contains("keyguard") || blob.contains("lockscreen") || blob.contains("lock_screen");
         android.view.ViewParent parent = view.getParent();
         int depth = 0;
-        while (parent instanceof android.view.View && depth < 12) {
+        float size = view.getTextSize();
+        while (parent instanceof android.view.View && depth < 14) {
             String name = parent.getClass().getName().toLowerCase(Locale.ROOT);
+            if (name.contains("clock") || name.contains("time")) {
+                clock = true;
+            }
             if (name.contains("keyguard") || name.contains("lockscreen") || name.contains("lock_screen")) {
                 keyguard = true;
             }
-            if (name.contains("statusbar") || name.contains("status_bar") || name.contains("aod")) {
+            if (name.contains("statusbar") || name.contains("status_bar")) {
                 return false;
             }
             parent = parent.getParent();
             depth++;
         }
-        return clock && keyguard;
+        boolean locked = false;
+        try {
+            KeyguardManager km = (KeyguardManager) view.getContext().getSystemService(Context.KEYGUARD_SERVICE);
+            locked = km != null && km.isKeyguardLocked();
+        } catch (Throwable ignored) {
+        }
+        boolean big = size >= view.getResources().getDisplayMetrics().scaledDensity * 22f;
+        boolean hit = (keyguard || locked) && (clock || big);
+        if (hit && !loggedHit) {
+            loggedHit = true;
+            XposedBridge.log("SettingsPlus: секунды пойманы");
+        }
+        return hit;
     }
 
     private static void paint() {

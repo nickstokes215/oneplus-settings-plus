@@ -452,6 +452,17 @@ public final class AodFace {
             }
             if (modeCal == 3) {
                 hideClock(view, true);
+                float bandTop = clockTop(view);
+                float bandBot = clockBottom(view);
+                if (bandTop >= 0f && bandBot > bandTop) {
+                    bandBot = bandBot + dp(view, 40);
+                }
+                if (bandTop >= 0f && bandBot > bandTop && bandBot - bandTop < h * 0.35f) {
+                    // Полоса только по найденным часам и дате. Стикер выше или ниже не закрашивается.
+                    PAINT.setStyle(Paint.Style.FILL);
+                    PAINT.setColor(Color.BLACK);
+                    canvas.drawRect(0, Math.max(0f, bandTop - dp(view, 4)), w, bandBot, PAINT);
+                }
             } else {
                 hideClock(view, false);
             }
@@ -471,7 +482,9 @@ public final class AodFace {
         }
     }
 
-    /** Обычный включённый экран не холст. Дремота и погашенный экран — да. */
+    /** Обычный включённый экран не холст. Короткий провал яркости не сбрасывает уже нарисованное. */
+    private static long ambientAt;
+
     private static boolean ambient(View view) {
         if (view == null || !view.isShown()) {
             return false;
@@ -484,22 +497,42 @@ public final class AodFace {
             }
         } catch (Throwable ignored) {
         }
-        if (state == Display.STATE_DOZE || state == Display.STATE_DOZE_SUSPEND
-                || state == Display.STATE_ON_SUSPEND) {
+        boolean interactive = true;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) view.getContext()
+                    .getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                interactive = pm.isInteractive();
+            }
+        } catch (Throwable ignored) {
+        }
+        boolean locked = false;
+        try {
+            android.app.KeyguardManager km = (android.app.KeyguardManager) view.getContext()
+                    .getSystemService(Context.KEYGUARD_SERVICE);
+            locked = km != null && km.isKeyguardLocked();
+        } catch (Throwable ignored) {
+        }
+        int bright = 255;
+        try {
+            bright = android.provider.Settings.System.getInt(
+                    view.getContext().getContentResolver(),
+                    android.provider.Settings.System.SCREEN_BRIGHTNESS, 255);
+        } catch (Throwable ignored) {
+        }
+        boolean now = state == Display.STATE_DOZE || state == Display.STATE_DOZE_SUSPEND
+                || state == Display.STATE_ON_SUSPEND || !interactive
+                || (locked && bright <= 48);
+        long up = android.os.SystemClock.uptimeMillis();
+        if (now) {
+            ambientAt = up;
             return true;
         }
         if (state == Display.STATE_OFF) {
             return false;
         }
-        try {
-            android.os.PowerManager pm = (android.os.PowerManager) view.getContext()
-                    .getSystemService(Context.POWER_SERVICE);
-            if (pm != null && pm.isInteractive()) {
-                return false;
-            }
-        } catch (Throwable ignored) {
-        }
-        return true;
+        // AOD на Oxygen иногда на кадр выглядит включённым. Не гасим календарь из-за этого кадра.
+        return locked && up - ambientAt < 2500L;
     }
 
     private static final int DIM_TAG = 0x51a71023;
@@ -579,7 +612,7 @@ public final class AodFace {
         }
     }
 
-    /** Прячет штатные часы и дату. Bitmoji остаётся, если тумблер выключен. */
+    /** Прячет штатные часы и дату. Рисунок Bitmoji не трогает. */
     private static void hideClock(View view, boolean hide) {
         if (!(view instanceof ViewGroup)) {
             return;
@@ -588,39 +621,114 @@ public final class AodFace {
         walkClock((ViewGroup) view, hide, withBitmoji);
     }
 
+    private static boolean clockLogged;
+
     private static void walkClock(ViewGroup group, boolean hide, boolean withBitmoji) {
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
-            String name = child.getClass().getName().toLowerCase(Locale.ROOT);
-            String entry = "";
-            try {
-                if (child.getId() != View.NO_ID) {
-                    entry = child.getResources().getResourceEntryName(child.getId()).toLowerCase(Locale.ROOT);
+            String blob = viewBlob(child);
+            boolean sticker = blob.contains("bitmoji") && !(child instanceof TextView);
+            boolean timeText = child instanceof TextView && clockText(((TextView) child).getText());
+            boolean named = blob.contains("clock") || blob.contains("time") || blob.contains("date")
+                    || blob.contains("hour") || blob.contains("minute");
+            boolean huge = group.getHeight() > 0 && child.getHeight() > group.getHeight() * 0.72f;
+            if (sticker) {
+                if (child instanceof ViewGroup) {
+                    walkClock((ViewGroup) child, hide, withBitmoji);
                 }
-            } catch (Throwable ignored) {
+                continue;
             }
-            String blob = name + " " + entry;
-            boolean bitmoji = blob.contains("bitmoji");
-            boolean clock = blob.contains("clock") || blob.contains("time") || blob.contains("date");
-            if (bitmoji && !withBitmoji) {
-                // Сам стикер и часы внутри его блока не трогаем.
-            } else if (clock && !bitmoji) {
-                int kids = child instanceof ViewGroup ? ((ViewGroup) child).getChildCount() : 0;
-                boolean leaf = child instanceof TextView || kids <= 2;
-                boolean compact = child.getHeight() > 0 && child.getHeight() < dp(child, 180)
-                        && child.getWidth() > 0 && child.getWidth() < dp(child, 360);
-                if (leaf && (child instanceof TextView || compact)) {
-                    if (hide) {
-                        dim(child);
-                    } else {
-                        show(child);
-                    }
-                }
+            if (child instanceof TextView && (timeText || named || (withBitmoji && shortLine((TextView) child)))) {
+                paintClock(child, hide);
+                continue;
             }
-            if (child instanceof ViewGroup && !(child instanceof TextView) && !(bitmoji && !withBitmoji)) {
+            if (!huge && named && !blob.contains("notif") && child instanceof ViewGroup
+                    && !containsSticker((ViewGroup) child)) {
+                paintClock(child, hide);
+                continue;
+            }
+            if (child instanceof ViewGroup && !(child instanceof TextView)) {
                 walkClock((ViewGroup) child, hide, withBitmoji);
             }
         }
+    }
+
+    /** Короткая строка внутри блока Bitmoji: часы там часто без двоеточия в имени класса. */
+    private static boolean shortLine(TextView view) {
+        CharSequence raw = view.getText();
+        if (raw == null) {
+            return false;
+        }
+        String text = raw.toString().trim();
+        if (text.length() < 1 || text.length() > 24) {
+            return false;
+        }
+        if (text.contains("%") || text.toLowerCase(Locale.ROOT).contains("заряд")) {
+            return false;
+        }
+        return text.matches(".*\\d.*") || clockText(text);
+    }
+
+    private static void paintClock(View child, boolean hide) {
+        if (hide) {
+            dim(child);
+            if (!clockLogged) {
+                clockLogged = true;
+                XposedBridge.log("SettingsPlus: часы AOD спрятаны");
+            }
+        } else {
+            show(child);
+        }
+    }
+
+    private static boolean containsSticker(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            String blob = viewBlob(child);
+            if (blob.contains("bitmoji") && !(child instanceof TextView)) {
+                return true;
+            }
+            if (child instanceof ViewGroup && containsSticker((ViewGroup) child)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String viewBlob(View child) {
+        String name = child.getClass().getName().toLowerCase(Locale.ROOT);
+        String entry = "";
+        try {
+            if (child.getId() != View.NO_ID) {
+                entry = child.getResources().getResourceEntryName(child.getId()).toLowerCase(Locale.ROOT);
+            }
+        } catch (Throwable ignored) {
+        }
+        return name + " " + entry;
+    }
+
+    /** Часы HH:mm или короткая дата. Длинный текст и процент батареи не трогаем. */
+    private static boolean clockText(CharSequence raw) {
+        if (raw == null) {
+            return false;
+        }
+        String text = raw.toString().trim();
+        if (text.length() < 3 || text.length() > 32) {
+            return false;
+        }
+        if (text.matches("\\d{1,2}:\\d{2}(:\\d{2})?")) {
+            return true;
+        }
+        String low = text.toLowerCase(Locale.ROOT);
+        if (low.contains("%") || low.contains("заряд")) {
+            return false;
+        }
+        return low.matches(".*\\d.*") && (low.contains("январ") || low.contains("феврал") || low.contains("март")
+                || low.contains("апрел") || low.contains("мая") || low.contains("март") || low.contains("июн") || low.contains("июл")
+                || low.contains("август") || low.contains("сентябр") || low.contains("октябр")
+                || low.contains("ноябр") || low.contains("декабр") || low.contains("понедельник")
+                || low.contains("вторник") || low.contains("сред") || low.contains("четверг")
+                || low.contains("пятниц") || low.contains("суббот") || low.contains("воскресен"));
     }
 
     private static void calendar(View view, Canvas canvas, boolean overlay) {
@@ -1113,10 +1221,16 @@ public final class AodFace {
         float extra = dp(view, shift);
         float top;
         if (mode("aod_cal") == 3) {
-            // Место штатных часов, которые этот режим только что спрятал.
-            top = dp(view, 36) + extra;
+            float at = clockTop(view);
+            top = (at > 0f ? at : dp(view, 36)) + extra;
         } else if ("over".equals(anchor)) {
             top = dp(view, 40) + extra;
+        } else if ("texts".equals(anchor)) {
+            top = textBottom(view);
+            if (top <= 0f) {
+                top = h * 0.55f;
+            }
+            top += dp(view, 8) + extra;
         } else if ("low".equals(anchor)) {
             top = view.getHeight() * 0.62f + extra;
             if (mode("aod_notes") != 0) {
@@ -1140,6 +1254,75 @@ public final class AodFace {
             top = dp(view, 8);
         }
         return top;
+    }
+
+    private static float clockTop(View view) {
+        if (!(view instanceof ViewGroup)) {
+            return 0f;
+        }
+        float[] best = new float[] {-1f};
+        walkTop((ViewGroup) view, best);
+        return best[0];
+    }
+
+    private static void walkTop(ViewGroup group, float[] best) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof TextView && clockText(((TextView) child).getText())) {
+                int[] loc = new int[2];
+                child.getLocationInWindow(loc);
+                View tagged = child;
+                while (tagged != null && !Boolean.TRUE.equals(tagged.getTag(HOST))) {
+                    tagged = tagged.getParent() instanceof View ? (View) tagged.getParent() : null;
+                }
+                if (tagged != null) {
+                    int[] host = new int[2];
+                    tagged.getLocationInWindow(host);
+                    float top = loc[1] - host[1];
+                    if (top >= 0f && top < tagged.getHeight() * 0.75f && (best[0] < 0f || top < best[0])) {
+                        best[0] = top;
+                    }
+                }
+            } else if (child instanceof ViewGroup && !(child instanceof TextView)) {
+                walkTop((ViewGroup) child, best);
+            }
+        }
+    }
+
+    private static float textBottom(View view) {
+        if (!(view instanceof ViewGroup)) {
+            return 0f;
+        }
+        float[] best = new float[] {0f};
+        walkText((ViewGroup) view, best);
+        return best[0];
+    }
+
+    private static void walkText(ViewGroup group, float[] best) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof TextView && child.getVisibility() == View.VISIBLE && child.getAlpha() > 0.05f) {
+                CharSequence text = ((TextView) child).getText();
+                if (text != null && text.toString().trim().length() > 0) {
+                    int[] loc = new int[2];
+                    child.getLocationInWindow(loc);
+                    View tagged = child;
+                    while (tagged != null && !Boolean.TRUE.equals(tagged.getTag(HOST))) {
+                        tagged = tagged.getParent() instanceof View ? (View) tagged.getParent() : null;
+                    }
+                    if (tagged != null) {
+                        int[] host = new int[2];
+                        tagged.getLocationInWindow(host);
+                        float bottom = loc[1] - host[1] + child.getHeight();
+                        if (bottom > best[0] && bottom < tagged.getHeight() * 0.92f) {
+                            best[0] = bottom;
+                        }
+                    }
+                }
+            } else if (child instanceof ViewGroup && !(child instanceof TextView)) {
+                walkText((ViewGroup) child, best);
+            }
+        }
     }
 
     private static float clockBottom(View view) {
@@ -1219,11 +1402,12 @@ public final class AodFace {
                 host.invalidate();
                 String pattern = flag("aod_time_pat", "HH:mm");
                 boolean seconds = pattern.indexOf('s') >= 0 || pattern.indexOf('S') >= 0;
-                host.postDelayed(this, seconds && mode("aod_cal") != 0 ? 1000L : 60000L);
+                // Реже минуты: иначе календарь пропадает до следующего тика, если один кадр решили что экран включён.
+                host.postDelayed(this, seconds && mode("aod_cal") != 0 ? 1000L : 3000L);
             }
         };
         view.setTag(TICK, tick);
-        view.postDelayed(tick, 60000L);
+        view.postDelayed(tick, 3000L);
     }
 
     private static void harvest(Context ctx) {

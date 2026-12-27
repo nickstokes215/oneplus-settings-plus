@@ -230,6 +230,7 @@ IXposedHookZygoteInit {
             MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.PreferenceCategory");
             MainHook.hookSoftGap(loadPackageParam.classLoader, "com.coui.appcompat.preference.COUIPreferenceCategory");
             SectionHook.installBind(loadPackageParam.classLoader);
+            WallPaint.install(loadPackageParam.classLoader);
             return;
         }
         if (perms || safeCenter) {
@@ -257,6 +258,9 @@ IXposedHookZygoteInit {
             DrawerShow.install(loadPackageParam.classLoader);
             AppAlias.installSort(loadPackageParam.classLoader);
             DeskTap.installLauncher(loadPackageParam.classLoader);
+            if ("com.oplus.uxdesign".equals(string)) {
+                WallPaint.install(loadPackageParam.classLoader);
+            }
         }
         if (systemui) {
             QsLabels.install(loadPackageParam.classLoader);
@@ -1545,6 +1549,19 @@ IXposedHookZygoteInit {
         if (title != null) {
             blob.append(' ').append(title.toString().toLowerCase(Locale.ROOT));
         }
+        try {
+            android.content.Intent intent = activity.getIntent();
+            android.os.Bundle extras = intent == null ? null : intent.getExtras();
+            if (extras != null) {
+                for (String key : extras.keySet()) {
+                    Object value = extras.get(key);
+                    if (value != null) {
+                        blob.append(' ').append(String.valueOf(value).toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
         appendFragNames(activity, blob, 0);
         String name = blob.toString();
         return name.contains("developmentsettings")
@@ -1579,34 +1596,13 @@ IXposedHookZygoteInit {
     }
 
     private static void inject(Object object) {
+        String self = object == null ? "" : object.getClass().getName().toLowerCase(Locale.ROOT);
+        if (self.contains("developmentsettings") || self.contains("development_settings")) {
+            return;
+        }
         Context early = (Context) MainHook.callObject(object, "getContext", new Object[0]);
-        if (!Boolean.TRUE.equals(DEV_READY.get()) && early != null && developerActivity(early)) {
-            Handler handler = new Handler(Looper.getMainLooper());
-            synchronized (DEV_TASK) {
-                Runnable old = DEV_TASK.get(object);
-                if (old != null) {
-                    handler.removeCallbacks(old);
-                }
-                Runnable task = new Runnable() {
-                    @Override
-                    public void run() {
-                        synchronized (DEV_TASK) {
-                            DEV_TASK.remove(object);
-                        }
-                        DEV_READY.set(Boolean.TRUE);
-                        try {
-                            MainHook.inject(object);
-                        } catch (Throwable throwable) {
-                            XposedBridge.log(throwable);
-                        } finally {
-                            DEV_READY.remove();
-                        }
-                    }
-                };
-                DEV_TASK.put(object, task);
-                // 1,5 с после последней вставки. Пока строки ещё добавляются, список не читаем: Oxygen от этого падает.
-                handler.postDelayed(task, 1500L);
-            }
+        if (early != null && developerActivity(early)) {
+            // Карту этого экрана не применяем. Любое чтение списка роняет Oxygen, даже с задержкой.
             return;
         }
         if (early != null && "com.oplus.notificationmanager".equals(early.getPackageName())) {
@@ -1645,6 +1641,9 @@ IXposedHookZygoteInit {
             object4 = object;
         }
         if ((context = (Context)MainHook.callObject(object3, "getContext", new Object[0])) == null) {
+            return;
+        }
+        if (developerActivity(context)) {
             return;
         }
         MainHook.removeStale(object);

@@ -51,13 +51,13 @@ public final class DevHold {
     }
 
     /** Тумблер в модуле. Включил — команда сразу. Выключил — обратная команда сразу, не ждёт перезагрузки. */
-    public static void applyRoot(Context ctx) {
-        apply(ctx, false);
+    public static boolean applyRoot(Context ctx) {
+        return apply(ctx, false);
     }
 
-    private static void apply(Context ctx, boolean boot) {
+    private static boolean apply(Context ctx, boolean boot) {
         if (ctx == null) {
-            return;
+            return false;
         }
         boolean wifi = "1".equals(readApp(ctx, "dev_wifi"));
         boolean msaa = "1".equals(readApp(ctx, "dev_msaa"));
@@ -85,7 +85,7 @@ public final class DevHold {
             script.append("service call SurfaceFlinger 1034 i32 0\n");
         }
         if (script.length() == 0) {
-            return;
+            return true;
         }
         script.append("exit\n");
         try {
@@ -94,10 +94,29 @@ public final class DevHold {
             out.write(script.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             out.flush();
             out.close();
-            process.waitFor();
-            XposedBridge.log("SettingsPlus: команды разработчика " + (boot ? "после загрузки" : "с тумблера"));
+            java.io.InputStream in = process.getInputStream();
+            byte[] sink = new byte[256];
+            while (in.read(sink) >= 0) {
+                // Буфер su нельзя оставлять полным: иначе процесс встанет, а модуль будет выглядеть упавшим.
+            }
+            boolean done = process.waitFor(12, java.util.concurrent.TimeUnit.SECONDS);
+            if (!done) {
+                process.destroy();
+                return false;
+            }
+            note("команды разработчика " + (boot ? "после загрузки" : "с тумблера"));
+            return process.exitValue() == 0;
         } catch (Throwable t) {
-            XposedBridge.log("SettingsPlus: команды разработчика не ушли " + t.getClass().getSimpleName());
+            note("команды разработчика не ушли " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** В обычном процессе модуля Xposed нет. Лог не должен ронять экран. */
+    private static void note(String text) {
+        try {
+            XposedBridge.log("SettingsPlus: " + text);
+        } catch (Throwable ignored) {
         }
     }
 
