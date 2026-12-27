@@ -165,6 +165,8 @@ IXposedHookZygoteInit {
         boolean battery = "com.oplus.battery".equals(string)
                 || "com.oplus.powermanager".equals(string)
                 || "com.coloros.oppoguardelf".equals(string);
+        // «Обои и стиль» и AOD живут не в Настройках. Галочки LSPosed сами не ставятся.
+        boolean walls = "com.oplus.wallpapers".equals(string) || "com.oplus.aod".equals(string);
         // Капсула сверху на OxygenOS часто рисуется не в SystemUI, а в службе острова.
         boolean island = "com.oplus.pantanal.ums".equals(string)
                 || "com.oplus.exsystemservice".equals(string)
@@ -200,6 +202,7 @@ IXposedHookZygoteInit {
             IslandLabels.install(loadPackageParam.classLoader);
             if ("com.oplus.systemui".equals(string)) {
                 AodFace.install(loadPackageParam.classLoader);
+                LockSeconds.install(loadPackageParam.classLoader);
                 DevHold.install(loadPackageParam.classLoader);
                 DeskTap.installSystemUi(loadPackageParam.classLoader);
             }
@@ -209,6 +212,17 @@ IXposedHookZygoteInit {
             XposedBridge.log((String)("SettingsPlus: \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d \u0432 " + string));
             IslandLabels.install(loadPackageParam.classLoader);
             this.hookRename(loadPackageParam.classLoader);
+            this.hookAddPreference(loadPackageParam.classLoader, "androidx.preference.PreferenceGroup");
+            this.hookAddPreference(loadPackageParam.classLoader, "android.support.v7.preference.PreferenceGroup");
+            MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.Preference");
+            MainHook.hookSoftGap(loadPackageParam.classLoader, "android.support.v7.preference.Preference");
+            MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.PreferenceCategory");
+            MainHook.hookSoftGap(loadPackageParam.classLoader, "com.coui.appcompat.preference.COUIPreferenceCategory");
+            SectionHook.installBind(loadPackageParam.classLoader);
+            return;
+        }
+        if (walls) {
+            XposedBridge.log((String)("SettingsPlus: обои в " + string));
             this.hookAddPreference(loadPackageParam.classLoader, "androidx.preference.PreferenceGroup");
             this.hookAddPreference(loadPackageParam.classLoader, "android.support.v7.preference.PreferenceGroup");
             MainHook.hookSoftGap(loadPackageParam.classLoader, "androidx.preference.Preference");
@@ -253,6 +267,7 @@ IXposedHookZygoteInit {
             StatusExtras.install(loadPackageParam.classLoader);
             AirplaneGuard.watch(loadPackageParam.classLoader);
             AodFace.install(loadPackageParam.classLoader);
+            LockSeconds.install(loadPackageParam.classLoader);
             DevHold.install(loadPackageParam.classLoader);
             DeskTap.installSystemUi(loadPackageParam.classLoader);
             return;
@@ -1515,8 +1530,85 @@ IXposedHookZygoteInit {
         sApplyingOrder = on;
     }
 
+    private static final ThreadLocal<Boolean> DEV_READY = new ThreadLocal<Boolean>();
+    private static final java.util.WeakHashMap<Object, Runnable> DEV_TASK = new java.util.WeakHashMap<Object, Runnable>();
+
+    /** Экран разработчика по классу активности, фрагмента или заголовку. Список пунктов здесь не читаем. */
+    private static boolean developerActivity(Context context) {
+        Activity activity = activityOf(context);
+        if (activity == null) {
+            return false;
+        }
+        StringBuilder blob = new StringBuilder();
+        blob.append(activity.getClass().getName().toLowerCase(Locale.ROOT));
+        CharSequence title = activity.getTitle();
+        if (title != null) {
+            blob.append(' ').append(title.toString().toLowerCase(Locale.ROOT));
+        }
+        appendFragNames(activity, blob, 0);
+        String name = blob.toString();
+        return name.contains("developmentsettings")
+                || name.contains("development_settings")
+                || name.contains("разработчик");
+    }
+
+    private static void appendFragNames(Object host, StringBuilder blob, int depth) {
+        if (host == null || depth > 3) {
+            return;
+        }
+        String[] methods = {"getSupportFragmentManager", "getFragmentManager", "getChildFragmentManager"};
+        for (int i = 0; i < methods.length; i++) {
+            try {
+                Object manager = de.robv.android.xposed.XposedHelpers.callMethod(host, methods[i]);
+                Object raw = de.robv.android.xposed.XposedHelpers.callMethod(manager, "getFragments");
+                if (!(raw instanceof java.util.List)) {
+                    continue;
+                }
+                java.util.List<?> list = (java.util.List<?>) raw;
+                for (int n = 0; n < list.size(); n++) {
+                    Object fragment = list.get(n);
+                    if (fragment == null) {
+                        continue;
+                    }
+                    blob.append(' ').append(fragment.getClass().getName().toLowerCase(Locale.ROOT));
+                    appendFragNames(fragment, blob, depth + 1);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     private static void inject(Object object) {
         Context early = (Context) MainHook.callObject(object, "getContext", new Object[0]);
+        if (!Boolean.TRUE.equals(DEV_READY.get()) && early != null && developerActivity(early)) {
+            Handler handler = new Handler(Looper.getMainLooper());
+            synchronized (DEV_TASK) {
+                Runnable old = DEV_TASK.get(object);
+                if (old != null) {
+                    handler.removeCallbacks(old);
+                }
+                Runnable task = new Runnable() {
+                    @Override
+                    public void run() {
+                        synchronized (DEV_TASK) {
+                            DEV_TASK.remove(object);
+                        }
+                        DEV_READY.set(Boolean.TRUE);
+                        try {
+                            MainHook.inject(object);
+                        } catch (Throwable throwable) {
+                            XposedBridge.log(throwable);
+                        } finally {
+                            DEV_READY.remove();
+                        }
+                    }
+                };
+                DEV_TASK.put(object, task);
+                // 1,5 с после последней вставки. Пока строки ещё добавляются, список не читаем: Oxygen от этого падает.
+                handler.postDelayed(task, 1500L);
+            }
+            return;
+        }
         if (early != null && "com.oplus.notificationmanager".equals(early.getPackageName())) {
             if (SectionHook.owns(object, early)) {
                 SectionHook.apply(object, early);

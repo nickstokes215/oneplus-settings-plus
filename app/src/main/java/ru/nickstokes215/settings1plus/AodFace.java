@@ -310,6 +310,7 @@ public final class AodFace {
         note.key = sbn.getKey();
         note.pkg = sbn.getPackageName() == null ? "" : sbn.getPackageName();
         note.missed = missed(sbn);
+        note.sms = !note.missed && sms(sbn);
         note.summary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
         CharSequence title = n.extras == null ? null : n.extras.getCharSequence(Notification.EXTRA_TITLE);
         note.label = title == null ? note.pkg : title.toString();
@@ -360,14 +361,77 @@ public final class AodFace {
         return phone && !ongoing;
     }
 
+    private static boolean sms(StatusBarNotification sbn) {
+        Notification n = sbn.getNotification();
+        if (n == null) {
+            return false;
+        }
+        if (Notification.CATEGORY_MISSED_CALL.equals(n.category) || Notification.CATEGORY_CALL.equals(n.category)) {
+            return false;
+        }
+        if ((n.flags & Notification.FLAG_ONGOING_EVENT) != 0) {
+            return false;
+        }
+        if (Notification.CATEGORY_MESSAGE.equals(n.category)) {
+            return true;
+        }
+        String channel = n.getChannelId() == null ? "" : n.getChannelId().toLowerCase(Locale.ROOT);
+        if (channel.contains("sms") || channel.contains("mms")) {
+            return true;
+        }
+        String pkg = sbn.getPackageName() == null ? "" : sbn.getPackageName().toLowerCase(Locale.ROOT);
+        return pkg.contains("mms") || pkg.contains("messaging") || pkg.contains(".messages");
+    }
+
+    private static boolean skipped(String pkg) {
+        if (pkg == null || pkg.length() == 0) {
+            return false;
+        }
+        String raw = flag("aod_note_skip", "");
+        if (raw.length() == 0) {
+            return false;
+        }
+        String[] parts = raw.split("[,;\\s]+");
+        String low = pkg.toLowerCase(Locale.ROOT);
+        for (int i = 0; i < parts.length; i++) {
+            String piece = parts[i].trim().toLowerCase(Locale.ROOT);
+            if (piece.length() > 0 && low.contains(piece)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String stamp(String pattern, String fallback) {
+        String raw = pattern == null ? "" : pattern.trim();
+        if (raw.length() == 0) {
+            raw = fallback;
+        }
+        try {
+            return new SimpleDateFormat(raw, new Locale("ru")).format(new Date());
+        } catch (Throwable ignored) {
+        }
+        try {
+            return new SimpleDateFormat(fallback, new Locale("ru")).format(new Date());
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
     private static void draw(View view, Canvas canvas) {
         if (view == null || canvas == null || !Boolean.TRUE.equals(view.getTag(HOST))) {
             return;
         }
         int modeCal = mode("aod_cal");
         int modeNotes = mode("aod_notes");
-        boolean ring = "1".equals(flag("aod_miss", "0"));
-        if (modeCal == 0 && modeNotes == 0 && !ring) {
+        boolean ringOn = "1".equals(flag("aod_miss", "0"));
+        boolean smsOn = "1".equals(flag("aod_sms", "0"));
+        if (!ambient(view)) {
+            undim();
+            return;
+        }
+        if (modeCal == 0 && modeNotes == 0 && !ringOn && !smsOn) {
+            undim();
             return;
         }
         int w = view.getWidth();
@@ -377,14 +441,19 @@ public final class AodFace {
         }
         try {
             scheduleBurn(view);
-            if (ring || modeNotes != 0) {
+            if (ringOn || smsOn || modeNotes != 0) {
                 harvest(view.getContext());
             }
             if (modeCal == 2) {
-                // Вместо штатных часов: закрываем холст до сдвига, чтобы края не светились.
+                // Вместо всего: закрываем холст до сдвига, чтобы края не светились.
                 PAINT.setStyle(Paint.Style.FILL);
                 PAINT.setColor(Color.BLACK);
                 canvas.drawRect(0, 0, w, h, PAINT);
+            }
+            if (modeCal == 3) {
+                hideClock(view, true);
+            } else {
+                hideClock(view, false);
             }
             hideStock(view, modeCal == 2 || modeNotes == 2);
             canvas.save();
@@ -397,14 +466,72 @@ public final class AodFace {
                 notes(view, canvas, modeNotes);
             }
             canvas.restore();
-            if (ring && hasMissed()) {
-                ring(view, canvas);
-            }
+            rings(view, canvas, ringOn && hasMissed(), smsOn && hasSms());
         } catch (Throwable ignored) {
         }
     }
 
-    /** Прячем штатную полосу значков только в режиме «вместо», и только если класс так называется. */
+    /** Обычный включённый экран не холст. Дремота и погашенный экран — да. */
+    private static boolean ambient(View view) {
+        if (view == null || !view.isShown()) {
+            return false;
+        }
+        int state = -1;
+        try {
+            Display display = view.getDisplay();
+            if (display != null) {
+                state = display.getState();
+            }
+        } catch (Throwable ignored) {
+        }
+        if (state == Display.STATE_DOZE || state == Display.STATE_DOZE_SUSPEND
+                || state == Display.STATE_ON_SUSPEND) {
+            return true;
+        }
+        if (state == Display.STATE_OFF) {
+            return false;
+        }
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) view.getContext()
+                    .getSystemService(Context.POWER_SERVICE);
+            if (pm != null && pm.isInteractive()) {
+                return false;
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
+    private static final int DIM_TAG = 0x51a71023;
+    private static final ArrayList<WeakReference<View>> DIMMED = new ArrayList<WeakReference<View>>();
+
+    private static void dim(View child) {
+        if (child == null || child.getVisibility() != View.VISIBLE || child.getTag(DIM_TAG) != null) {
+            return;
+        }
+        child.setTag(DIM_TAG, Integer.valueOf(View.VISIBLE));
+        child.setVisibility(View.INVISIBLE);
+        DIMMED.add(new WeakReference<View>(child));
+    }
+
+    private static void show(View child) {
+        if (child == null || child.getTag(DIM_TAG) == null) {
+            return;
+        }
+        child.setTag(DIM_TAG, null);
+        if (child.getVisibility() != View.VISIBLE) {
+            child.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private static void undim() {
+        for (int i = 0; i < DIMMED.size(); i++) {
+            show(DIMMED.get(i).get());
+        }
+        DIMMED.clear();
+    }
+
+    /** Штатные значки. «Вместо» прячет мелкие картинки и короткую полосу, где их большинство. */
     private static void hideStock(View view, boolean hide) {
         if (!(view instanceof ViewGroup)) {
             return;
@@ -413,15 +540,85 @@ public final class AodFace {
     }
 
     private static void walk(ViewGroup group, boolean hide) {
-        for (int i = 0; i < group.getChildCount(); i++) {
+        int icons = 0;
+        int kids = group.getChildCount();
+        for (int i = 0; i < kids; i++) {
             View child = group.getChildAt(i);
             String name = child.getClass().getName().toLowerCase(Locale.ROOT);
-            boolean icon = name.contains("notification") || name.contains("notif") || name.contains("aodicon");
-            if (icon && child.getHeight() > 0 && child.getHeight() < dp(child, 96)) {
-                child.setAlpha(hide ? 0f : 1f);
+            String entry = "";
+            try {
+                if (child.getId() != View.NO_ID) {
+                    entry = child.getResources().getResourceEntryName(child.getId()).toLowerCase(Locale.ROOT);
+                }
+            } catch (Throwable ignored) {
+            }
+            String blob = name + " " + entry;
+            boolean named = blob.contains("notification") || blob.contains("notif") || blob.contains("aodicon")
+                    || blob.contains("icon") || blob.contains("statusbar");
+            boolean image = child instanceof ImageView;
+            int cw = child.getWidth();
+            int ch = child.getHeight();
+            boolean small = (cw == 0 || cw < dp(child, 96)) && (ch == 0 || ch < dp(child, 96));
+            if (!(child instanceof TextView) && small && (named || image)) {
+                icons++;
+                if (hide) {
+                    dim(child);
+                } else {
+                    show(child);
+                }
             }
             if (child instanceof ViewGroup && !(child instanceof TextView)) {
                 walk((ViewGroup) child, hide);
+            }
+        }
+        boolean strip = kids >= 2 && group.getHeight() > 0 && group.getHeight() < dp(group, 120);
+        if (hide && strip && icons * 2 >= kids) {
+            dim(group);
+        } else if (!hide) {
+            show(group);
+        }
+    }
+
+    /** Прячет штатные часы и дату. Bitmoji остаётся, если тумблер выключен. */
+    private static void hideClock(View view, boolean hide) {
+        if (!(view instanceof ViewGroup)) {
+            return;
+        }
+        boolean withBitmoji = "1".equals(flag("aod_bitmoji", "0"));
+        walkClock((ViewGroup) view, hide, withBitmoji);
+    }
+
+    private static void walkClock(ViewGroup group, boolean hide, boolean withBitmoji) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            String name = child.getClass().getName().toLowerCase(Locale.ROOT);
+            String entry = "";
+            try {
+                if (child.getId() != View.NO_ID) {
+                    entry = child.getResources().getResourceEntryName(child.getId()).toLowerCase(Locale.ROOT);
+                }
+            } catch (Throwable ignored) {
+            }
+            String blob = name + " " + entry;
+            boolean bitmoji = blob.contains("bitmoji");
+            boolean clock = blob.contains("clock") || blob.contains("time") || blob.contains("date");
+            if (bitmoji && !withBitmoji) {
+                // Сам стикер и часы внутри его блока не трогаем.
+            } else if (clock && !bitmoji) {
+                int kids = child instanceof ViewGroup ? ((ViewGroup) child).getChildCount() : 0;
+                boolean leaf = child instanceof TextView || kids <= 2;
+                boolean compact = child.getHeight() > 0 && child.getHeight() < dp(child, 180)
+                        && child.getWidth() > 0 && child.getWidth() < dp(child, 360);
+                if (leaf && (child instanceof TextView || compact)) {
+                    if (hide) {
+                        dim(child);
+                    } else {
+                        show(child);
+                    }
+                }
+            }
+            if (child instanceof ViewGroup && !(child instanceof TextView) && !(bitmoji && !withBitmoji)) {
+                walkClock((ViewGroup) child, hide, withBitmoji);
             }
         }
     }
@@ -474,7 +671,7 @@ public final class AodFace {
             PAINT.setFakeBoldText(true);
             PAINT.setColor(Color.WHITE);
             PAINT.setTextSize(sp(view, Math.max(16, Math.round(36 * scale))));
-            String time = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
+            String time = stamp(flag("aod_time_pat", "HH:mm"), "HH:mm");
             y += PAINT.getTextSize();
             canvas.drawText(time, w / 2f, y, PAINT);
             y += dp(view, 8);
@@ -491,7 +688,7 @@ public final class AodFace {
         if (dateOn) {
             PAINT.setColor(0xFFE8E8E8);
             PAINT.setTextSize(sp(view, Math.max(11, Math.round(15 * scale))));
-            String month = new SimpleDateFormat("d MMMM yyyy", new Locale("ru")).format(now.getTime());
+            String month = stamp(flag("aod_date_pat", "d MMMM yyyy"), "d MMMM yyyy");
             y += PAINT.getTextSize();
             canvas.drawText(month, w / 2f, y, PAINT);
             y += dp(view, 8);
@@ -576,6 +773,9 @@ public final class AodFace {
             }
             for (Note probe : NOTES.values()) {
                 if (probe.summary && childPkg && hasChild(probe.pkg)) {
+                    continue;
+                }
+                if (skipped(probe.pkg)) {
                     continue;
                 }
                 DRAW.add(probe);
@@ -686,6 +886,15 @@ public final class AodFace {
         return broadcastMissed;
     }
 
+    private static boolean hasSms() {
+        for (Note note : NOTES.values()) {
+            if (note.sms && !skipped(note.pkg)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void syncRing() {
         boolean live = false;
         for (Note note : NOTES.values()) {
@@ -718,10 +927,13 @@ public final class AodFace {
     }
 
     /**
-     * Кольцо вокруг выреза. Внешний радиус не больше 18 dp и не вылезает
-     * ниже верхней полосы 32 dp: это и есть «не доходит до статус-бара».
+     * Кольцо вокруг выреза. Одно уведомление — полный круг своего цвета.
+     * Звонок и SMS вместе — две дуги. Диаметр и толщина в dp, сверху 48.
      */
-    private static void ring(View view, Canvas canvas) {
+    private static void rings(View view, Canvas canvas, boolean call, boolean sms) {
+        if (!call && !sms) {
+            return;
+        }
         float cx = view.getWidth() / 2f;
         float cy = dp(view, 16);
         float hole = dp(view, 8);
@@ -741,41 +953,65 @@ public final class AodFace {
                 cx = pick.centerX() - loc[0];
                 cy = pick.centerY() - loc[1];
                 hole = Math.max(pick.width(), pick.height()) / 2f;
-            } else if (Build.VERSION.SDK_INT >= 29) {
-                Display display = view.getDisplay();
-                if (display != null && display.getCutout() != null
-                        && !display.getCutout().getBoundingRects().isEmpty()) {
-                    Rect pick = display.getCutout().getBoundingRects().get(0);
-                    int[] loc = new int[2];
-                    view.getLocationOnScreen(loc);
-                    cx = pick.centerX() - loc[0];
-                    cy = pick.centerY() - loc[1];
-                    hole = Math.max(pick.width(), pick.height()) / 2f;
-                }
             }
         } catch (Throwable ignored) {
         }
-        float outer = hole + dp(view, 8);
-        if (outer > dp(view, 18)) {
-            outer = dp(view, 18);
+        float callOut = hole + dp(view, ringDp("aod_ring_out", 18));
+        float smsOut = hole + dp(view, ringDp("aod_sms_out", 18));
+        float callTh = dp(view, ringDp("aod_ring_th", 7));
+        float smsTh = dp(view, ringDp("aod_sms_th", 7));
+        float cap = dp(view, 48);
+        if (callOut > cap) {
+            callOut = cap;
         }
-        float limit = dp(view, 32);
-        if (cy > 0 && cy + outer > limit) {
-            outer = Math.max(hole + dp(view, 3), limit - cy);
-        }
-        float thick = dp(view, 7);
-        if (thick > outer * 0.45f) {
-            thick = outer * 0.45f;
+        if (smsOut > cap) {
+            smsOut = cap;
         }
         PAINT.setStyle(Paint.Style.STROKE);
-        PAINT.setStrokeWidth(thick);
-        PAINT.setColor(0xFF3DA5FF);
-        canvas.drawCircle(cx, cy, Math.max(dp(view, 6), outer - thick / 2f), PAINT);
+        PAINT.setAntiAlias(true);
+        if (call && sms) {
+            float outer = Math.max(callOut, smsOut);
+            float thick = Math.max(callTh, smsTh);
+            float r = Math.max(dp(view, 6), outer - thick / 2f);
+            PAINT.setStrokeWidth(thick);
+            PAINT.setColor(0xFF3DA5FF);
+            canvas.drawArc(cx - r, cy - r, cx + r, cy + r, -90f, 180f, false, PAINT);
+            PAINT.setColor(0xFF3DDB7A);
+            canvas.drawArc(cx - r, cy - r, cx + r, cy + r, 90f, 180f, false, PAINT);
+        } else if (call) {
+            float r = Math.max(dp(view, 6), callOut - callTh / 2f);
+            PAINT.setStrokeWidth(callTh);
+            PAINT.setColor(0xFF3DA5FF);
+            canvas.drawCircle(cx, cy, r, PAINT);
+        } else {
+            float r = Math.max(dp(view, 6), smsOut - smsTh / 2f);
+            PAINT.setStrokeWidth(smsTh);
+            PAINT.setColor(0xFF3DDB7A);
+            canvas.drawCircle(cx, cy, r, PAINT);
+        }
         PAINT.setStyle(Paint.Style.FILL);
+    }
+
+    private static int ringDp(String key, int fallback) {
+        try {
+            int raw = Integer.parseInt(flag(key, String.valueOf(fallback)));
+            if (raw < 2) {
+                return 2;
+            }
+            if (raw > 48) {
+                return 48;
+            }
+            return raw;
+        } catch (Throwable t) {
+            return fallback;
+        }
     }
 
     private static int mode(String key) {
         String raw = flag(key, "0");
+        if ("3".equals(raw)) {
+            return 3;
+        }
         if ("2".equals(raw)) {
             return 2;
         }
@@ -876,7 +1112,10 @@ public final class AodFace {
     private static float anchorTop(View view, String anchor, int shift, float block, int h) {
         float extra = dp(view, shift);
         float top;
-        if ("over".equals(anchor)) {
+        if (mode("aod_cal") == 3) {
+            // Место штатных часов, которые этот режим только что спрятал.
+            top = dp(view, 36) + extra;
+        } else if ("over".equals(anchor)) {
             top = dp(view, 40) + extra;
         } else if ("low".equals(anchor)) {
             top = view.getHeight() * 0.62f + extra;
@@ -978,7 +1217,9 @@ public final class AodFace {
                     return;
                 }
                 host.invalidate();
-                host.postDelayed(this, 60000L);
+                String pattern = flag("aod_time_pat", "HH:mm");
+                boolean seconds = pattern.indexOf('s') >= 0 || pattern.indexOf('S') >= 0;
+                host.postDelayed(this, seconds && mode("aod_cal") != 0 ? 1000L : 60000L);
             }
         };
         view.setTag(TICK, tick);
@@ -1156,6 +1397,7 @@ public final class AodFace {
         Icon icon;
         Bitmap bitmap;
         boolean missed;
+        boolean sms;
         boolean summary;
     }
 

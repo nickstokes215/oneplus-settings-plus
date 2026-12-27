@@ -397,6 +397,9 @@ public final class HomeOrder {
         if (key.startsWith("функции складного")) {
             return "fold";
         }
+        if (key.startsWith("всегда включ") || key.equals("always on display")) {
+            return "wall_aod";
+        }
         if (key.startsWith("обои и стили") || key.equals("обои")) {
             return "wallpaper";
         }
@@ -474,6 +477,12 @@ public final class HomeOrder {
         if ("developer".equals(id)) {
             return "com.android.settings.Settings$DevelopmentSettingsDashboardActivity";
         }
+        if ("wallpaper".equals(id)) {
+            return "com.oplus.wallpapers.personal.PersonalActivity";
+        }
+        if ("wall_aod".equals(id)) {
+            return "com.oplus.aod.activity.AodHomeActivity";
+        }
         if ("system".equals(id)) {
             return "com.android.settings.Settings$SystemDashboardActivity";
         }
@@ -493,6 +502,12 @@ public final class HomeOrder {
     public static String packageOf(String id) {
         if ("homescreen".equals(id)) {
             return "com.android.launcher";
+        }
+        if ("wallpaper".equals(id)) {
+            return "com.oplus.wallpapers";
+        }
+        if ("wall_aod".equals(id)) {
+            return "com.oplus.aod";
         }
         if ("oplus_account".equals(id)) {
             return "com.oneplus.account";

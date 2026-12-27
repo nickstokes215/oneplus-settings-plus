@@ -13,7 +13,7 @@ public final class SectionMap {
 
     public static final String[] SECTIONS = {
             "wifi", "bluetooth", "share", "location", "display", "sound", "system", "notify", "ntf_more", "homescreen", "fold",
-            "battery", "bat_level", "bat_save", "developer"
+            "battery", "bat_level", "bat_save", "developer", "wallpaper", "wall_aod"
     };
 
     public static final class Item {
@@ -321,6 +321,28 @@ public final class SectionMap {
                 header("dev_ime_h", "Способ ввода"),
                 row("dev_stylus", "Рукописный ввод стилусом")
         });
+        MAP.put("wallpaper", new Item[] {
+                header("wall_theme_h", "Темы"),
+                row("wall_current", "Текущая тема"),
+                row("wall_mine", "Мои темы"),
+                row("wall_other", "Другие темы"),
+                row("wall_paper", "Обои"),
+                row("wall_aod", "Всегда включенный дисплей"),
+                row("wall_font", "Шрифт"),
+                row("wall_icons", "Значки"),
+                row("wall_colors", "Цвета"),
+                row("wall_edge", "Световой сигнал на кромке")
+        });
+        MAP.put("wall_aod", new Item[] {
+                row("aodh_main", "Всегда включенный дисплей"),
+                row("aodh_smooth", "Плавный"),
+                row("aodh_classic", "Классика"),
+                row("aodh_show", "Настройки отображения"),
+                row("aodh_info", "Информация"),
+                row("aodh_context", "Контекстная информация"),
+                row("aodh_new", "Новые уведомления"),
+                row("aodh_power", "Энергосбережение")
+        });
         // brk — граница без своего имени. cap — подпись карточки, её можно переименовать. dyn — живой кусок без своей подписи.
         LAYOUT.put("wifi", new String[] {
                 "wifi_main", "wifi_assist", "cap:wifi_saved", "cap:wifi_avail"
@@ -451,6 +473,16 @@ public final class SectionMap {
                 "cap:dev_loc_h", "dev_mock", "dev_gnss", "brk",
                 "cap:dev_ime_h", "dev_stylus"
         });
+        LAYOUT.put("wallpaper", new String[] {
+                "cap:wall_theme_h", "wall_current", "wall_mine", "wall_other", "brk",
+                "wall_paper", "wall_aod", "wall_font", "wall_icons", "brk",
+                "wall_colors", "wall_edge"
+        });
+        LAYOUT.put("wall_aod", new String[] {
+                "aodh_main", "brk",
+                "aodh_smooth", "aodh_classic", "aodh_show", "brk",
+                "aodh_info", "aodh_context", "aodh_new", "aodh_power"
+        });
     }
 
     private SectionMap() {
@@ -507,6 +539,12 @@ public final class SectionMap {
         }
         if ("bat_save".equals(section)) {
             return "Настройки энергосбережения";
+        }
+        if ("wallpaper".equals(section)) {
+            return "Обои и стили";
+        }
+        if ("wall_aod".equals(section)) {
+            return "Всегда включенный дисплей";
         }
         return HomeOrder.titleOf(section);
     }
@@ -804,6 +842,7 @@ public final class SectionMap {
             return true;
         }
         return "disp_full".equals(id)
+                || (id != null && id.startsWith("dev_"))
                 || "disp_light".equals(id)
                 || "disp_dark_card".equals(id)
                 || "disp_dark".equals(id)
@@ -1135,6 +1174,12 @@ public final class SectionMap {
         }
         if (name.contains("developmentsettings") || name.contains("development_settings")) {
             return "developer";
+        }
+        if (name.contains("personalactivity") || name.contains(".home.homeactivity")) {
+            return "wallpaper";
+        }
+        if (name.contains("aodhomeactivity")) {
+            return "wall_aod";
         }
         return null;
     }

@@ -1,8 +1,6 @@
 package ru.nickstokes215.settings1plus;
 
 import android.content.Context;
-import android.net.wifi.WifiManager;
-import android.provider.Settings;
 
 import java.io.OutputStream;
 
@@ -35,9 +33,8 @@ public final class DevHold {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     Context ctx = (Context) param.thisObject;
-                    applyDirect(ctx);
-                    // Wi-Fi иногда поднимается позже процесса. Второй проход добивает журнал.
-                    new android.os.Handler(ctx.getMainLooper()).postDelayed(() -> applyDirect(ctx), 12000L);
+                    // Несколько секунд: Wi-Fi и SurfaceFlinger поднимаются не в ту же миллисекунду, что процесс.
+                    new android.os.Handler(ctx.getMainLooper()).postDelayed(() -> applyBoot(ctx), 8000L);
                 }
             });
         } catch (Throwable t) {
@@ -45,65 +42,62 @@ public final class DevHold {
         }
     }
 
-    /** Из процесса, у которого есть право писать системные настройки. Ошибку не прячем в успех. */
-    public static void applyDirect(Context ctx) {
-        if (ctx == null) {
-            return;
-        }
-        boolean wifi = "1".equals(flag("dev_wifi", "0"));
-        boolean msaa = "1".equals(flag("dev_msaa", "0"));
-        boolean dark = "1".equals(flag("dev_dark", "0"));
-        boolean hz = "1".equals(flag("dev_120", "0"));
-        boolean rate = "1".equals(flag("dev_hz", "0"));
-        try {
-            Settings.Global.putInt(ctx.getContentResolver(), "wifi_verbose_logging_enabled", wifi ? 1 : 0);
-        } catch (Throwable ignored) {
-        }
-        try {
-            Settings.System.putInt(ctx.getContentResolver(), "show_refresh_rate", rate ? 1 : 0);
-            Settings.System.putInt(ctx.getContentResolver(), "min_refresh_rate", hz ? 120 : 0);
-            Settings.System.putInt(ctx.getContentResolver(), "peak_refresh_rate", hz ? 120 : 0);
-        } catch (Throwable ignored) {
-        }
-        if (wifi) {
-            try {
-                WifiManager wm = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-                if (wm != null) {
-                    wm.getClass().getMethod("setVerboseLoggingEnabled", boolean.class).invoke(wm, Boolean.TRUE);
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        prop("debug.egl.force_msaa", msaa ? "true" : "false");
-        prop("debug.hwui.force_dark", dark ? "true" : "false");
+    /**
+     * После загрузки и после рестарта Интерфейса. Включённый тумблер — команда.
+     * Выключенный здесь ничего не пишет: системный пункт, который пользователь включил сам, не гасим.
+     */
+    public static void applyBoot(Context ctx) {
+        apply(ctx, true);
     }
 
-    /** Root-запись. Её вызывает приёмник загрузки и тумблер в самом модуле. */
+    /** Тумблер в модуле. Включил — команда сразу. Выключил — обратная команда сразу, не ждёт перезагрузки. */
     public static void applyRoot(Context ctx) {
+        apply(ctx, false);
+    }
+
+    private static void apply(Context ctx, boolean boot) {
         if (ctx == null) {
             return;
         }
         boolean wifi = "1".equals(readApp(ctx, "dev_wifi"));
         boolean msaa = "1".equals(readApp(ctx, "dev_msaa"));
         boolean dark = "1".equals(readApp(ctx, "dev_dark"));
-        boolean hz = "1".equals(readApp(ctx, "dev_120"));
         boolean rate = "1".equals(readApp(ctx, "dev_hz"));
-        String script = ""
-                + "settings put global wifi_verbose_logging_enabled " + (wifi ? "1" : "0") + "\n"
-                + "settings put system show_refresh_rate " + (rate ? "1" : "0") + "\n"
-                + "settings put system min_refresh_rate " + (hz ? "120" : "0") + "\n"
-                + "settings put system peak_refresh_rate " + (hz ? "120" : "0") + "\n"
-                + "setprop debug.egl.force_msaa " + (msaa ? "true" : "false") + "\n"
-                + "setprop debug.hwui.force_dark " + (dark ? "true" : "false") + "\n"
-                + "exit\n";
+        StringBuilder script = new StringBuilder();
+        if (wifi) {
+            script.append("cmd wifi set-verbose-logging enabled\n");
+        } else if (!boot) {
+            script.append("cmd wifi set-verbose-logging disabled\n");
+        }
+        if (msaa) {
+            script.append("setprop debug.egl.force_msaa true\n");
+        } else if (!boot) {
+            script.append("setprop debug.egl.force_msaa false\n");
+        }
+        if (dark) {
+            script.append("setprop debug.hwui.force_dark true\n");
+        } else if (!boot) {
+            script.append("setprop debug.hwui.force_dark false\n");
+        }
+        if (rate) {
+            script.append("service call SurfaceFlinger 1034 i32 1\n");
+        } else if (!boot) {
+            script.append("service call SurfaceFlinger 1034 i32 0\n");
+        }
+        if (script.length() == 0) {
+            return;
+        }
+        script.append("exit\n");
         try {
             Process process = new ProcessBuilder("su").redirectErrorStream(true).start();
             OutputStream out = process.getOutputStream();
-            out.write(script.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.write(script.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             out.flush();
             out.close();
             process.waitFor();
-        } catch (Throwable ignored) {
+            XposedBridge.log("SettingsPlus: команды разработчика " + (boot ? "после загрузки" : "с тумблера"));
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: команды разработчика не ушли " + t.getClass().getSimpleName());
         }
     }
 

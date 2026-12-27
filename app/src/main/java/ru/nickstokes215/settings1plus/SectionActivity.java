@@ -83,6 +83,7 @@ public class SectionActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scrollView = scroll;
         scroll.setFillViewport(true);
+        scroll.setSaveEnabled(false);
         scroll.setBackgroundColor(Look.bg);
         scroll.setFocusable(true);
         scroll.setFocusableInTouchMode(true);
@@ -98,6 +99,10 @@ public class SectionActivity extends Activity {
             leadText = "Экран уведомлений. Подзаголовок здесь не задаётся. Тяни за ⋮⋮. Золотая строка — граница карточки. Серая — живой список приложений. «Оповещения приложений» прячет Swiggy и Zomato на экране живых оповещений, отдельной кнопки там нет. У «Другие настройки уведомлений» есть «Состав экрана».";
         } else if (SectionMap.plain(section)) {
             leadText = "Пункты этого экрана можно скрыть по одному. Подзаголовки не задаются и не создаются.";
+        } else if ("developer".equals(section)) {
+            leadText = "Скрытие и имена на этом экране применяются. Перенос строк выключен: Oxygen роняет «Возможности разработчика», если двигать пункты, пока список ещё строится. Карта читается через полторы секунды после открытия.";
+        } else if ("wallpaper".equals(section) || "wall_aod".equals(section)) {
+            leadText = "Карусель тем, сетка обоев, палитра цветов и выбор шрифта — не обычный список. Скрыть и переименовать сработает только на строке, которую Настройки рисуют как пункт. Галерею этот слой не двигает. У строки «Всегда включенный дисплей» есть «Состав экрана».";
         } else {
             leadText = "Персонализация этого раздела. Тяни за ⋮⋮. Золотая строка без имени — граница карточки. Отступ с полем — название карточки и размер шрифта. Серая строка — живой блок, его состав не меняем. Пустой подзаголовок не затирает системный текст. Где статус живой, поля подзаголовка нет.";
         }
@@ -467,7 +472,7 @@ public class SectionActivity extends Activity {
             actionsLp.topMargin = dp(8);
             box.addView(actions, actionsLp);
         }
-        if ("ntf_other".equals(token) || "bat_level".equals(token) || "bat_save".equals(token)) {
+        if ("ntf_other".equals(token) || "bat_level".equals(token) || "bat_save".equals(token) || "wall_aod".equals(token)) {
             Button door = button("Состав экрана", Look.onAccent, Look.accent);
             door.setOnClickListener(v -> {
                 Intent intent = new Intent(this, SectionActivity.class);
@@ -476,6 +481,8 @@ public class SectionActivity extends Activity {
                     next = "bat_level";
                 } else if ("bat_save".equals(token)) {
                     next = "bat_save";
+                } else if ("wall_aod".equals(token)) {
+                    next = "wall_aod";
                 }
                 intent.putExtra("section", next);
                 startActivity(intent);
@@ -843,6 +850,7 @@ public class SectionActivity extends Activity {
         edit.setText(value);
         edit.setHint(hint);
         edit.setSingleLine(true);
+        edit.setSaveEnabled(false);
         edit.setTextColor(Look.text);
         edit.setHintTextColor(Look.muted);
         edit.setPadding(dp(12), dp(10), dp(12), dp(10));

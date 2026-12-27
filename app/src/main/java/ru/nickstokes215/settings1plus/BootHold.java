@@ -17,7 +17,11 @@ public final class BootHold extends BroadcastReceiver {
         final PendingResult pending = goAsync();
         new Thread(() -> {
             try {
-                DevHold.applyRoot(app);
+                try {
+                    Thread.sleep(8000L);
+                } catch (InterruptedException ignored) {
+                }
+                DevHold.applyBoot(app);
             } finally {
                 pending.finish();
             }

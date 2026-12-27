@@ -88,10 +88,10 @@ public final class SectionHook {
                 NotifyPatch.hideViews(activityOf(context),
                         "По местоположению", "Экран блокировки", "Уведомление", "Значки приложений");
             }
-            if (custom) {
+            if (custom && !"developer".equals(section)) {
                 place(root, context, section, layout, found);
             }
-            if (custom || hid) {
+            if ((custom || hid) && !"developer".equals(section)) {
                 reflow(root);
             }
             XposedBridge.log("SettingsPlus: слой «" + section + "» обновлён");
@@ -1133,7 +1133,10 @@ public final class SectionHook {
                 second = hits;
             }
         }
-        if (best >= 3 && best > second) {
+        if (best >= 3 && best > second && bestId != null
+                && !"developer".equals(bestId)
+                && !"wallpaper".equals(bestId)
+                && !"wall_aod".equals(bestId)) {
             return bestId;
         }
         return null;
