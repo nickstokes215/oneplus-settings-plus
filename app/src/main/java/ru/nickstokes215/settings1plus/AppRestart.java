@@ -50,13 +50,14 @@ public final class AppRestart {
                     return;
                 }
                 decor.post(() -> place(activity));
-                decor.postDelayed(() -> place(activity), 350L);
-                decor.postDelayed(() -> place(activity), 900L);
+                decor.postDelayed(() -> place(activity), 400L);
+                decor.postDelayed(() -> place(activity), 1200L);
             }
         };
         XposedBridge.hookAllMethods(Activity.class, "onResume", hook);
         hookFragment(lpparam.classLoader, "androidx.fragment.app.Fragment", hook);
         hookFragment(lpparam.classLoader, "android.app.Fragment", hook);
+        hookLabel(lpparam.classLoader);
     }
 
     private static void hookFragment(ClassLoader loader, String name, XC_MethodHook hook) {
@@ -65,6 +66,50 @@ public final class AppRestart {
             XposedBridge.hookAllMethods(clazz, "onResume", hook);
         } catch (Throwable ignored) {
         }
+    }
+
+    /** Подписи ряда появляются позже, чем onResume. Ловим их и ставим кнопку ещё раз. */
+    private static void hookLabel(ClassLoader loader) {
+        try {
+            XposedBridge.hookAllMethods(TextView.class, "setText", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    CharSequence raw = param.args.length == 0 || !(param.args[0] instanceof CharSequence)
+                            ? null : (CharSequence) param.args[0];
+                    if (raw == null) {
+                        return;
+                    }
+                    String text = raw.toString().toLowerCase(Locale.ROOT);
+                    if (!text.contains("открыть") && !text.contains("остановить")
+                            && !text.contains("удалить") && !text.contains("отключить")
+                            && !text.equals("open") && !text.contains("force stop")) {
+                        return;
+                    }
+                    Activity activity = activityOfView((View) param.thisObject);
+                    if (activity == null || activity.isFinishing()) {
+                        return;
+                    }
+                    View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
+                    if (decor != null) {
+                        decor.post(() -> place(activity));
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Activity activityOfView(View view) {
+        android.content.Context context = view.getContext();
+        int guard = 0;
+        while (context instanceof android.content.ContextWrapper && guard < 8) {
+            if (context instanceof Activity) {
+                return (Activity) context;
+            }
+            context = ((android.content.ContextWrapper) context).getBaseContext();
+            guard++;
+        }
+        return context instanceof Activity ? (Activity) context : null;
     }
 
     private static Activity activityOf(Object host) {
@@ -93,8 +138,16 @@ public final class AppRestart {
                 return;
             }
             String pkg = pagePackage(activity);
-            ViewGroup row = findRow(root, new int[] {0});
-            if (row == null || !RestartWork.allowed(pkg)) {
+            ViewGroup row = findByIds(activity, root);
+            if (row == null) {
+                // Ноль здесь нельзя: findRow считает это «бюджет кончился» и сразу выходит.
+                row = findRow(root, new int[] {12000});
+            }
+            if (row == null) {
+                removeOurs(root);
+                return;
+            }
+            if (pkg.length() > 0 && !RestartWork.allowed(pkg)) {
                 removeOurs(root);
                 return;
             }
@@ -152,13 +205,23 @@ public final class AppRestart {
         button.setOnClickListener(v -> {
             v.setEnabled(false);
             new Thread(() -> {
+                String target = pkg;
+                if (!RestartWork.allowed(target)) {
+                    target = pagePackage(activity);
+                }
                 String text;
-                try {
-                    Bundle result = activity.getContentResolver().call(PREFS, "restart", pkg, null);
-                    text = result == null ? "Модуль не ответил." : result.getString("message");
-                } catch (Throwable t) {
-                    text = t.getClass().getSimpleName()
-                            + (t.getMessage() == null ? "" : ": " + t.getMessage());
+                if (!RestartWork.allowed(target)) {
+                    text = target.length() == 0
+                            ? "Не вижу имя пакета на этой странице."
+                            : "Это системный процесс. Перезапуск с этой кнопки закрыт.";
+                } else {
+                    try {
+                        Bundle result = activity.getContentResolver().call(PREFS, "restart", target, null);
+                        text = result == null ? "Модуль не ответил." : result.getString("message");
+                    } catch (Throwable t) {
+                        text = t.getClass().getSimpleName()
+                                + (t.getMessage() == null ? "" : ": " + t.getMessage());
+                    }
                 }
                 final String shown = text == null || text.length() == 0 ? "Модуль не ответил." : text;
                 activity.runOnUiThread(() -> {
@@ -265,6 +328,68 @@ public final class AppRestart {
         }
     }
 
+    private static ViewGroup findByIds(Activity activity, View root) {
+        String[] owners = {
+                activity.getPackageName(),
+                "com.android.settings",
+                "com.android.settingslib",
+                "com.oplus.settings"
+        };
+        String[] rows = {
+                "action_buttons", "button_container", "control_buttons_panel",
+                "bottom_menu_view", "app_buttons", "layout_bottom_buttons"
+        };
+        for (int i = 0; i < rows.length; i++) {
+            View hit = findId(activity, root, rows[i], owners);
+            if (hit instanceof ViewGroup && ((ViewGroup) hit).getChildCount() >= 3 && isBar((ViewGroup) hit)) {
+                return (ViewGroup) hit;
+            }
+        }
+        String[] buttons = {
+                "button1", "left_button", "launch_button", "btn_launch", "open_button", "force_stop_button"
+        };
+        for (int i = 0; i < buttons.length; i++) {
+            View hit = findId(activity, root, buttons[i], owners);
+            if (hit != null && hit.getParent() instanceof ViewGroup) {
+                ViewGroup parent = (ViewGroup) hit.getParent();
+                if (parent.getChildCount() >= 3 && (isActionRow(parent) || isBar(parent))) {
+                    return parent;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static View findId(Activity activity, View root, String name, String[] owners) {
+        for (int i = 0; i < owners.length; i++) {
+            int id = activity.getResources().getIdentifier(name, "id", owners[i]);
+            if (id != 0) {
+                View hit = root.findViewById(id);
+                if (hit != null) {
+                    return hit;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isBar(ViewGroup group) {
+        if (group.getChildCount() < 3 || group.getChildCount() > 8) {
+            return false;
+        }
+        if (group instanceof LinearLayout
+                && ((LinearLayout) group).getOrientation() == LinearLayout.HORIZONTAL) {
+            return true;
+        }
+        int height = group.getHeight();
+        int width = group.getWidth();
+        if (height > 0 && width > height * 2 && height < dp(group, 180)) {
+            return true;
+        }
+        String type = group.getClass().getName().toLowerCase(Locale.ROOT);
+        return type.contains("button") || type.contains("action");
+    }
+
     private static ViewGroup findRow(ViewGroup root, int[] budget) {
         if (budget[0] <= 0) {
             return null;
@@ -286,13 +411,12 @@ public final class AppRestart {
     }
 
     private static boolean isActionRow(ViewGroup group) {
-        if (!(group instanceof LinearLayout)) {
+        if (group.getChildCount() < 3 || group.getChildCount() > 8) {
             return false;
         }
-        if (((LinearLayout) group).getOrientation() != LinearLayout.HORIZONTAL) {
-            return false;
-        }
-        if (group.getChildCount() < 3 || group.getChildCount() > 6) {
+        boolean horizontal = group instanceof LinearLayout
+                && ((LinearLayout) group).getOrientation() == LinearLayout.HORIZONTAL;
+        if (!horizontal && !isBar(group)) {
             return false;
         }
         boolean open = false;
@@ -425,13 +549,44 @@ public final class AppRestart {
         if (extras == null) {
             return "";
         }
-        for (String key : extras.keySet()) {
-            if (key == null || !key.toLowerCase(Locale.ROOT).contains("package")) {
-                continue;
-            }
-            Object value = extras.get(key);
+        String deep = fromBundleDeep(extras, 0);
+        if (deep.length() > 0) {
+            return deep;
+        }
+        return "";
+    }
+
+    private static String fromBundleDeep(Bundle bundle, int depth) {
+        if (bundle == null || depth > 5) {
+            return "";
+        }
+        String[] keys = {
+                "package", "pkg", "package_name", "packageName",
+                "android.intent.extra.PACKAGE_NAME", ":settings:fragment_args_key"
+        };
+        for (int i = 0; i < keys.length; i++) {
+            Object value = bundle.get(keys[i]);
             if (value instanceof String && looksLikePackage((String) value)) {
                 return (String) value;
+            }
+            if (value instanceof Bundle) {
+                String nested = fromBundleDeep((Bundle) value, depth + 1);
+                if (nested.length() > 0) {
+                    return nested;
+                }
+            }
+        }
+        for (String key : bundle.keySet()) {
+            Object value = null;
+            try {
+                value = bundle.get(key);
+            } catch (Throwable ignored) {
+            }
+            if (value instanceof Bundle) {
+                String nested = fromBundleDeep((Bundle) value, depth + 1);
+                if (nested.length() > 0) {
+                    return nested;
+                }
             }
         }
         return "";
@@ -475,7 +630,7 @@ public final class AppRestart {
         try {
             Object args = fragment.getClass().getMethod("getArguments").invoke(fragment);
             if (args instanceof Bundle) {
-                String fromBundle = bundlePackage((Bundle) args);
+                String fromBundle = fromBundleDeep((Bundle) args, 0);
                 if (fromBundle.length() > 0) {
                     return fromBundle;
                 }
