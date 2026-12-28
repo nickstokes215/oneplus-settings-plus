@@ -99,6 +99,24 @@ public final class AodFace {
             XposedBridge.log("SettingsPlus: AOD draw " + t);
         }
         try {
+            XposedBridge.hookAllMethods(android.widget.TextView.class, "setText", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (mode("aod_cal") != 3 || !(param.thisObject instanceof android.widget.TextView)) {
+                        return;
+                    }
+                    android.widget.TextView tv = (android.widget.TextView) param.thisObject;
+                    if (!clockText(tv.getText())) {
+                        return;
+                    }
+                    tv.setTextColor(Color.TRANSPARENT);
+                    tv.setAlpha(0f);
+                }
+            });
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: AOD часы " + t);
+        }
+        try {
             XposedBridge.hookAllMethods(View.class, "onDetachedFromWindow", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
@@ -543,6 +561,7 @@ public final class AodFace {
             return;
         }
         child.setTag(DIM_TAG, Integer.valueOf(View.VISIBLE));
+        child.setAlpha(0f);
         child.setVisibility(View.INVISIBLE);
         DIMMED.add(new WeakReference<View>(child));
     }
@@ -552,6 +571,7 @@ public final class AodFace {
             return;
         }
         child.setTag(DIM_TAG, null);
+        child.setAlpha(1f);
         if (child.getVisibility() != View.VISIBLE) {
             child.setVisibility(View.VISIBLE);
         }
@@ -631,7 +651,6 @@ public final class AodFace {
             boolean timeText = child instanceof TextView && clockText(((TextView) child).getText());
             boolean named = blob.contains("clock") || blob.contains("time") || blob.contains("date")
                     || blob.contains("hour") || blob.contains("minute");
-            boolean huge = group.getHeight() > 0 && child.getHeight() > group.getHeight() * 0.72f;
             if (sticker) {
                 if (child instanceof ViewGroup) {
                     walkClock((ViewGroup) child, hide, withBitmoji);
@@ -642,8 +661,12 @@ public final class AodFace {
                 paintClock(child, hide);
                 continue;
             }
-            if (!huge && named && !blob.contains("notif") && child instanceof ViewGroup
-                    && !containsSticker((ViewGroup) child)) {
+            boolean clockView = named && !blob.contains("notif") && !blob.contains("bitmoji");
+            if (clockView && child instanceof ViewGroup && !containsSticker((ViewGroup) child)) {
+                paintClock(child, hide);
+                continue;
+            }
+            if (clockView && !(child instanceof ViewGroup)) {
                 paintClock(child, hide);
                 continue;
             }
@@ -734,12 +757,16 @@ public final class AodFace {
     private static void calendar(View view, Canvas canvas, boolean overlay) {
         int w = view.getWidth();
         int h = view.getHeight();
+        float timeScale = scalePct("aod_time_scale", 160);
+        float dateScale = scalePct("aod_date_scale", 140);
+        float weekScale = scalePct("aod_week_scale", 130);
         float scale = scaleOf();
         boolean timeOn = part("aod_part_time", "1");
         boolean weekOn = part("aod_part_week", "1");
         boolean dateOn = part("aod_part_date", "1");
         boolean gridOn = part("aod_part_grid", "1");
         boolean border = "1".equals(flag("aod_grid_border", "0"));
+        boolean centerNum = "1".equals(flag("aod_num_center", "1"));
         String weight = flag("aod_day_weight", "normal");
         float dayMul = dayMul();
         int shift = shiftDp();
@@ -750,15 +777,18 @@ public final class AodFace {
             grid = Math.min(w * 0.92f, dp(view, 160));
         }
         float cell = grid / 7f;
+        float timeSize = sp(view, Math.max(18, Math.round(28 * timeScale)));
+        float weekSize = sp(view, Math.max(12, Math.round(15 * weekScale)));
+        float dateSize = sp(view, Math.max(12, Math.round(16 * dateScale)));
         float block = 0f;
         if (timeOn) {
-            block += sp(view, Math.round(36 * scale)) + dp(view, 8);
+            block += timeSize + dp(view, 8);
         }
         if (weekOn) {
-            block += sp(view, Math.round(14 * scale)) + dp(view, 6);
+            block += weekSize + dp(view, 6);
         }
         if (dateOn) {
-            block += sp(view, Math.round(15 * scale)) + dp(view, 8);
+            block += dateSize + dp(view, 8);
         }
         if (gridOn) {
             block += dp(view, 18) + cell * rowMul() * 6f;
@@ -778,7 +808,7 @@ public final class AodFace {
         if (timeOn) {
             PAINT.setFakeBoldText(true);
             PAINT.setColor(Color.WHITE);
-            PAINT.setTextSize(sp(view, Math.max(16, Math.round(36 * scale))));
+            PAINT.setTextSize(timeSize);
             String time = stamp(flag("aod_time_pat", "HH:mm"), "HH:mm");
             y += PAINT.getTextSize();
             canvas.drawText(time, w / 2f, y, PAINT);
@@ -787,7 +817,7 @@ public final class AodFace {
         PAINT.setFakeBoldText(false);
         if (weekOn) {
             PAINT.setColor(0xFFE8E8E8);
-            PAINT.setTextSize(sp(view, Math.max(11, Math.round(14 * scale))));
+            PAINT.setTextSize(weekSize);
             String weekday = new SimpleDateFormat("EEEE", new Locale("ru")).format(now.getTime());
             y += PAINT.getTextSize();
             canvas.drawText(weekday, w / 2f, y, PAINT);
@@ -795,7 +825,7 @@ public final class AodFace {
         }
         if (dateOn) {
             PAINT.setColor(0xFFE8E8E8);
-            PAINT.setTextSize(sp(view, Math.max(11, Math.round(15 * scale))));
+            PAINT.setTextSize(dateSize);
             String month = stamp(flag("aod_date_pat", "d MMMM yyyy"), "d MMMM yyyy");
             y += PAINT.getTextSize();
             canvas.drawText(month, w / 2f, y, PAINT);
@@ -829,7 +859,19 @@ public final class AodFace {
             int col = index % 7;
             int row = index / 7;
             float cx = left + cell * col + cell / 2f;
-            float cy = headY + dp(view, 16) + dp(view, lift) + row * (cell * rowMul());
+            float cellH = cell * rowMul();
+            float rowTop = headY + dp(view, 8) + row * cellH;
+            float cy;
+            float markY;
+            if (centerNum) {
+                float mid = rowTop + cellH * 0.5f;
+                android.graphics.Paint.FontMetrics fm = PAINT.getFontMetrics();
+                cy = mid - (fm.ascent + fm.descent) / 2f;
+                markY = mid;
+            } else {
+                cy = rowTop + daySp * 0.8f;
+                markY = cy - daySp * 0.32f;
+            }
             if (border) {
                 PAINT.setStyle(Paint.Style.STROKE);
                 PAINT.setStrokeWidth(Math.max(1f, dp(view, 1)));
@@ -842,13 +884,13 @@ public final class AodFace {
                 if ("fill".equals(flag("aod_today", "ring"))) {
                     PAINT.setStyle(Paint.Style.FILL);
                     PAINT.setColor(0xFF3DA5FF);
-                    canvas.drawCircle(cx, cy - daySp * 0.32f, r, PAINT);
+                    canvas.drawCircle(cx, markY, r, PAINT);
                     PAINT.setColor(Color.BLACK);
                 } else {
                     PAINT.setStyle(Paint.Style.STROKE);
                     PAINT.setStrokeWidth(Math.max(1f, dp(view, 1)));
                     PAINT.setColor(0xFF3DA5FF);
-                    canvas.drawCircle(cx, cy - daySp * 0.32f, r, PAINT);
+                    canvas.drawCircle(cx, markY, r, PAINT);
                     PAINT.setStyle(Paint.Style.FILL);
                     PAINT.setColor(Color.WHITE);
                 }
@@ -1166,6 +1208,21 @@ public final class AodFace {
                 TypedValue.COMPLEX_UNIT_SP, value, view.getResources().getDisplayMetrics());
     }
 
+    private static float scalePct(String key, int fallback) {
+        try {
+            int raw = Integer.parseInt(flag(key, String.valueOf(fallback)));
+            if (raw < 60) {
+                raw = 60;
+            }
+            if (raw > 240) {
+                raw = 240;
+            }
+            return raw / 100f;
+        } catch (Throwable t) {
+            return fallback / 100f;
+        }
+    }
+
     private static float scaleOf() {
         try {
             int raw = Integer.parseInt(flag("aod_cal_scale", "60"));
@@ -1220,9 +1277,12 @@ public final class AodFace {
     private static float anchorTop(View view, String anchor, int shift, float block, int h) {
         float extra = dp(view, shift);
         float top;
-        if (mode("aod_cal") == 3) {
+        if (mode("aod_cal") == 3 || "slot".equals(anchor)) {
             float at = clockTop(view);
-            top = (at > 0f ? at : dp(view, 36)) + extra;
+            if (at < 0f) {
+                at = h * 0.16f;
+            }
+            top = at + extra;
         } else if ("over".equals(anchor)) {
             top = dp(view, 40) + extra;
         } else if ("texts".equals(anchor)) {

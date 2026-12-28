@@ -79,6 +79,9 @@ public final class ScenePreview {
         if ("wifi".equals(kind)) return "Уровень сигнала";
         if ("airplane".equals(kind)) return "Что гасит авиарежим";
         if ("cast".equals(kind)) return "Подтверждение трансляции";
+        if ("msaa".equals(kind)) return "Сглаживание 4x MSAA";
+        if ("dark".equals(kind)) return "Принудительная тёмная тема";
+        if ("avatar".equals(kind)) return "Аватар и меню питания";
         return "Как это выглядит";
     }
 
@@ -122,6 +125,15 @@ public final class ScenePreview {
         if ("cast".equals(kind)) {
             return "Системный запрос «показать экран» закрывается сам: выбирается весь экран и нажимается «Начать». Так спрашивают Связь с Windows, AnyDesk и видеозвонок.";
         }
+        if ("msaa".equals(kind)) {
+            return "Края на старом OpenGL становятся мягче. Это не повышает герцы и не трогает Vulkan.";
+        }
+        if ("dark".equals(kind)) {
+            return "Приложение без своей тёмной темы рисуется тёмным. Системный тумблер яркости при этом не переключается.";
+        }
+        if ("avatar".equals(kind)) {
+            return "Удержание кружка пользователя в шапке раскрытой шторки открывает меню питания. Короткий тап остаётся как был.";
+        }
         return "";
     }
 
@@ -161,6 +173,9 @@ public final class ScenePreview {
             else if ("wifi".equals(kind)) drawWifi(canvas, w, h);
             else if ("airplane".equals(kind)) drawAirplane(canvas, w, h, phase);
             else if ("cast".equals(kind)) drawCast(canvas, w, h, phase);
+            else if ("msaa".equals(kind)) drawMsaa(canvas, w, h, phase);
+            else if ("dark".equals(kind)) drawDark(canvas, w, h, phase);
+            else if ("avatar".equals(kind)) drawAvatar(canvas, w, h, phase);
             postInvalidateDelayed(40L);
         }
 
@@ -368,6 +383,43 @@ public final class ScenePreview {
             paint.setColor(Color.WHITE);
             paint.setTextSize(sp(14));
             canvas.drawText(phase > 0.45f ? "Начать — само" : "ждёт", card.centerX(), card.bottom - dp(28), paint);
+        }
+
+        private void drawMsaa(Canvas canvas, int w, int h, float phase) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(phase < 0.5f ? 0xFF3A3A3A : 0xFF9A9A9A);
+            canvas.drawCircle(w * 0.32f, h * 0.42f, dp(28), paint);
+            canvas.drawCircle(w * 0.68f, h * 0.42f, dp(28), paint);
+            label(canvas, phase < 0.5f ? "лесенка" : "края мягче", w, h);
+        }
+
+        private void drawDark(Canvas canvas, int w, int h, float phase) {
+            boolean dark = phase > 0.5f;
+            paint.setColor(dark ? 0xFF1A1A1A : 0xFFF2F2F2);
+            canvas.drawRoundRect(w * 0.22f, h * 0.18f, w * 0.78f, h * 0.7f, dp(16), dp(16), paint);
+            paint.setColor(dark ? Color.WHITE : 0xFF222222);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(sp(16));
+            canvas.drawText(dark ? "тёмное" : "как было", w / 2f, h * 0.48f, paint);
+            label(canvas, "чужое приложение без своей темы", w, h);
+        }
+
+        private void drawAvatar(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF1C1C1C);
+            canvas.drawRect(0, h * 0.16f, w, h * 0.72f, paint);
+            paint.setColor(0xFF3DA5FF);
+            canvas.drawCircle(w * 0.22f, h * 0.36f, dp(18), paint);
+            if (phase > 0.45f) {
+                paint.setColor(0xFF242424);
+                canvas.drawRoundRect(w * 0.38f, h * 0.28f, w * 0.88f, h * 0.62f, dp(12), dp(12), paint);
+                paint.setColor(Color.WHITE);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(sp(14));
+                canvas.drawText("Питание", w * 0.63f, h * 0.48f, paint);
+                label(canvas, "удержал аватар", w, h);
+            } else {
+                label(canvas, "аватар в шапке шторки", w, h);
+            }
         }
 
         private void label(Canvas canvas, String text, int w, int h) {

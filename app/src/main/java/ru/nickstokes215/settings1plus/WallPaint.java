@@ -58,7 +58,25 @@ public final class WallPaint {
         if (raw == null) {
             return;
         }
-        String key = HomeOrder.norm(raw.toString().trim());
+        String rawText = raw.toString().trim();
+        if ("1".equals(pref("aod_en_title"))) {
+            String folded = HomeOrder.norm(rawText);
+            if (folded.equals(HomeOrder.norm("Всегда включенный дисплей"))
+                    || folded.equals(HomeOrder.norm("Always-on display"))
+                    || folded.equals(HomeOrder.norm("Always on Display"))) {
+                if (!"Always on Display".contentEquals(raw)) {
+                    try {
+                        BUSY.set(Boolean.TRUE);
+                        view.setText("Always on Display");
+                    } catch (Throwable ignored) {
+                    } finally {
+                        BUSY.remove();
+                    }
+                }
+                return;
+            }
+        }
+        String key = HomeOrder.norm(rawText);
         if (key.length() == 0 || key.length() > 48) {
             return;
         }

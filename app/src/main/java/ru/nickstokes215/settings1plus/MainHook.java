@@ -202,7 +202,7 @@ IXposedHookZygoteInit {
             IslandLabels.install(loadPackageParam.classLoader);
             if ("com.oplus.systemui".equals(string)) {
                 AodFace.install(loadPackageParam.classLoader);
-                LockSeconds.install(loadPackageParam.classLoader);
+                AvatarPower.install(loadPackageParam.classLoader);
                 DevHold.install(loadPackageParam.classLoader);
                 DeskTap.installSystemUi(loadPackageParam.classLoader);
             }
@@ -271,7 +271,7 @@ IXposedHookZygoteInit {
             StatusExtras.install(loadPackageParam.classLoader);
             AirplaneGuard.watch(loadPackageParam.classLoader);
             AodFace.install(loadPackageParam.classLoader);
-            LockSeconds.install(loadPackageParam.classLoader);
+            AvatarPower.install(loadPackageParam.classLoader);
             DevHold.install(loadPackageParam.classLoader);
             DeskTap.installSystemUi(loadPackageParam.classLoader);
             return;
