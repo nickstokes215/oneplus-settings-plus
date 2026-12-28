@@ -1,217 +1,300 @@
 package ru.nickstokes215.settings1plus;
 
-import android.content.res.Resources;
-import android.graphics.Rect;
-import android.util.SparseIntArray;
+import android.text.TextUtils;
 import android.util.TypedValue;
-import android.view.MotionEvent;
+import android.view.Gravity;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.widget.TextView;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
 /**
- * Кнопки уведомлений крупнее, но шторка не пересчитывается на каждом кадре.
- * Высота задаётся ресурсами и один раз при создании ряда. Палец ловится
- * расширенной зоной только в момент касания, не во время прокрутки.
+ * Кнопки действий делят ширину карточки поровну и растут по высоте выбранного режима.
+ * Карточка уведомления подрастает на ту же величину, чтобы кнопки не наезжали и не обрезались.
  */
 public final class ActionSize {
 
-    private static final int TAG_APPLIED = 0x5A31C001;
-    private static final int TAG_HIT = 0x5A31C002;
-    private static final int TAG_CALL = 0x5A31C003;
-    private static final SparseIntArray DIMENS = new SparseIntArray();
-    private static final ThreadLocal<Rect> RECT = new ThreadLocal<Rect>() {
-        @Override
-        protected Rect initialValue() {
-            return new Rect();
-        }
-    };
-    private static final ThreadLocal<View[]> SLOTS = new ThreadLocal<View[]>() {
-        @Override
-        protected View[] initialValue() {
-            return new View[8];
-        }
-    };
-
-    private static volatile boolean dimensReady;
-    private static volatile int sizeDp = 48;
-    private static volatile int hitDp = 16;
-    private static volatile int configHash = 4816;
-    private static volatile int actionsId;
-    private static volatile int expandId;
-    private static long prefAt;
-    private static Resources systemRes;
+    private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
+    private static final int ROW = 0x51a71026;
+    private static final int CARD = 0x51a71027;
+    private static final int CALL = 0x51a71028;
+    private static final int DONE = 0x51a71029;
 
     private ActionSize() {
     }
 
     public static void install(ClassLoader loader) {
-        hookDimensions();
-        hookContent(loader, "com.android.systemui.statusbar.notification.row.NotificationContentView");
-        hookContent(loader, "com.oplus.systemui.statusbar.notification.row.NotificationContentView");
-        hookList(loader, "com.android.internal.widget.NotificationActionListLayout");
-        hookList(loader, "com.oplus.systemui.statusbar.notification.row.OplusNotificationActionListLayout");
-        hookHeader(loader, "com.android.systemui.statusbar.notification.row.wrapper.NotificationHeaderViewWrapper");
-        hookTouch(loader, "com.android.systemui.statusbar.notification.row.ExpandableNotificationRow");
-        hookTouch(loader, "com.oplus.systemui.statusbar.notification.row.OplusExpandableNotificationRow");
-        XposedBridge.log("SettingsPlus: кнопки уведомлений без покадровой вёрстки");
+        int hooked = 0;
+        if (hookList(loader, "com.android.internal.widget.NotificationActionListLayout")) {
+            hooked++;
+        }
+        if (hookList(loader, "com.oplus.systemui.statusbar.notification.row.OplusNotificationActionListLayout")) {
+            hooked++;
+        }
+        hookPad(loader, "com.android.systemui.statusbar.notification.row.ExpandableNotificationRow");
+        hookPad(loader, "com.oplus.systemui.statusbar.notification.row.OplusExpandableNotificationRow");
+        XposedBridge.log("SettingsPlus: ряды кнопок уведомлений, классов " + hooked);
     }
 
-    private static void hookDimensions() {
-        XC_MethodHook hook = new XC_MethodHook() {
-            @Override
-            protected void beforeHookedMethod(MethodHookParam param) {
-                if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) {
-                    return;
-                }
-                if (!dimensReady && param.thisObject instanceof Resources) {
-                    ensureDimens((Resources) param.thisObject);
-                }
-                int value;
-                synchronized (DIMENS) {
-                    value = DIMENS.get(((Integer) param.args[0]).intValue(), -1);
-                }
-                if (value >= 0) {
-                    param.setResult(Integer.valueOf(value));
-                }
-            }
-        };
+    private static boolean hookList(ClassLoader loader, String name) {
         try {
-            XposedBridge.hookAllMethods(Resources.class, "getDimensionPixelSize", hook);
+            Class<?> clazz = XposedHelpers.findClass(name, loader);
+            XposedBridge.hookAllMethods(clazz, "onLayout", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        countLayout();
+                        if (param.thisObject instanceof ViewGroup) {
+                            spread((ViewGroup) param.thisObject);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            return true;
         } catch (Throwable ignored) {
+            return false;
         }
     }
 
-    private static void ensureDimens(Resources resources) {
-        if (dimensReady || resources == null) {
+    private static void spread(ViewGroup row) {
+        countSpread();
+        if (Boolean.TRUE.equals(BUSY.get())) {
+            countSkip();
             return;
         }
-        synchronized (DIMENS) {
-            if (dimensReady) {
+        int modeDp = minDp();
+        boolean light = lightPace();
+        // Лёгкий режим пропускает свёрнутые и невидимые ряды: шторка не считает их на каждом кадре.
+        if (modeDp <= 0 || row.getWidth() <= 0 || row.getHeight() <= 0) {
+            countSkip();
+            return;
+        }
+        if (light && (row.getHeight() < px(row, 24) || !row.isShown())) {
+            countSkip();
+            return;
+        }
+        if (incomingCall(row)) {
+            countSkip();
+            return;
+        }
+        if (light) {
+            View host = findCard(row);
+            if (host != null && host != row && !expanded(host)) {
+                countSkip();
                 return;
             }
-            systemRes = resources;
-            readPrefs(true);
-            fillDimens(resources);
-            dimensReady = true;
-            XposedBridge.log("SettingsPlus: размеры кнопок в кэше " + DIMENS.size());
+        }
+        int count = 0;
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            if (child != null && child.getVisibility() == View.VISIBLE) {
+                count++;
+            }
+        }
+        if (count == 0) {
+            countSkip();
+            return;
+        }
+        int side = px(row, 8);
+        int leftEdge = side;
+        int rightEdge = row.getWidth() - side;
+        int[] saved = row.getTag(ROW) instanceof int[] ? (int[]) row.getTag(ROW) : null;
+        if (saved != null && saved.length >= 5 && saved[0] == row.getWidth() && saved[1] == modeDp && saved[2] == count) {
+            leftEdge = saved[3];
+            rightEdge = saved[4];
+        } else {
+            View card = findCard(row);
+            if (card != null && card.getWidth() > 0) {
+                int[] rowAt = new int[2];
+                int[] cardAt = new int[2];
+                row.getLocationOnScreen(rowAt);
+                card.getLocationOnScreen(cardAt);
+                countLoc();
+                int left = cardAt[0] + side - rowAt[0];
+                int right = cardAt[0] + card.getWidth() - side - rowAt[0];
+                if (right - left > px(row, 80) && right - left < row.getWidth() + px(row, 72)) {
+                    leftEdge = left;
+                    rightEdge = right;
+                    if (row.getClipChildren()) {
+                        row.setClipChildren(false);
+                        row.setClipToPadding(false);
+                    }
+                    if (row.getParent() instanceof ViewGroup) {
+                        ViewGroup parent = (ViewGroup) row.getParent();
+                        if (parent.getClipChildren()) {
+                            parent.setClipChildren(false);
+                        }
+                    }
+                }
+            }
+            row.setTag(ROW, new int[] {row.getWidth(), modeDp, count, leftEdge, rightEdge});
+        }
+        int innerW = rightEdge - leftEdge;
+        if (row.getResources().getConfiguration().screenWidthDp >= 600 && innerW > px(row, 480)) {
+            int extra = innerW - px(row, 480);
+            leftEdge += extra / 2;
+            rightEdge -= extra / 2;
+            innerW = rightEdge - leftEdge;
+        }
+        int gap = px(row, 8);
+        if (innerW < px(row, 48)) {
+            countSkip();
+            return;
+        }
+        int each = (innerW - gap * Math.max(0, count - 1)) / count;
+        if (each < px(row, 36)) {
+            countSkip();
+            return;
+        }
+        int top = row.getPaddingTop();
+        int wantH = px(row, targetDp());
+        int keep = px(row, 8);
+        if (row.getParent() instanceof View) {
+            View parent = (View) row.getParent();
+            int room = parent.getHeight() - row.getBottom() - parent.getPaddingBottom();
+            int need = top + wantH + keep - row.getHeight();
+            if (room > 0 && need > 0) {
+                row.setBottom(row.getBottom() + Math.min(room, need));
+            }
+        }
+        int buttonH = Math.min(wantH, Math.max(1, row.getHeight() - keep - top));
+        boolean rtl = row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        int x = rtl ? rightEdge : leftEdge;
+        int bottom = top + buttonH;
+        BUSY.set(Boolean.TRUE);
+        try {
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (child == null || child.getVisibility() != View.VISIBLE) {
+                    continue;
+                }
+                child.setScaleX(1f);
+                child.setScaleY(1f);
+                child.setTranslationX(0f);
+                child.setTranslationY(0f);
+                int left;
+                int right;
+                if (rtl) {
+                    right = x;
+                    left = right - each;
+                    x = left - gap;
+                } else {
+                    left = x;
+                    right = left + each;
+                    x = right + gap;
+                }
+                if (child instanceof TextView) {
+                    TextView text = (TextView) child;
+                    if (text.getGravity() != Gravity.CENTER) {
+                        text.setGravity(Gravity.CENTER);
+                    }
+                    int pad = px(row, 8);
+                    if (text.getPaddingLeft() != pad || text.getPaddingRight() != pad) {
+                        text.setPadding(pad, 0, pad, 0);
+                        text.setIncludeFontPadding(false);
+                        text.setSingleLine(true);
+                        text.setEllipsize(TextUtils.TruncateAt.END);
+                    }
+                    int sp = textSp();
+                    if (sp <= 0) {
+                        sp = buttonH >= px(row, 40) ? 15 : 13;
+                    }
+                    float wantPx = TypedValue.applyDimension(
+                            TypedValue.COMPLEX_UNIT_SP, sp, row.getResources().getDisplayMetrics());
+                    if (Math.abs(text.getTextSize() - wantPx) > 0.5f) {
+                        text.setTextSize(TypedValue.COMPLEX_UNIT_PX, wantPx);
+                        countText();
+                    }
+                }
+                int w = Math.max(1, right - left);
+                int h = Math.max(1, bottom - top);
+                if (child.getMeasuredWidth() != w || child.getMeasuredHeight() != h) {
+                    child.measure(
+                            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+                    countMeasure();
+                }
+                if (child.getLeft() != left || child.getTop() != top || child.getRight() != right || child.getBottom() != bottom) {
+                    child.layout(left, top, right, bottom);
+                    countPlace();
+                }
+            }
+        } finally {
+            BUSY.set(Boolean.FALSE);
         }
     }
 
-    private static void fillDimens(Resources resources) {
-        DIMENS.clear();
-        if (sizeDp <= 0) {
+    /** Низ кнопок не должен выходить за скругление карточки. Карточка подрастает, кнопки поднимаются внутрь. */
+    private static void reveal(ViewGroup row) {
+        View card = findCard(row);
+        if (card == null) {
             return;
         }
-        String[] names = {
-                "notification_action_list_height",
-                "notification_action_height",
-                "notification_action_button_height",
-                "notification_action_icon_size",
-                "notification_expand_button_pill_height",
-                "notification_header_expand_icon_size",
-                "notification_expand_button_size",
-                "coui_notification_action_height"
-        };
-        String[] pkgs = {null, "com.android.systemui", "android"};
-        int height = px(resources, Math.min(sizeDp, 48));
-        int icon = px(resources, Math.min(22, Math.max(18, sizeDp / 2)));
-        for (int i = 0; i < names.length; i++) {
-            int px = names[i].contains("icon") || names[i].contains("expand") ? icon : height;
-            for (int p = 0; p < pkgs.length; p++) {
-                int id = 0;
-                try {
-                    id = resources.getIdentifier(names[i], "dimen", pkgs[p]);
-                } catch (Throwable ignored) {
+        int[] rowAt = new int[2];
+        int[] cardAt = new int[2];
+        row.getLocationOnScreen(rowAt);
+        card.getLocationOnScreen(cardAt);
+        int limit = cardAt[1] + card.getHeight() - px(row, 12);
+        int lowest = rowAt[1] + row.getHeight();
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            if (child == null || child.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            int[] at = new int[2];
+            child.getLocationOnScreen(at);
+            lowest = Math.max(lowest, at[1] + child.getHeight());
+        }
+        int overflow = lowest - limit;
+        if (overflow > px(row, 2)) {
+            Integer marked = card.getTag(CARD) instanceof Integer ? (Integer) card.getTag(CARD) : 0;
+            int need = Math.max(marked, overflow + px(row, 8));
+            if (need > marked) {
+                stretch(card, need - marked);
+                card.setTag(CARD, Integer.valueOf(need));
+            }
+            card.getLocationOnScreen(cardAt);
+            limit = cardAt[1] + card.getHeight() - px(row, 12);
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (child == null || child.getVisibility() != View.VISIBLE) {
+                    continue;
                 }
-                if (id != 0) {
-                    DIMENS.put(id, px);
+                int[] at = new int[2];
+                child.getLocationOnScreen(at);
+                int over = at[1] + child.getHeight() - limit;
+                if (over > 0) {
+                    child.offsetTopAndBottom(-over);
                 }
             }
         }
     }
 
-    private static void hookContent(ClassLoader loader, String name) {
+    private static void hookPad(ClassLoader loader, String name) {
         try {
             Class<?> clazz = XposedHelpers.findClass(name, loader);
-            XC_MethodHook hook = new XC_MethodHook() {
+            XposedBridge.hookAllMethods(clazz, "getExtraBottomPadding", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    if (param.thisObject instanceof View) {
-                        restyle((View) param.thisObject);
-                    }
-                }
-            };
-            hookIfExists(clazz, "setExpandedChild", hook);
-            hookIfExists(clazz, "setContractedChild", hook);
-            hookIfExists(clazz, "setHeadsUpChild", hook);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static void hookList(ClassLoader loader, String name) {
-        try {
-            Class<?> clazz = XposedHelpers.findClass(name, loader);
-            XC_MethodHook hook = new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    if (param.thisObject instanceof View) {
-                        restyle((View) param.thisObject);
-                    }
-                }
-            };
-            hookIfExists(clazz, "onFinishInflate", hook);
-            hookIfExists(clazz, "onViewAdded", hook);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static void hookHeader(ClassLoader loader, String name) {
-        try {
-            Class<?> clazz = XposedHelpers.findClass(name, loader);
-            XC_MethodHook hook = new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    Object host = param.thisObject;
                     try {
-                        Object view = XposedHelpers.callMethod(host, "getView");
-                        if (view instanceof View) {
-                            restyle((View) view);
+                        if (!(param.getResult() instanceof Integer) || !(param.thisObject instanceof View)) {
                             return;
                         }
-                    } catch (Throwable ignored) {
-                    }
-                    try {
-                        Object view = XposedHelpers.getObjectField(host, "mView");
-                        if (view instanceof View) {
-                            restyle((View) view);
+                        if (minDp() <= 0 || incomingCall((View) param.thisObject)) {
+                            return;
                         }
+                        if (lightPace() && !expanded(param.thisObject)) {
+                            return;
+                        }
+                        int extra = px((View) param.thisObject, padDp());
+                        param.setResult(Integer.valueOf(((Integer) param.getResult()).intValue() + extra));
+                        countPad();
                     } catch (Throwable ignored) {
-                    }
-                }
-            };
-            hookIfExists(clazz, "onContentUpdated", hook);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static void hookTouch(ClassLoader loader, String name) {
-        try {
-            Class<?> clazz = XposedHelpers.findClass(name, loader);
-            XposedBridge.hookAllMethods(clazz, "dispatchTouchEvent", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof ViewGroup) || param.args == null
-                            || param.args.length == 0 || !(param.args[0] instanceof MotionEvent)) {
-                        return;
-                    }
-                    if (offer((ViewGroup) param.thisObject, (MotionEvent) param.args[0], param)) {
-                        param.setResult(Boolean.TRUE);
                     }
                 }
             });
@@ -219,342 +302,362 @@ public final class ActionSize {
         }
     }
 
-    private static void hookIfExists(Class<?> clazz, String method, XC_MethodHook hook) {
-        try {
-            XposedBridge.hookAllMethods(clazz, method, hook);
-        } catch (Throwable ignored) {
+    /** Входящий звонок: кнопки «Ответить» и «Отклонить» остаются системной высоты.
+     *  Ответ кэшируется на виде вместе с записью уведомления, чтобы прокрутка шторки не ходила в отражение каждый кадр. */
+    private static boolean incomingCall(View start) {
+        if (!lightPace()) {
+            return incomingCallRaw(start);
         }
+        long now = android.os.SystemClock.uptimeMillis();
+        Object cached = start.getTag(CALL);
+        if (cached instanceof Object[]) {
+            Object[] pair = (Object[]) cached;
+            if (pair.length == 2 && pair[1] instanceof Long && now - ((Long) pair[1]).longValue() < 1200L) {
+                return Boolean.TRUE.equals(pair[0]);
+            }
+        }
+        boolean yes = incomingCallRaw(start);
+        start.setTag(CALL, new Object[] {Boolean.valueOf(yes), Long.valueOf(now)});
+        return yes;
     }
 
-    private static void restyle(View root) {
-        readPrefs(false);
-        if (sizeDp <= 0 || root == null || callCached(root)) {
-            return;
-        }
-        int hash = configHash;
-        View actions = findActions(root);
-        if (actions instanceof ViewGroup) {
-            ViewGroup row = (ViewGroup) actions;
-            applyOnce(row, hash, true);
-            for (int i = 0; i < row.getChildCount(); i++) {
-                View child = row.getChildAt(i);
-                if (child != null) {
-                    applyOnce(child, hash, false);
-                }
-            }
-        } else if (looksLikeActions(root)) {
-            applyOnce(root, hash, true);
-        }
-        View expand = findExpand(root);
-        if (expand != null) {
-            applyOnce(expand, hash, false);
-        }
-    }
-
-    private static void applyOnce(View button, int hash, boolean row) {
-        Object mark = button.getTag(TAG_APPLIED);
-        if (mark instanceof Integer && ((Integer) mark).intValue() == hash) {
-            return;
-        }
-        int target = px(button, row ? Math.min(sizeDp, 48) : Math.min(sizeDp, 48));
-        if (!row && button.getId() == expandId && expandId != 0) {
-            target = px(button, 28);
-        }
-        boolean changed = false;
-        if (button.getMinimumHeight() != target) {
-            button.setMinimumHeight(target);
-            changed = true;
-        }
-        int pad = px(button, row ? 0 : 2);
-        if (!row && (button.getPaddingTop() != pad || button.getPaddingBottom() != pad)) {
-            button.setPadding(button.getPaddingLeft(), pad, button.getPaddingRight(), pad);
-            changed = true;
-        }
-        button.setTag(TAG_APPLIED, Integer.valueOf(hash));
-        if (changed && !button.isInLayout()) {
-            button.requestLayout();
-        }
-    }
-
-    /** true — касание забрано расширенной зоной. На скролле метод не вызывается. */
-    private static boolean offer(ViewGroup row, MotionEvent event, XC_MethodHook.MethodHookParam param) {
-        readPrefs(false);
-        if (hitDp <= 0 || callCached(row)) {
-            return false;
-        }
-        int action = event.getActionMasked();
-        Hit hit = row.getTag(TAG_HIT) instanceof Hit ? (Hit) row.getTag(TAG_HIT) : null;
-        if (action == MotionEvent.ACTION_DOWN) {
-            if (hit == null) {
-                hit = new Hit();
-                row.setTag(TAG_HIT, hit);
-            }
-            hit.claimed = false;
-            hit.target = null;
-            float x = event.getX();
-            float y = event.getY();
-            View target = nearest(row, x, y, px(row, hitDp));
-            if (target == null || contains(row, target, x, y)) {
-                return false;
-            }
-            hit.target = target;
-            hit.downX = x;
-            hit.downY = y;
-            hit.claimed = true;
-            forward(row, target, event, true);
-            return true;
-        }
-        if (hit == null || !hit.claimed || hit.target == null) {
-            return false;
-        }
-        if (action == MotionEvent.ACTION_MOVE) {
-            float dx = event.getX() - hit.downX;
-            float dy = event.getY() - hit.downY;
-            int slop = ViewConfiguration.get(row.getContext()).getScaledTouchSlop();
-            if (dx * dx + dy * dy > (float) slop * slop) {
-                MotionEvent cancel = MotionEvent.obtain(event);
-                cancel.setAction(MotionEvent.ACTION_CANCEL);
-                forward(row, hit.target, cancel, false);
-                cancel.recycle();
-                hit.claimed = false;
-                hit.target = null;
-                return false;
-            }
-            forward(row, hit.target, event, true);
-            return true;
-        }
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            forward(row, hit.target, event, action == MotionEvent.ACTION_UP);
-            hit.claimed = false;
-            hit.target = null;
-            return true;
-        }
-        return false;
-    }
-
-    private static void forward(ViewGroup row, View target, MotionEvent event, boolean clampInside) {
-        Rect rect = RECT.get();
-        rect.set(0, 0, target.getWidth(), target.getHeight());
-        try {
-            row.offsetDescendantRectToMyCoords(target, rect);
-        } catch (Throwable ignored) {
-            return;
-        }
-        MotionEvent copy = MotionEvent.obtain(event);
-        copy.offsetLocation(-rect.left, -rect.top);
-        if (clampInside && target.getWidth() > 2 && target.getHeight() > 2) {
-            float x = copy.getX();
-            float y = copy.getY();
-            float nx = Math.max(1f, Math.min(target.getWidth() - 1f, x));
-            float ny = Math.max(1f, Math.min(target.getHeight() - 1f, y));
-            copy.offsetLocation(nx - x, ny - y);
-        }
-        try {
-            target.dispatchTouchEvent(copy);
-        } catch (Throwable ignored) {
-        }
-        copy.recycle();
-    }
-
-    private static View nearest(View row, float x, float y, int slop) {
-        View[] slots = SLOTS.get();
-        int count = collect(row, slots);
-        View best = null;
-        float bestDist = Float.MAX_VALUE;
-        Rect rect = RECT.get();
-        for (int i = 0; i < count; i++) {
-            View child = slots[i];
-            slots[i] = null;
-            if (child == null || child.getVisibility() != View.VISIBLE || !child.isEnabled()) {
-                continue;
-            }
-            rect.set(0, 0, child.getWidth(), child.getHeight());
-            try {
-                if (row instanceof ViewGroup) {
-                    ((ViewGroup) row).offsetDescendantRectToMyCoords(child, rect);
-                }
-            } catch (Throwable ignored) {
-                continue;
-            }
-            if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
-                return child;
-            }
-            if (x < rect.left - slop || x > rect.right + slop || y < rect.top - slop || y > rect.bottom + slop) {
-                continue;
-            }
-            float cx = Math.max(rect.left, Math.min(rect.right, x));
-            float cy = Math.max(rect.top, Math.min(rect.bottom, y));
-            float dx = x - cx;
-            float dy = y - cy;
-            float dist = dx * dx + dy * dy;
-            if (dist < bestDist) {
-                bestDist = dist;
-                best = child;
-            }
-        }
-        return best;
-    }
-
-    private static int collect(View row, View[] slots) {
-        int count = 0;
-        View actions = findActions(row);
-        if (actions instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) actions;
-            for (int i = 0; i < group.getChildCount() && count < slots.length - 1; i++) {
-                View child = group.getChildAt(i);
-                if (child != null && (child.isClickable() || child instanceof android.widget.Button)) {
-                    slots[count++] = child;
-                }
-            }
-        }
-        View expand = findExpand(row);
-        if (expand != null && count < slots.length) {
-            slots[count++] = expand;
-        }
-        return count;
-    }
-
-    private static boolean contains(View row, View child, float x, float y) {
-        Rect rect = RECT.get();
-        rect.set(0, 0, child.getWidth(), child.getHeight());
-        try {
-            if (row instanceof ViewGroup) {
-                ((ViewGroup) row).offsetDescendantRectToMyCoords(child, rect);
-            }
-        } catch (Throwable ignored) {
-            return false;
-        }
-        return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-    }
-
-    private static View findActions(View root) {
-        int id = actionsId;
-        if (id == 0) {
-            id = identify(root, "actions");
-            if (id == 0) {
-                id = identify(root, "actions_container");
-            }
-            if (id == 0) {
-                id = identify(root, "notification_actions");
-            }
-            actionsId = id;
-        }
-        if (id != 0) {
-            View found = root.findViewById(id);
-            if (found != null) {
-                return found;
-            }
-        }
-        return findByClass(root, "ActionList", 0);
-    }
-
-    private static View findExpand(View root) {
-        int id = expandId;
-        if (id == 0) {
-            id = identify(root, "expand_button");
-            if (id == 0) {
-                id = identify(root, "expand_button_pill");
-            }
-            expandId = id;
-        }
-        if (id != 0) {
-            View found = root.findViewById(id);
-            if (found != null) {
-                return found;
-            }
-        }
-        return null;
-    }
-
-    private static int identify(View view, String name) {
-        try {
-            int id = view.getResources().getIdentifier(name, "id", "com.android.systemui");
-            if (id != 0) {
-                return id;
-            }
-            return view.getResources().getIdentifier(name, "id", "android");
-        } catch (Throwable ignored) {
-            return 0;
-        }
-    }
-
-    private static View findByClass(View view, String piece, int depth) {
-        if (view == null || depth > 4) {
-            return null;
-        }
-        if (view.getClass().getName().contains(piece)) {
-            return view;
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                View found = findByClass(group.getChildAt(i), piece, depth + 1);
-                if (found != null) {
-                    return found;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static boolean looksLikeActions(View view) {
-        return view.getClass().getName().contains("ActionList");
-    }
-
-    private static boolean callCached(View start) {
-        Object tag = start.getTag(TAG_CALL);
-        if (tag instanceof Boolean) {
-            return ((Boolean) tag).booleanValue();
-        }
-        boolean yes = false;
+    private static boolean incomingCallRaw(View start) {
+        countCall();
         View cursor = start;
         int guard = 0;
-        while (cursor != null && guard < 8) {
-            String name = cursor.getClass().getName();
-            if (name.contains("InCall") || name.contains("CallStyle") || name.contains("HeadsUpCall")) {
-                yes = true;
-                break;
+        while (cursor != null && guard < 14) {
+            String name = cursor.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("incall") || name.contains("callstyle") || name.contains("callnotification")
+                    || name.contains("headsupcall")) {
+                return true;
+            }
+            if (callEntry(cursor)) {
+                return true;
             }
             ViewParent parent = cursor.getParent();
             cursor = parent instanceof View ? (View) parent : null;
             guard++;
         }
-        start.setTag(TAG_CALL, Boolean.valueOf(yes));
-        return yes;
+        return false;
     }
 
-    private static void readPrefs(boolean force) {
-        long now = android.os.SystemClock.uptimeMillis();
-        if (!force && prefAt != 0L && now - prefAt < 1500L) {
-            return;
+    private static boolean callEntry(View view) {
+        Object entry = null;
+        try {
+            entry = XposedHelpers.callMethod(view, "getEntry");
+        } catch (Throwable ignored) {
         }
-        prefAt = now;
-        int size = parse(flag("ntf_action_dp", "48"), 48);
-        if (size > 48) {
-            size = 48;
-        }
-        if (size < 0) {
-            size = 0;
-        }
-        int hit = parse(flag("ntf_action_hit", "16"), 16);
-        if (hit < 0) {
-            hit = 0;
-        }
-        if (hit > 24) {
-            hit = 24;
-        }
-        int hash = size * 100 + hit;
-        if (hash == configHash && dimensReady) {
-            return;
-        }
-        sizeDp = size;
-        hitDp = hit;
-        configHash = hash;
-        if (dimensReady && systemRes != null) {
-            synchronized (DIMENS) {
-                fillDimens(systemRes);
+        if (entry == null) {
+            try {
+                entry = XposedHelpers.getObjectField(view, "mEntry");
+            } catch (Throwable ignored) {
             }
         }
+        if (entry == null) {
+            return false;
+        }
+        Object sbn = null;
+        try {
+            sbn = XposedHelpers.callMethod(entry, "getSbn");
+        } catch (Throwable ignored) {
+        }
+        if (sbn == null) {
+            try {
+                sbn = XposedHelpers.getObjectField(entry, "mSbn");
+            } catch (Throwable ignored) {
+            }
+        }
+        if (sbn == null) {
+            return false;
+        }
+        String pkg = "";
+        try {
+            Object value = XposedHelpers.callMethod(sbn, "getPackageName");
+            if (value != null) {
+                pkg = String.valueOf(value).toLowerCase(java.util.Locale.ROOT);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (pkg.contains("dialer") || pkg.contains("incall") || "com.android.phone".equals(pkg)) {
+            return true;
+        }
+        try {
+            Object note = XposedHelpers.callMethod(sbn, "getNotification");
+            if (note != null) {
+                Object category = XposedHelpers.getObjectField(note, "category");
+                if (category != null && "call".equals(String.valueOf(category))) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** Предок, который обрезает низ кнопок: его низ выше низа ряда. */
+    private static View clipHost(View row) {
+        int[] rowAt = new int[2];
+        row.getLocationOnScreen(rowAt);
+        int rowBottom = rowAt[1] + row.getHeight();
+        View host = null;
+        ViewParent parent = row.getParent();
+        int guard = 0;
+        while (parent instanceof View && guard < 12) {
+            View view = (View) parent;
+            int[] at = new int[2];
+            view.getLocationOnScreen(at);
+            if (host == null && at[1] + view.getHeight() < rowBottom - px(row, 2)) {
+                host = view;
+            }
+            String name = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("stackscroll") || name.contains("notificationscroll")) {
+                break;
+            }
+            parent = view.getParent();
+            guard++;
+        }
+        if (host == null) {
+            host = findCard(row);
+        }
+        return host == row ? null : host;
+    }
+
+    private static View findCard(View row) {
+        View host = row;
+        ViewParent parent = row.getParent();
+        int guard = 0;
+        while (parent instanceof View && guard < 12) {
+            View view = (View) parent;
+            host = view;
+            String name = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("expandable") || name.contains("notificationrow")) {
+                return view;
+            }
+            if (name.contains("stackscroll") || name.contains("notificationscroll")) {
+                return host;
+            }
+            parent = view.getParent();
+            guard++;
+        }
+        return host == row ? null : host;
+    }
+
+    private static void stretch(View card, int extra) {
+        if (extra <= 0) {
+            return;
+        }
+        card.setBottom(card.getBottom() + extra);
+        raise(card, "mActualHeight", card.getHeight());
+        if (card instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) card;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                if (child == null) {
+                    continue;
+                }
+                String name = child.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+                if (name.contains("background") || name.contains("clipping")) {
+                    child.setBottom(child.getBottom() + extra);
+                }
+            }
+        }
+        try {
+            XposedHelpers.callMethod(card, "notifyHeightChanged", Boolean.FALSE);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Карточка уведомления становится выше на ту же величину, что и кнопки. */
+    private static void growCard(View row, int extra) {
+        if (extra <= 0) {
+            return;
+        }
+        View host = row;
+        ViewParent parent = row.getParent();
+        int guard = 0;
+        while (parent instanceof View && guard < 10) {
+            View view = (View) parent;
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                group.setClipToPadding(false);
+            }
+            String name = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            host = view;
+            if (name.contains("expandable") || name.contains("notificationrow")) {
+                break;
+            }
+            if (name.contains("stackscroll") || name.contains("notificationscroll")) {
+                break;
+            }
+            parent = view.getParent();
+            guard++;
+        }
+        Integer marked = host.getTag(CARD) instanceof Integer ? (Integer) host.getTag(CARD) : 0;
+        if (marked >= extra) {
+            return;
+        }
+        int add = extra - marked;
+        host.setTag(CARD, Integer.valueOf(extra));
+        boolean raised = false;
+        try {
+            Object actual = XposedHelpers.callMethod(host, "getActualHeight");
+            if (actual instanceof Integer) {
+                int next = ((Integer) actual).intValue() + add;
+                try {
+                    XposedHelpers.callMethod(host, "setActualHeight", Integer.valueOf(next), Boolean.TRUE);
+                } catch (Throwable ignored) {
+                    XposedHelpers.callMethod(host, "setActualHeight", Integer.valueOf(next));
+                }
+                raised = true;
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!raised) {
+            int next = Math.max(host.getHeight(), 0) + add;
+            host.setMinimumHeight(next);
+            ViewGroup.LayoutParams lp = host.getLayoutParams();
+            if (lp != null && lp.height > 0) {
+                lp.height = lp.height + add;
+                host.setLayoutParams(lp);
+            }
+        }
+        try {
+            XposedHelpers.callMethod(host, "notifyHeightChanged", Boolean.FALSE);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void markCard(View row) {
+        View card = findCard(row);
+        if (card == null) {
+            return;
+        }
+        int extra = cardExtra(card);
+        if (extra <= 0) {
+            card.setTag(CARD, null);
+            return;
+        }
+        card.setTag(CARD, Integer.valueOf(extra));
+    }
+
+    private static int need(View view) {
+        Object tag = view.getTag(CARD);
+        if (!(tag instanceof Integer)) {
+            return 0;
+        }
+        return Math.max(0, ((Integer) tag).intValue());
+    }
+
+    private static void hookActual(ClassLoader loader, String name) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass(name, loader);
+            XposedBridge.hookAllMethods(clazz, "setActualHeight", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof View) || param.args == null || param.args.length == 0) {
+                            return;
+                        }
+                        if (!(param.args[0] instanceof Integer)) {
+                            return;
+                        }
+                        View view = (View) param.thisObject;
+                        int extra = need(view);
+                        if (extra <= 0) {
+                            return;
+                        }
+                        int incoming = ((Integer) param.args[0]).intValue();
+                        Object last = view.getTag(ROW);
+                        if (last instanceof Integer && ((Integer) last).intValue() == incoming) {
+                            return;
+                        }
+                        int next = incoming + extra;
+                        view.setTag(ROW, Integer.valueOf(next));
+                        param.args[0] = Integer.valueOf(next);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static final ThreadLocal<View> JUST = new ThreadLocal<View>();
+
+    /** Раскрытая карточка выше, чтобы низ кнопок оставался внутри скругления. */
+    private static void hookRowHeight(ClassLoader loader, String name) {
+        try {
+            Class<?> clazz = XposedHelpers.findClass(name, loader);
+            XposedBridge.hookAllMethods(clazz, "getIntrinsicHeight", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.getResult() instanceof Integer) || !(param.thisObject instanceof View)) {
+                            return;
+                        }
+                        View view = (View) param.thisObject;
+                        int extra = need(view);
+                        if (extra <= 0) {
+                            return;
+                        }
+                        param.setResult(Integer.valueOf(((Integer) param.getResult()).intValue() + extra));
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean expanded(Object row) {
+        try {
+            Object value = XposedHelpers.callMethod(row, "isExpanded");
+            if (value instanceof Boolean) {
+                return ((Boolean) value).booleanValue();
+            }
+        } catch (Throwable ignored) {
+        }
+        if (row instanceof View) {
+            return ((View) row).getHeight() > px((View) row, 90);
+        }
+        return false;
+    }
+
+    private static int cardExtra(View view) {
+        int mode = minDp();
+        if (mode >= 64) {
+            return px(view, 48);
+        }
+        if (mode >= 56) {
+            return px(view, 36);
+        }
+        if (mode >= 48) {
+            return px(view, 28);
+        }
+        return 0;
+    }
+
+    private static int cachedMode = -1;
+    private static int cachedSp = Integer.MIN_VALUE;
+    private static boolean cachedLight = true;
+    private static long cachedAt;
+
+    private static void readPrefs() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (cachedMode >= 0 && now - cachedAt < 1500L) {
+            return;
+        }
+        cachedAt = now;
+        countPrefs();
+        cachedMode = parse(flag("ntf_action_dp", "48"), 48);
+        cachedSp = parse(flag("ntf_action_sp", "0"), 0);
+        cachedLight = !"full".equals(flag("ntf_action_pace", "light"));
+    }
+
+    /** Лёгкий режим — пропуски ради шторки. Полный — каждая карточка, без этих пропусков. */
+    private static boolean lightPace() {
+        readPrefs();
+        return cachedLight;
     }
 
     private static int parse(String raw, int fallback) {
@@ -565,16 +668,73 @@ public final class ActionSize {
         }
     }
 
-    private static int px(View view, int dp) {
-        return px(view.getResources(), dp);
+    private static int textSp() {
+        readPrefs();
+        return cachedSp;
     }
 
-    private static int px(Resources resources, int dp) {
-        if (dp <= 0 || resources == null) {
+    private static void raise(View view, String field, int want) {
+        try {
+            java.lang.reflect.Field found = null;
+            Class<?> type = view.getClass();
+            while (type != null && found == null) {
+                try {
+                    found = type.getDeclaredField(field);
+                } catch (Throwable ignored) {
+                    type = type.getSuperclass();
+                }
+            }
+            if (found == null) {
+                return;
+            }
+            found.setAccessible(true);
+            if (found.getInt(view) != want) {
+                found.setInt(view, want);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static int targetDp() {
+        int mode = minDp();
+        if (mode >= 64) {
+            return 56;
+        }
+        if (mode >= 56) {
+            return 48;
+        }
+        if (mode > 0) {
+            return 40;
+        }
+        return 0;
+    }
+
+    /** Насколько карточка подрастает снизу, чтобы выбранный размер вообще поместился. */
+    private static int padDp() {
+        int mode = minDp();
+        if (mode >= 64) {
+            return 24;
+        }
+        if (mode >= 56) {
+            return 14;
+        }
+        if (mode > 0) {
+            return 6;
+        }
+        return 0;
+    }
+
+    private static int minDp() {
+        readPrefs();
+        return cachedMode;
+    }
+
+    private static int px(View view, int dp) {
+        if (dp <= 0) {
             return 0;
         }
         return Math.round(TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, dp, resources.getDisplayMetrics()));
+                TypedValue.COMPLEX_UNIT_DIP, dp, view.getResources().getDisplayMetrics()));
     }
 
     private static String flag(String key, String fallback) {
@@ -599,10 +759,104 @@ public final class ActionSize {
         return fallback;
     }
 
-    private static final class Hit {
-        View target;
-        float downX;
-        float downY;
-        boolean claimed;
+    /** Счётчик только для лога. На размер кнопок не влияет. Строка раз в 2 секунды, не на каждый вызов. */
+    private static long cLayout;
+    private static long cSpread;
+    private static long cSkip;
+    private static long cLoc;
+    private static long cText;
+    private static long cMeasure;
+    private static long cPlace;
+    private static long cPad;
+    private static long cCall;
+    private static long cPrefs;
+    private static long snapLayout;
+    private static long snapSpread;
+    private static long snapSkip;
+    private static long snapLoc;
+    private static long snapText;
+    private static long snapMeasure;
+    private static long snapPlace;
+    private static long snapPad;
+    private static long snapCall;
+    private static long snapPrefs;
+    private static long lastCountLog;
+
+    private static void countLayout() {
+        cLayout++;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastCountLog < 2000L) {
+            return;
+        }
+        lastCountLog = now;
+        long dLayout = cLayout - snapLayout;
+        long dSpread = cSpread - snapSpread;
+        long dSkip = cSkip - snapSkip;
+        long dLoc = cLoc - snapLoc;
+        long dText = cText - snapText;
+        long dMeasure = cMeasure - snapMeasure;
+        long dPlace = cPlace - snapPlace;
+        long dPad = cPad - snapPad;
+        long dCall = cCall - snapCall;
+        long dPrefs = cPrefs - snapPrefs;
+        snapLayout = cLayout;
+        snapSpread = cSpread;
+        snapSkip = cSkip;
+        snapLoc = cLoc;
+        snapText = cText;
+        snapMeasure = cMeasure;
+        snapPlace = cPlace;
+        snapPad = cPad;
+        snapCall = cCall;
+        snapPrefs = cPrefs;
+        if (dLayout + dSpread + dPad == 0L) {
+            return;
+        }
+        XposedBridge.log("SettingsPlus: счётчик 2с layout=" + dLayout
+                + " spread=" + dSpread
+                + " skip=" + dSkip
+                + " экран=" + dLoc
+                + " текст=" + dText
+                + " measure=" + dMeasure
+                + " place=" + dPlace
+                + " pad=" + dPad
+                + " звонок=" + dCall
+                + " prefs=" + dPrefs);
+    }
+
+    private static void countSpread() {
+        cSpread++;
+    }
+
+    private static void countSkip() {
+        cSkip++;
+    }
+
+    private static void countLoc() {
+        cLoc++;
+    }
+
+    private static void countText() {
+        cText++;
+    }
+
+    private static void countMeasure() {
+        cMeasure++;
+    }
+
+    private static void countPlace() {
+        cPlace++;
+    }
+
+    private static void countPad() {
+        cPad++;
+    }
+
+    private static void countCall() {
+        cCall++;
+    }
+
+    private static void countPrefs() {
+        cPrefs++;
     }
 }
