@@ -120,7 +120,7 @@ public final class AirplaneGuard {
         }
         final Activity activity = activityOf(context);
         Context source = context != null ? context : activity;
-        if (!confirmOn(source)) {
+        if (!confirmOn(source, kind)) {
             if (kind == Kind.AIR && enabling && source != null) {
                 applyRadios(source, prefOn(source, "air_cell"), prefOn(source, "air_wifi"), prefOn(source, "air_bt"), prefOn(source, "air_nfc"));
                 syncNfc(source);
@@ -634,8 +634,22 @@ public final class AirplaneGuard {
         return null;
     }
 
-    /** Пустое значение и «1» — диалоги включены. «0» — отключены. Один ключ на все пять переключателей. */
-    private static boolean confirmOn(Context context) {
+    /** Пустое значение берёт общий тумблер. «0» — этот пункт не спрашивает. */
+    private static boolean confirmOn(Context context, Kind kind) {
+        String key = "confirm_air";
+        if (kind == Kind.WIFI) {
+            key = "confirm_wifi";
+        } else if (kind == Kind.BT) {
+            key = "confirm_bt";
+        } else if (kind == Kind.GPS) {
+            key = "confirm_gps";
+        } else if (kind == Kind.NFC) {
+            key = "confirm_nfc";
+        }
+        String own = readPref(context, key);
+        if (own != null && own.length() > 0) {
+            return !"0".equals(own);
+        }
         String value = readPref(context, "airplane_confirm");
         return value == null || value.length() == 0 || !"0".equals(value);
     }

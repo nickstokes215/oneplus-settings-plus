@@ -323,6 +323,9 @@ public final class AodFace {
             filter.addAction(CallWatch.ACTION);
             filter.addAction(SmsWatch.ACTION);
             filter.addAction(MailWatch.ACTION);
+            filter.addAction(Intent.ACTION_TIME_TICK);
+            filter.addAction(Intent.ACTION_TIME_CHANGED);
+            filter.addAction(Intent.ACTION_DATE_CHANGED);
             if (Build.VERSION.SDK_INT >= 33) {
                 app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
             } else {
@@ -371,7 +374,9 @@ public final class AodFace {
         boolean ongoing = (n.flags & Notification.FLAG_ONGOING_EVENT) != 0;
         note.gmail = "com.google.android.gm".equals(note.pkg) && !ongoing && !gmailQuiet;
         note.profi = "com.lonelycatgames.PM".equals(note.pkg) && !ongoing && !profiQuiet;
-        if (note.gmail || note.profi) {
+        String tgPkg = flag("aod_tg_pkg", "ir.p2021.telegraph");
+        note.tg = tgPkg.length() > 0 && tgPkg.equals(note.pkg) && !ongoing;
+        if (note.gmail || note.profi || note.tg) {
             note.sms = false;
         }
         CharSequence title = n.extras == null ? null : n.extras.getCharSequence(Notification.EXTRA_TITLE);
@@ -442,13 +447,26 @@ public final class AodFace {
             return false;
         }
         if (Notification.CATEGORY_MESSAGE.equals(n.category)) {
-            return true;
+            return smsApp(sbn.getPackageName());
         }
         String channel = n.getChannelId() == null ? "" : n.getChannelId().toLowerCase(Locale.ROOT);
-        if (channel.contains("sms") || channel.contains("mms") || channel.contains("message")) {
-            return true;
+        if (channel.contains("sms") || channel.contains("mms")) {
+            return smsApp(sbn.getPackageName());
         }
         return false;
+    }
+
+    /** Кольцо SMS только у приложения сообщений, не у мессенджеров. */
+    private static boolean smsApp(String pkg) {
+        if (pkg == null) {
+            return false;
+        }
+        return "com.android.mms".equals(pkg)
+                || "com.google.android.apps.messaging".equals(pkg)
+                || "com.android.messaging".equals(pkg)
+                || pkg.contains("oplus.mms")
+                || pkg.contains("coloros.mms")
+                || pkg.contains("oneplus.mms");
     }
 
     private static boolean skipped(String pkg) {
@@ -502,11 +520,12 @@ public final class AodFace {
         boolean smsOn = "1".equals(flag("aod_sms", "0"));
         boolean gmailOn = "1".equals(flag("aod_gmail", "0"));
         boolean profiOn = "1".equals(flag("aod_profi", "0"));
+        boolean tgOn = "1".equals(flag("aod_tg", "0"));
         if (!ambient(view)) {
             undim();
             return;
         }
-        if (modeCal == 0 && modeNotes == 0 && !ringOn && !smsOn && !gmailOn && !profiOn) {
+        if (modeCal == 0 && modeNotes == 0 && !ringOn && !smsOn && !gmailOn && !profiOn && !tgOn) {
             undim();
             return;
         }
@@ -541,7 +560,12 @@ public final class AodFace {
             }
             canvas.restore();
             rings(view, canvas, ringOn && hasMissed(), smsOn && hasSms(),
-                    gmailOn && hasMail(true), profiOn && hasMail(false));
+                    gmailOn && hasMail(true), profiOn && hasMail(false), tgOn && hasTg());
+            if ("1".equals(flag("aod_ring_hide", "0"))
+                    && ((ringOn && hasMissed()) || (smsOn && hasSms()) || (gmailOn && hasMail(true))
+                    || (profiOn && hasMail(false)) || (tgOn && hasTg()))) {
+                hideNotifStrip(view);
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -552,6 +576,14 @@ public final class AodFace {
     private static boolean ambient(View view) {
         if (view == null || !view.isShown()) {
             return false;
+        }
+        String own = "";
+        try {
+            own = view.getClass().getName().toLowerCase(Locale.ROOT);
+        } catch (Throwable ignored) {
+        }
+        if ((own.contains("aod") || own.contains("doze") || own.contains("dream")) && view.isAttachedToWindow()) {
+            return true;
         }
         int state = -1;
         try {
@@ -802,15 +834,15 @@ public final class AodFace {
             return;
         }
         String style = flag("aod_grid_style", "full");
-        boolean weekOnly = "week".equals(style);
-        boolean dots = "dots".equals(style);
+        boolean weekOnly = "week".equals(style) || "row".equals(style);
         boolean round = "round".equals(style);
-        boolean cross = "cross".equals(style);
-        boolean solo = "solo".equals(style);
         boolean frame = "frame".equals(style);
         boolean mono = "mono".equals(style);
         boolean work = "work".equals(style);
-        boolean noHead = "nohead".equals(style) || weekOnly;
+        boolean noHead = "nohead".equals(style) || weekOnly || "ticks".equals(style) || "meter".equals(style) || "solo".equals(style);
+        if ("tight".equals(style)) {
+            gapY = gapY * 0.45f;
+        }
         String[] heads = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
         float left = blockCx - span / 2f;
         int lift = liftDp();
@@ -824,6 +856,13 @@ public final class AodFace {
                 }
                 PAINT.setColor(mono || i < 5 ? 0xFFB0B0B0 : 0xFF7EB6FF);
                 canvas.drawText(heads[i], left + (cell + colGap) * i + cell / 2f, headY, PAINT);
+            }
+            if ("bar".equals(style)) {
+                PAINT.setStyle(Paint.Style.FILL);
+                PAINT.setColor(0xFF3DA5FF);
+                float thick = Math.max(2f, dp(view, 2));
+                float barY = headY + dp(view, 3);
+                canvas.drawRect(left, barY, left + span, barY + thick, PAINT);
             }
         }
         Calendar cursor = (Calendar) now.clone();
@@ -843,6 +882,10 @@ public final class AodFace {
         float gridTop = noHead ? y + dp(view, 4) : headY + dp(view, 8);
         String todayMode = flag("aod_today", "ring");
         int rows = weekOnly ? 1 : (lead + days - 1) / 7 + 1;
+        if ("ticks".equals(style) || "meter".equals(style)) {
+            drawScale(view, canvas, style, left, gridTop, span, today, days);
+            return;
+        }
         for (int day = 1; day <= days; day++) {
             int index = lead + day - 1;
             int col = index % 7;
@@ -850,10 +893,11 @@ public final class AodFace {
             if (weekOnly && row != todayRow) {
                 continue;
             }
-            if (work && col >= 5) {
+            if ("two".equals(style) && row != todayRow && row != todayRow + 1) {
                 continue;
             }
-            if (solo && day != today) {
+            int look = dayLook(style, day, today, col, row, todayCol, todayRow, days);
+            if (look == 0) {
                 continue;
             }
             int drawRow = weekOnly ? 0 : row;
@@ -861,10 +905,18 @@ public final class AodFace {
             float rowTop = gridTop + drawRow * (box + gapY);
             float mid = rowTop + box / 2f;
             String text = Integer.toString(day);
-            boolean onCross = row == todayRow || col == todayCol;
-            boolean number = !dots || day == today || col >= 5;
-            if (cross) {
-                number = onCross;
+            boolean number = look != 2;
+            if ("iso".equals(style) && col == 0) {
+                PAINT.setTextAlign(Paint.Align.RIGHT);
+                PAINT.setColor(0xFF8A8A8A);
+                PAINT.setTextSize(daySp * 0.7f);
+                int weekNum = cursor.get(Calendar.WEEK_OF_YEAR);
+                cursor.set(Calendar.DAY_OF_MONTH, day);
+                weekNum = cursor.get(Calendar.WEEK_OF_YEAR);
+                cursor.set(Calendar.DAY_OF_MONTH, 1);
+                canvas.drawText(Integer.toString(weekNum), left - dp(view, 2), mid, PAINT);
+                PAINT.setTextAlign(Paint.Align.CENTER);
+                PAINT.setTextSize(daySp);
             }
             if (border || round) {
                 PAINT.setStyle(Paint.Style.STROKE);
@@ -917,10 +969,23 @@ public final class AodFace {
             } else {
                 PAINT.setStyle(Paint.Style.FILL);
                 PAINT.setColor(!mono && col >= 5 ? 0xFF9BB8DD : Color.WHITE);
+                if ("sunday".equals(style)) {
+                    PAINT.setColor(col == 6 ? 0xFF7EB6FF : Color.WHITE);
+                }
             }
             PAINT.setFakeBoldText(boldDays || day == today);
             if (lightDays && day != today) {
                 PAINT.setFakeBoldText(false);
+            }
+            if (look == 3) {
+                PAINT.setAlpha(90);
+            }
+            if (look == 4) {
+                PAINT.setTextSize(daySp * 1.45f);
+            }
+            if ("hollow".equals(style) && day != today) {
+                PAINT.setStyle(Paint.Style.STROKE);
+                PAINT.setStrokeWidth(Math.max(1f, dp(view, 1)));
             }
             if (number) {
                 float cy = centerNum ? digitBaseline(text, mid) : rowTop + daySp * 0.8f;
@@ -930,10 +995,25 @@ public final class AodFace {
                     PAINT.setColor(0xFF3DA5FF);
                     canvas.drawCircle(cx, rowTop + box - dp(view, 3), Math.max(1.5f, dp(view, 2)), PAINT);
                 }
-            } else if (!solo && !work) {
+            } else {
                 PAINT.setStyle(Paint.Style.FILL);
                 canvas.drawCircle(cx, mid, Math.max(1.5f, dp(view, 2)), PAINT);
             }
+            if ("lines".equals(style) && col == 6) {
+                PAINT.setStyle(Paint.Style.STROKE);
+                PAINT.setStrokeWidth(Math.max(1f, dp(view, 1)));
+                PAINT.setColor(0x44FFFFFF);
+                canvas.drawLine(left, rowTop + box, left + span, rowTop + box, PAINT);
+            }
+            if ("spine".equals(style) && col == todayCol) {
+                PAINT.setStyle(Paint.Style.STROKE);
+                PAINT.setStrokeWidth(Math.max(1f, dp(view, 1)));
+                PAINT.setColor(0x553DA5FF);
+                canvas.drawLine(cx, rowTop, cx, rowTop + box, PAINT);
+            }
+            PAINT.setAlpha(255);
+            PAINT.setTextSize(daySp);
+            PAINT.setStyle(Paint.Style.FILL);
         }
         if (frame) {
             float bottom = gridTop + rows * box + Math.max(0, rows - 1) * gapY;
@@ -1075,6 +1155,68 @@ public final class AodFace {
         return broadcastMissed;
     }
 
+    /** 0 скрыть, 1 число, 2 точка, 3 тусклое число, 4 крупное число. */
+    private static int dayLook(String style, int day, int today, int col, int row, int todayCol, int todayRow, int days) {
+        boolean todayIs = day == today;
+        if ("solo".equals(style)) {
+            return todayIs ? 1 : 0;
+        }
+        if ("work".equals(style) && col >= 5) {
+            return 0;
+        }
+        if ("wend".equals(style) && col < 5 && !todayIs) {
+            return 0;
+        }
+        if ("corners".equals(style)) {
+            boolean edge = day == 1 || day == days || (row == 0 && col == 6);
+            return edge || todayIs ? 1 : 0;
+        }
+        if ("plus".equals(style)) {
+            return Math.abs(row - todayRow) + Math.abs(col - todayCol) <= 1 ? 1 : 0;
+        }
+        if ("near".equals(style)) {
+            return Math.abs(day - today) <= 2 ? 1 : 2;
+        }
+        if ("dots".equals(style)) {
+            return todayIs || col >= 5 ? 1 : 2;
+        }
+        if ("cross".equals(style)) {
+            return row == todayRow || col == todayCol ? 1 : 2;
+        }
+        if ("col".equals(style)) {
+            return col == todayCol ? 1 : 2;
+        }
+        if ("past".equals(style)) {
+            return day < today ? 3 : 1;
+        }
+        if ("fade".equals(style)) {
+            return day > today ? 3 : 1;
+        }
+        if ("quiet".equals(style)) {
+            return todayIs ? 4 : 3;
+        }
+        if ("big".equals(style)) {
+            return todayIs ? 4 : 1;
+        }
+        return 1;
+    }
+
+    private static void drawScale(View view, Canvas canvas, String style, float left, float top, float span, int today, int days) {
+        PAINT.setStyle(Paint.Style.FILL);
+        PAINT.setColor(0xFF3A3A3A);
+        float h = dp(view, 8);
+        canvas.drawRoundRect(left, top, left + span, top + h, h, h, PAINT);
+        float mark = span * Math.max(1, today) / Math.max(1, days);
+        PAINT.setColor(0xFF3DA5FF);
+        canvas.drawRoundRect(left, top, left + mark, top + h, h, h, PAINT);
+        PAINT.setColor(Color.WHITE);
+        PAINT.setTextAlign(Paint.Align.CENTER);
+        PAINT.setTextSize(sp(view, 14));
+        String text = "ticks".equals(style) ? Integer.toString(today) : today + " / " + days;
+        canvas.drawText(text, left + span / 2f, top + h + sp(view, 16), PAINT);
+        PAINT.setStyle(Paint.Style.FILL);
+    }
+
     /** Базовая линия, при которой чернила цифры стоят в середине квадрата клетки. */
     private static float digitBaseline(String text, float mid) {
         android.graphics.Rect box = new android.graphics.Rect();
@@ -1102,6 +1244,42 @@ public final class AodFace {
         return false;
     }
 
+    private static boolean hasTg() {
+        for (Note note : NOTES.values()) {
+            if (note.tg) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void hideNotifStrip(View view) {
+        if (!(view instanceof ViewGroup)) {
+            return;
+        }
+        walkStrip((ViewGroup) view);
+    }
+
+    private static void walkStrip(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            String blob = child.getClass().getName().toLowerCase(Locale.ROOT);
+            try {
+                if (child.getId() != View.NO_ID) {
+                    blob = blob + " " + child.getResources().getResourceEntryName(child.getId()).toLowerCase(Locale.ROOT);
+                }
+            } catch (Throwable ignored) {
+            }
+            boolean note = blob.contains("notification") || blob.contains("notif") || blob.contains("aodicon");
+            if (note && !(child instanceof TextView)) {
+                dim(child);
+            }
+            if (child instanceof ViewGroup && !(child instanceof TextView)) {
+                walkStrip((ViewGroup) child);
+            }
+        }
+    }
+
     private static void dropMail(String pkg) {
         if (pkg == null) {
             return;
@@ -1109,7 +1287,8 @@ public final class AodFace {
         java.util.ArrayList<String> drop = new java.util.ArrayList<String>();
         for (java.util.Map.Entry<String, Note> entry : NOTES.entrySet()) {
             Note note = entry.getValue();
-            if (pkg.equals(note.pkg) || (note.gmail && pkg.contains("gm")) || (note.profi && pkg.contains("lonelycatgames"))) {
+            if (pkg.equals(note.pkg) || (note.gmail && pkg.contains("gm")) || (note.profi && pkg.contains("lonelycatgames"))
+                    || (note.tg && pkg.equals(note.pkg))) {
                 drop.add(entry.getKey());
             }
         }
@@ -1231,11 +1410,11 @@ public final class AodFace {
     }
 
     /**
-     * Кольца вокруг выреза, одно внутри другого. Каждое своего цвета и своего радиуса.
-     * Делить круг пополам нельзя: так не видно, какое уведомление своё.
+     * Кольца вокруг выреза. «Друг за другом» ставит их одно внутри другого.
+     * «Долями» делит один круг на дуги, если уведомлений несколько.
      */
-    private static void rings(View view, Canvas canvas, boolean call, boolean sms, boolean gmail, boolean profi) {
-        if (!call && !sms && !gmail && !profi) {
+    private static void rings(View view, Canvas canvas, boolean call, boolean sms, boolean gmail, boolean profi, boolean tg) {
+        if (!call && !sms && !gmail && !profi && !tg) {
             return;
         }
         float cx = view.getWidth() / 2f;
@@ -1260,9 +1439,9 @@ public final class AodFace {
             }
         } catch (Throwable ignored) {
         }
-        int[] colors = new int[4];
-        float[] extras = new float[4];
-        float[] thicks = new float[4];
+        int[] colors = new int[5];
+        float[] extras = new float[5];
+        float[] thicks = new float[5];
         int n = 0;
         if (call) {
             colors[n] = 0xFF3DA5FF;
@@ -1288,19 +1467,44 @@ public final class AodFace {
             thicks[n] = dp(view, ringDp("aod_profi_th", 4));
             n++;
         }
+        if (tg) {
+            colors[n] = 0xFFF5C518;
+            extras[n] = dp(view, ringDp("aod_tg_out", 40));
+            thicks[n] = dp(view, ringDp("aod_tg_th", 4));
+            n++;
+        }
         PAINT.setStyle(Paint.Style.STROKE);
         PAINT.setAntiAlias(true);
-        float prev = hole;
-        for (int i = 0; i < n; i++) {
-            float radius = hole + thicks[i] / 2f + extras[i];
-            float min = prev + thicks[i] / 2f + dp(view, 3);
-            if (radius < min) {
-                radius = min;
+        boolean split = "split".equals(flag("aod_ring_mode", "nest")) && n > 1;
+        if (split) {
+            float radius = hole + thicks[0] / 2f + extras[0];
+            for (int i = 1; i < n; i++) {
+                float next = hole + thicks[i] / 2f + extras[i];
+                if (next > radius) {
+                    radius = next;
+                }
             }
-            PAINT.setStrokeWidth(thicks[i]);
-            PAINT.setColor(colors[i]);
-            canvas.drawCircle(cx, cy, radius, PAINT);
-            prev = radius + thicks[i] / 2f;
+            float sweep = 360f / n;
+            for (int i = 0; i < n; i++) {
+                PAINT.setStrokeWidth(thicks[i]);
+                PAINT.setColor(colors[i]);
+                android.graphics.RectF oval = new android.graphics.RectF(
+                        cx - radius, cy - radius, cx + radius, cy + radius);
+                canvas.drawArc(oval, -90f + sweep * i, sweep - 4f, false, PAINT);
+            }
+        } else {
+            float prev = hole;
+            for (int i = 0; i < n; i++) {
+                float radius = hole + thicks[i] / 2f + extras[i];
+                float min = prev + thicks[i] / 2f + dp(view, 3);
+                if (radius < min) {
+                    radius = min;
+                }
+                PAINT.setStrokeWidth(thicks[i]);
+                PAINT.setColor(colors[i]);
+                canvas.drawCircle(cx, cy, radius, PAINT);
+                prev = radius + thicks[i] / 2f;
+            }
         }
         PAINT.setStyle(Paint.Style.FILL);
     }
@@ -1390,8 +1594,8 @@ public final class AodFace {
     private static float scaleOf() {
         try {
             int raw = Integer.parseInt(flag("aod_cal_scale", "60"));
-            if (raw < 40) {
-                raw = 40;
+            if (raw < 24) {
+                raw = 24;
             }
             if (raw > 200) {
                 raw = 200;
@@ -1471,6 +1675,18 @@ public final class AodFace {
             top = view.getHeight() * 0.62f + extra;
             if (mode("aod_notes") != 0) {
                 top = Math.max(top, notesBandBottom(view) + dp(view, 8) + extra);
+            }
+        } else if ("opp".equals(anchor)) {
+            float bottom = clockBottom(view);
+            float at = clockTop(view);
+            float mid = bottom > 0f && at >= 0f ? (bottom + at) / 2f : bottom;
+            if (mid <= 0f) {
+                mid = h * 0.32f;
+            }
+            if (mid > h * 0.45f) {
+                top = dp(view, 28) + extra;
+            } else {
+                top = Math.max(dp(view, 28), h - block - dp(view, 36));
             }
         } else {
             top = clockBottom(view);
@@ -1678,8 +1894,12 @@ public final class AodFace {
                 host.invalidate();
                 String pattern = flag("aod_time_pat", "HH:mm");
                 boolean seconds = pattern.indexOf('s') >= 0 || pattern.indexOf('S') >= 0;
-                // Реже минуты: иначе календарь пропадает до следующего тика, если один кадр решили что экран включён.
-                host.postDelayed(this, seconds && mode("aod_cal") != 0 ? 1000L : 3000L);
+                long now = System.currentTimeMillis();
+                long delay = seconds ? 1000L : (60000L - (now % 60000L)) + 120L;
+                if (delay < 400L) {
+                    delay = 400L;
+                }
+                host.postDelayed(this, delay);
             }
         };
         view.setTag(TICK, tick);
@@ -1860,6 +2080,7 @@ public final class AodFace {
         boolean sms;
         boolean gmail;
         boolean profi;
+        boolean tg;
         boolean summary;
     }
 

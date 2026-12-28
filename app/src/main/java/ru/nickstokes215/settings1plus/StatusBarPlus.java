@@ -90,6 +90,17 @@ public final class StatusBarPlus {
                 }
             }
         });
+        XposedBridge.hookAllMethods(TextView.class, "setText", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                try {
+                    if (param.args != null && param.args.length > 0 && param.args[0] instanceof CharSequence) {
+                        LockFace.noteTemp(param.args[0].toString());
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        });
         MAIN.post(TICK);
         XposedBridge.log("SettingsPlus: статус-бар слушается");
     }
@@ -109,6 +120,10 @@ public final class StatusBarPlus {
             } catch (Throwable ignored) {
             }
             MAIN.postDelayed(this, 400L);
+            try {
+                VpnToast.tick(frontContext());
+            } catch (Throwable ignored) {
+            }
         }
     };
 
@@ -176,7 +191,11 @@ public final class StatusBarPlus {
         String scaleKey = group.getClass().getName().toLowerCase(java.util.Locale.ROOT).contains("notif")
                 ? "sb_note_scale" : "sb_sys_scale";
         float scale = pct(flag(scaleKey, "100"));
-        boolean two = "1".equals(flag("sb_two", "0"));
+        String twoWhat = flag("sb_two_what", "both");
+        boolean twoMaster = "1".equals(flag("sb_two", "0"));
+        boolean notif = scaleKey.equals("sb_note_scale");
+        boolean two = twoMaster && (notif ? !"icons".equals(twoWhat) : !"notes".equals(twoWhat));
+        int gap = gapOf(notif ? "sb_note_gap" : "sb_sys_gap");
         boolean keep = !"0".equals(flag("sb_keep_ends", "1"));
         int shown = 0;
         for (int i = 0; i < group.getChildCount(); i++) {
@@ -205,14 +224,37 @@ public final class StatusBarPlus {
             if (!two || h < 8f) {
                 child.setTranslationY(0f);
             } else {
-                String row = rowOf(slot, seen < half);
+                boolean upper;
+                if (notif && "odd".equals(flag("sb_note_order", "seq"))) {
+                    upper = seen % 2 == 0;
+                } else {
+                    upper = seen < half;
+                }
+                String row = rowOf(slot, upper);
                 float shift = "2".equals(row) ? h * 0.22f : -h * 0.18f;
                 child.setTranslationY(shift);
             }
+            float dx = notif ? seen * dp(group, gap) : -(Math.max(0, shown - 1 - seen)) * dp(group, gap);
+            child.setTranslationX(dx);
             if (child instanceof ImageView) {
                 gps((ImageView) child);
             }
             seen++;
+        }
+    }
+
+    private static int gapOf(String key) {
+        try {
+            int raw = Integer.parseInt(flag(key, "0"));
+            if (raw < -16) {
+                return -16;
+            }
+            if (raw > 24) {
+                return 24;
+            }
+            return raw;
+        } catch (Throwable t) {
+            return 0;
         }
     }
 
@@ -258,6 +300,13 @@ public final class StatusBarPlus {
             return;
         }
         ViewGroup group = (ViewGroup) bar;
+        if (quietScreen(bar)) {
+            hideId(group, TAG);
+            hideId(group, WEATHER);
+            hideId(group, 0x51a71054);
+            hideId(group, 0x51a71055);
+            return;
+        }
         String op = "";
         String opMode = flag("sb_op", "off");
         if (!"off".equals(opMode)) {
@@ -274,8 +323,112 @@ public final class StatusBarPlus {
             weather = LockFace.temperature();
         }
         String opSide = "right".equals(flag("sb_op_side", "left")) ? "right" : "left";
-        placeLine(group, TAG, join(piece(op, opSide, "left"), piece(wifi, wifiMode, "left"), piece(weather, weatherMode, "left")), "left");
-        placeLine(group, WEATHER, join(piece(op, opSide, "right"), piece(wifi, wifiMode, "right"), piece(weather, weatherMode, "right")), "right");
+        String wifiSide = "right".equals(wifiMode) ? "right" : "left";
+        String weatherSide = "right".equals(weatherMode) ? "right" : "left";
+        String opRow = flag("sb_op_row", flag("sb_text_row", "1"));
+        String wifiRow = flag("sb_wifi_row", flag("sb_text_row", "1"));
+        boolean same = opSide.equals(wifiSide) && opRow.equals(wifiRow) && op.length() > 0 && wifi.length() > 0;
+        String left = "";
+        String right = "";
+        String left2 = "";
+        String right2 = "";
+        if (same) {
+            String joined = op + " | " + wifi;
+            if ("right".equals(opSide)) {
+                if ("2".equals(opRow)) {
+                    right2 = join(joined, weatherSide.equals("right") ? weather : "");
+                } else {
+                    right = join(joined, weatherSide.equals("right") ? weather : "");
+                }
+            } else if ("2".equals(opRow)) {
+                left2 = join(joined, weatherSide.equals("left") ? weather : "");
+            } else {
+                left = join(joined, weatherSide.equals("left") ? weather : "");
+            }
+            if (!weatherSide.equals(opSide)) {
+                if ("right".equals(weatherSide)) {
+                    right = join(right, weather);
+                } else {
+                    left = join(left, weather);
+                }
+            }
+        } else {
+            left = pieceRow(op, opSide, "left", opRow, "1");
+            right = pieceRow(op, opSide, "right", opRow, "1");
+            left2 = pieceRow(op, opSide, "left", opRow, "2");
+            right2 = pieceRow(op, opSide, "right", opRow, "2");
+            left = join(left, pieceRow(wifi, wifiSide, "left", wifiRow, "1"));
+            right = join(right, pieceRow(wifi, wifiSide, "right", wifiRow, "1"));
+            left2 = join(left2, pieceRow(wifi, wifiSide, "left", wifiRow, "2"));
+            right2 = join(right2, pieceRow(wifi, wifiSide, "right", wifiRow, "2"));
+            if ("left".equals(weatherSide)) {
+                if ("2".equals(flag("sb_text_row", "1"))) {
+                    left2 = join(left2, weather);
+                } else {
+                    left = join(left, weather);
+                }
+            } else if ("right".equals(weatherSide)) {
+                if ("2".equals(flag("sb_text_row", "1"))) {
+                    right2 = join(right2, weather);
+                } else {
+                    right = join(right, weather);
+                }
+            }
+        }
+        placeLine(group, TAG, left, "left", "1");
+        placeLine(group, WEATHER, right, "right", "1");
+        placeLine(group, 0x51a71054, left2, "left", "2");
+        placeLine(group, 0x51a71055, right2, "right", "2");
+    }
+
+    private static String pieceRow(String text, String side, String wantSide, String row, String wantRow) {
+        if (text == null || text.length() == 0) {
+            return "";
+        }
+        if (!wantSide.equals(side) || !wantRow.equals(row)) {
+            return "";
+        }
+        return text;
+    }
+
+    private static boolean quietScreen(View bar) {
+        try {
+            android.app.KeyguardManager km = (android.app.KeyguardManager) bar.getContext()
+                    .getSystemService(Context.KEYGUARD_SERVICE);
+            if (km != null && km.isKeyguardLocked()) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        View root = bar.getRootView();
+        return named(root, 0);
+    }
+
+    private static boolean named(View view, int depth) {
+        if (view == null || depth > 5) {
+            return false;
+        }
+        String name = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        if (name.contains("recents") || name.contains("overview")) {
+            return view.isShown();
+        }
+        if (view instanceof ViewGroup && depth < 3) {
+            ViewGroup group = (ViewGroup) view;
+            int n = Math.min(group.getChildCount(), 8);
+            for (int i = 0; i < n; i++) {
+                if (named(group.getChildAt(i), depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void hideId(ViewGroup group, int id) {
+        View line = group.findViewById(id);
+        if (line != null) {
+            line.setVisibility(View.GONE);
+        }
     }
 
     private static String piece(String text, String mode, String want) {
@@ -284,6 +437,10 @@ public final class StatusBarPlus {
         }
         String side = "right".equals(mode) ? "right" : "left";
         return want.equals(side) ? text : "";
+    }
+
+    private static String join(String a, String b) {
+        return join(a, b, "");
     }
 
     private static String join(String a, String b, String c) {
@@ -304,7 +461,7 @@ public final class StatusBarPlus {
         sb.append(part);
     }
 
-    private static void placeLine(ViewGroup group, int id, String text, String side) {
+    private static void placeLine(ViewGroup group, int id, String text, String side, String row) {
         TextView line = group.findViewById(id);
         if (text.length() == 0) {
             if (line != null) {
@@ -328,14 +485,14 @@ public final class StatusBarPlus {
         boolean right = "right".equals(side);
         float x = right ? group.getWidth() - line.getMeasuredWidth() - dp(group, 6) : dp(group, 6);
         float y = (group.getHeight() - line.getMeasuredHeight()) / 2f;
-        if ("2".equals(flag("sb_text_row", "1")) && "1".equals(flag("sb_two", "0"))) {
+        if ("2".equals(row) && "1".equals(flag("sb_two", "0"))) {
             y = group.getHeight() * 0.55f;
         }
         line.setX(Math.max(0f, x));
         line.setY(Math.max(0f, y));
     }
 
-    /** Имена активных операторов. Одна сим, вторая или обе через тильду. */
+    /** Имена активных операторов. Одна сим, вторая или обе через интерпункт. */
     static String operators(Context ctx, String mode) {
         try {
             SubscriptionManager sm = (SubscriptionManager) ctx.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
@@ -361,7 +518,7 @@ public final class StatusBarPlus {
             if (first.length() == 0) {
                 return second;
             }
-            return first + " ~ " + second;
+            return first + " • " + second;
         } catch (Throwable t) {
             return "";
         }
@@ -384,36 +541,22 @@ public final class StatusBarPlus {
         if (!(host instanceof ViewGroup)) {
             return;
         }
-        if (!"1".equals(flag("carrier_line", "0"))) {
-            View old = ((ViewGroup) host).findViewById(CARRIER);
-            if (old != null) {
-                ((ViewGroup) host).removeView(old);
+        View old = ((ViewGroup) host).findViewById(CARRIER);
+        if (old != null) {
+            ((ViewGroup) host).removeView(old);
+        }
+    }
+
+    private static Context frontContext() {
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            Object app = thread.getMethod("currentApplication").invoke(null);
+            if (app instanceof Context) {
+                return (Context) app;
             }
-            return;
+        } catch (Throwable ignored) {
         }
-        ViewGroup group = (ViewGroup) host;
-        int screen = group.getResources().getDisplayMetrics().heightPixels;
-        if (group.getHeight() < screen * 0.45f) {
-            return;
-        }
-        TextView line = group.findViewById(CARRIER);
-        if (line == null) {
-            line = new TextView(host.getContext());
-            line.setId(CARRIER);
-            line.setTextColor(Color.WHITE);
-            line.setGravity(Gravity.CENTER);
-            line.setClickable(false);
-            group.addView(line, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
-        line.setText(operators(host.getContext(), "both"));
-        line.setTextSize(TypedValue.COMPLEX_UNIT_SP, pctSp(flag("carrier_sp", "11")));
-        line.measure(View.MeasureSpec.makeMeasureSpec(group.getWidth(), View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.UNSPECIFIED);
-        float y = group.getHeight() - line.getMeasuredHeight() - dp(host, 8);
-        line.setX(0f);
-        line.setY(Math.max(0f, y));
-        line.setWidth(group.getWidth());
+        return null;
     }
 
     private static void gps(ImageView view) {
@@ -522,23 +665,66 @@ public final class StatusBarPlus {
     }
 
     private static String ssid(Context ctx) {
+        String name = directSsid(ctx);
+        if (name.length() > 0) {
+            return name;
+        }
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) {
+                return "";
+            }
+            android.net.Network net = cm.getActiveNetwork();
+            android.net.NetworkCapabilities caps = net == null ? null : cm.getNetworkCapabilities(net);
+            if (caps != null && caps.getTransportInfo() instanceof WifiInfo) {
+                name = clean(((WifiInfo) caps.getTransportInfo()).getSSID());
+                if (name.length() > 0) {
+                    return name;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private static String directSsid(Context ctx) {
         try {
             WifiManager wifi = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
             if (wifi == null) {
                 return "";
             }
             WifiInfo info = wifi.getConnectionInfo();
-            if (info == null || info.getSSID() == null) {
+            if (info == null) {
                 return "";
             }
-            String name = info.getSSID().replace("\"", "").trim();
-            if (name.length() == 0 || "<unknown ssid>".equals(name)) {
+            String name = clean(info.getSSID());
+            if (name.length() > 0) {
+                return name;
+            }
+            int id = info.getNetworkId();
+            java.util.List<android.net.wifi.WifiConfiguration> list = wifi.getConfiguredNetworks();
+            if (list == null) {
                 return "";
             }
-            return name;
-        } catch (Throwable t) {
+            for (int i = 0; i < list.size(); i++) {
+                if (list.get(i).networkId == id) {
+                    return clean(list.get(i).SSID);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private static String clean(String raw) {
+        if (raw == null) {
             return "";
         }
+        String name = raw.replace("\"", "").trim();
+        if (name.length() == 0 || "<unknown ssid>".equals(name) || name.startsWith("0x")) {
+            return "";
+        }
+        return name;
     }
 
     private static float pct(String raw) {

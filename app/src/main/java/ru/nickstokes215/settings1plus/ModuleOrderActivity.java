@@ -17,7 +17,7 @@ public final class ModuleOrderActivity extends Activity {
 
     private static final String KEY = "module_card_order";
     private static final String[] IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "lock", "shade", "cast", "side", "alias", "idle", "restart", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "theme", "launcher", "order"
     };
 
     private ScrollView scroll;
@@ -291,6 +291,9 @@ public final class ModuleOrderActivity extends Activity {
         if (raw.length() > 0 && raw.indexOf("restart") < 0) {
             placeAfter(order, "idle", "restart");
         }
+        if (raw.length() > 0 && raw.indexOf("vpn") < 0) {
+            placeAfter(order, "restart", "vpn");
+        }
         if (raw.length() > 0 && raw.indexOf("avatar") < 0) {
             placeAfter(order, "ticker", "avatar");
         }
@@ -329,7 +332,7 @@ public final class ModuleOrderActivity extends Activity {
     }
 
     private String nameOf(String id) {
-        if ("airplane".equals(id)) return "Подтверждение и Wi-Fi";
+        if ("airplane".equals(id)) return "Подтверждение";
         if ("system".equals(id)) return "Системные настройки";
         if ("icons".equals(id)) return "Пакет значков";
         if ("backup".equals(id)) return "Резервное копирование";
@@ -354,6 +357,7 @@ public final class ModuleOrderActivity extends Activity {
         if ("alias".equals(id)) return "Имена и значки";
         if ("idle".equals(id)) return "Простой приложений";
         if ("restart".equals(id)) return "Перезапуск приложения";
+        if ("vpn".equals(id)) return "Без VPN";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
         if ("order".equals(id)) return "Порядок разделов";

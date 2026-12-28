@@ -42,6 +42,7 @@ public final class NavKeys {
     private static int recentToken;
     private static boolean recentAte;
     private static long recentLast;
+    private static boolean replaying;
 
     private static final java.util.HashSet<Class<?>> HOOKED = new java.util.HashSet<Class<?>>();
 
@@ -231,7 +232,7 @@ public final class NavKeys {
     }
 
     private static void onInject(XC_MethodHook.MethodHookParam param) {
-        if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof KeyEvent)) {
+        if (replaying || param.args == null || param.args.length == 0 || !(param.args[0] instanceof KeyEvent)) {
             return;
         }
         KeyEvent event = (KeyEvent) param.args[0];
@@ -298,26 +299,45 @@ public final class NavKeys {
     }
 
     private static void replayHome() {
+        replaying = true;
         try {
-            if ("click".equals(homeVia) && homeMethod != null && homeReceiver != null) {
-                XposedBridge.invokeOriginalMethod(homeMethod, homeReceiver, new Object[0]);
-                return;
-            }
-            if (injectMethod == null || injectHost == null) {
-                return;
-            }
             long now = SystemClock.uptimeMillis();
             KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, HOME, 0, 0, -1, 0, 0, 0x101);
-            KeyEvent up = new KeyEvent(now, now, KeyEvent.ACTION_UP, HOME, 0, 0, -1, 0, 0, 0x101);
-            if (injectExtra >= 0) {
-                XposedBridge.invokeOriginalMethod(injectMethod, injectHost, new Object[]{down, injectMode, injectExtra});
-                XposedBridge.invokeOriginalMethod(injectMethod, injectHost, new Object[]{up, injectMode, injectExtra});
+            KeyEvent up = new KeyEvent(now, now + 30L, KeyEvent.ACTION_UP, HOME, 0, 0, -1, 0, 0, 0x101);
+            if (injectMethod != null && injectHost != null) {
+                if (injectExtra >= 0) {
+                    XposedBridge.invokeOriginalMethod(injectMethod, injectHost, new Object[]{down, injectMode, injectExtra});
+                    XposedBridge.invokeOriginalMethod(injectMethod, injectHost, new Object[]{up, injectMode, injectExtra});
+                } else {
+                    XposedBridge.invokeOriginalMethod(injectMethod, injectHost, new Object[]{down, injectMode});
+                    XposedBridge.invokeOriginalMethod(injectMethod, injectHost, new Object[]{up, injectMode});
+                }
+                return;
+            }
+            Class<?> manager = Class.forName("android.hardware.input.InputManager");
+            Object host = manager.getMethod("getInstance").invoke(null);
+            Method found = null;
+            Method[] methods = manager.getMethods();
+            for (int i = 0; i < methods.length; i++) {
+                if ("injectInputEvent".equals(methods[i].getName()) && methods[i].getParameterTypes().length >= 2) {
+                    found = methods[i];
+                    break;
+                }
+            }
+            if (found == null || host == null) {
+                return;
+            }
+            if (found.getParameterTypes().length >= 3) {
+                found.invoke(host, down, Integer.valueOf(0), Integer.valueOf(0));
+                found.invoke(host, up, Integer.valueOf(0), Integer.valueOf(0));
             } else {
-                XposedBridge.invokeOriginalMethod(injectMethod, injectHost, new Object[]{down, injectMode});
-                XposedBridge.invokeOriginalMethod(injectMethod, injectHost, new Object[]{up, injectMode});
+                found.invoke(host, down, Integer.valueOf(0));
+                found.invoke(host, up, Integer.valueOf(0));
             }
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: дом " + t.getClass().getSimpleName());
+        } finally {
+            replaying = false;
         }
     }
 

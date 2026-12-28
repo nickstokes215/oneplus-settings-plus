@@ -20,7 +20,8 @@ public final class Look {
     public static int paper = 0xFFFFFFFF;
     public static int ink = 0xFF111111;
     public static int mark = 0xFF2A1216;
-    public static int chip = 0xFF1A1A1A;
+    public static int chip = 0xFF2E2E2E;
+    public static android.graphics.Typeface face = android.graphics.Typeface.DEFAULT;
 
     private Look() {
     }
@@ -36,6 +37,18 @@ public final class Look {
         }
         light = useLight;
         accent = 0xFFEB0028;
+        String font = TargetStore.get(context, "theme_font", "system");
+        if ("serif".equals(font)) {
+            face = android.graphics.Typeface.SERIF;
+        } else if ("mono".equals(font)) {
+            face = android.graphics.Typeface.MONOSPACE;
+        } else if ("sans".equals(font)) {
+            face = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
+        } else if ("cond".equals(font)) {
+            face = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL);
+        } else {
+            face = android.graphics.Typeface.DEFAULT;
+        }
         if (useLight) {
             bg = 0xFFF4F4F4;
             card = 0xFFFFFFFF;
@@ -43,13 +56,13 @@ public final class Look {
             body = 0xFF3A3A3A;
             muted = 0xFF6A6A6A;
             field = 0xFFF7F7F7;
-            stroke = 0xFFE4E4E4;
-            line = 0xFFE6E6E6;
+            stroke = 0xFF8A8A8A;
+            line = 0xFFD0D0D0;
             onAccent = 0xFFFFFFFF;
             paper = 0xFFFFFFFF;
             ink = 0xFF111111;
             mark = 0xFFFFF1F1;
-            chip = 0xFFF0F0F0;
+            chip = 0xFFE6E6E6;
         } else {
             bg = 0xFF000000;
             card = 0xFF141414;
@@ -57,13 +70,13 @@ public final class Look {
             body = 0xFFB5B5B5;
             muted = 0xFF8A8A8A;
             field = 0xFF0C0C0C;
-            stroke = 0xFF2A2A2A;
-            line = 0xFF2A2A2A;
+            stroke = 0xFF6A6A6A;
+            line = 0xFF3A3A3A;
             onAccent = 0xFFFFFFFF;
             paper = 0xFFFFFFFF;
             ink = 0xFF111111;
             mark = 0xFF2A1216;
-            chip = 0xFF1A1A1A;
+            chip = 0xFF2E2E2E;
         }
     }
 }

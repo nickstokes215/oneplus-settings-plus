@@ -29,13 +29,21 @@ public final class RingLive {
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xCC000000);
+        root.setFitsSystemWindows(true);
         boolean profi = installed(activity, "com.lonelycatgames.PM");
         Stage stage = new Stage(activity, profi);
+        int stageH = Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.26f);
         root.addView(stage, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.1f));
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(dp(activity, 150), stageH)));
         ScrollView scroll = new ScrollView(activity);
         LinearLayout bars = new LinearLayout(activity);
         bars.setOrientation(LinearLayout.VERTICAL);
+        TextView caption = new TextView(activity);
+        caption.setText("Серый круг — вырез. Число — отступ линии от его края, в dp. Кнопка «Закрыть» закреплена внизу.");
+        caption.setTextColor(Color.WHITE);
+        caption.setTextSize(13);
+        caption.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 4));
+        bars.addView(caption);
         bars.addView(bar(activity, stage, "Отступ звонка от выреза", "aod_ring_out", 8, 0xFF3DA5FF, false));
         bars.addView(bar(activity, stage, "Толщина звонка", "aod_ring_th", 4, 0xFF3DA5FF, true));
         bars.addView(bar(activity, stage, "Отступ SMS от выреза", "aod_sms_out", 16, 0xFF3DDB7A, false));
@@ -46,6 +54,8 @@ public final class RingLive {
             bars.addView(bar(activity, stage, "Отступ ProfiMail от выреза", "aod_profi_out", 32, 0xFFA855F7, false));
             bars.addView(bar(activity, stage, "Толщина ProfiMail", "aod_profi_th", 4, 0xFFA855F7, true));
         }
+        bars.addView(bar(activity, stage, "Отступ Telegram от выреза", "aod_tg_out", 40, 0xFFF5C518, false));
+        bars.addView(bar(activity, stage, "Толщина Telegram", "aod_tg_th", 4, 0xFFF5C518, true));
         scroll.addView(bars);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -53,14 +63,17 @@ public final class RingLive {
         close.setText("Закрыть");
         close.setTextColor(Color.WHITE);
         close.setTextSize(18);
-        close.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 20));
+        close.setGravity(android.view.Gravity.CENTER);
+        int pad = dp(activity, 16);
+        close.setPadding(pad, pad, pad, pad + dp(activity, 12));
         close.setOnClickListener(v -> dialog.dismiss());
-        root.addView(close);
+        root.addView(close, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         dialog.setContentView(root);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+            dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
         }
         dialog.show();
     }
@@ -162,31 +175,77 @@ public final class RingLive {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0xFF2A2A2A);
             canvas.drawCircle(cx, cy, hole, paint);
-            int[] colors = {0xFF3DA5FF, 0xFF3DDB7A, 0xFFC026D3, 0xFFA855F7};
-            String[] outKeys = {"aod_ring_out", "aod_sms_out", "aod_gmail_out", "aod_profi_out"};
-            String[] thKeys = {"aod_ring_th", "aod_sms_th", "aod_gmail_th", "aod_profi_th"};
-            int[] outFb = {8, 16, 24, 32};
-            float prev = hole;
-            paint.setStyle(Paint.Style.STROKE);
-            int count = profi ? 4 : 3;
-            for (int i = 0; i < count; i++) {
-                float th = dp(activity, read(activity, thKeys[i], 4));
-                float extra = dp(activity, read(activity, outKeys[i], outFb[i]));
-                float radius = hole + th / 2f + extra;
-                float min = prev + th / 2f + dp(activity, 3);
-                if (i > 0 && radius < min) {
-                    radius = min;
-                }
-                paint.setStrokeWidth(th);
-                paint.setColor(colors[i]);
-                canvas.drawCircle(cx, cy, radius, paint);
-                prev = radius + th / 2f;
+            int count = profi ? 5 : 4;
+            int[] colors = new int[count];
+            String[] outKeys = new String[count];
+            String[] thKeys = new String[count];
+            int[] outFb = new int[count];
+            int n = 0;
+            colors[n] = 0xFF3DA5FF;
+            outKeys[n] = "aod_ring_out";
+            thKeys[n] = "aod_ring_th";
+            outFb[n] = 8;
+            n++;
+            colors[n] = 0xFF3DDB7A;
+            outKeys[n] = "aod_sms_out";
+            thKeys[n] = "aod_sms_th";
+            outFb[n] = 16;
+            n++;
+            colors[n] = 0xFFC026D3;
+            outKeys[n] = "aod_gmail_out";
+            thKeys[n] = "aod_gmail_th";
+            outFb[n] = 24;
+            n++;
+            if (profi) {
+                colors[n] = 0xFFA855F7;
+                outKeys[n] = "aod_profi_out";
+                thKeys[n] = "aod_profi_th";
+                outFb[n] = 32;
+                n++;
             }
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.WHITE);
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(dp(activity, 14));
-            canvas.drawText("Серый круг — вырез. Число — на сколько dp линия отходит от его края.", w / 2f, h * 0.72f, paint);
+            colors[n] = 0xFFF5C518;
+            outKeys[n] = "aod_tg_out";
+            thKeys[n] = "aod_tg_th";
+            outFb[n] = 40;
+            n++;
+            paint.setStyle(Paint.Style.STROKE);
+            boolean split = "split".equals(TargetStore.get(activity, "aod_ring_mode", "nest")) && n > 1;
+            if (split) {
+                float radius = hole;
+                float thick = dp(activity, 4);
+                for (int i = 0; i < n; i++) {
+                    float th = dp(activity, read(activity, thKeys[i], 4));
+                    float extra = dp(activity, read(activity, outKeys[i], outFb[i]));
+                    float next = hole + th / 2f + extra;
+                    if (next > radius) {
+                        radius = next;
+                        thick = th;
+                    }
+                }
+                float sweep = 360f / n;
+                paint.setStrokeWidth(thick);
+                for (int i = 0; i < n; i++) {
+                    paint.setColor(colors[i]);
+                    android.graphics.RectF oval = new android.graphics.RectF(
+                            cx - radius, cy - radius, cx + radius, cy + radius);
+                    canvas.drawArc(oval, -90f + sweep * i, sweep - 4f, false, paint);
+                }
+            } else {
+                float prev = hole;
+                for (int i = 0; i < n; i++) {
+                    float th = dp(activity, read(activity, thKeys[i], 4));
+                    float extra = dp(activity, read(activity, outKeys[i], outFb[i]));
+                    float radius = hole + th / 2f + extra;
+                    float min = prev + th / 2f + dp(activity, 3);
+                    if (i > 0 && radius < min) {
+                        radius = min;
+                    }
+                    paint.setStrokeWidth(th);
+                    paint.setColor(colors[i]);
+                    canvas.drawCircle(cx, cy, radius, paint);
+                    prev = radius + th / 2f;
+                }
+            }
         }
 
         private int dp(Activity activity, int value) {

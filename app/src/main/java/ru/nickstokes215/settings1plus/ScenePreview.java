@@ -172,7 +172,7 @@ public final class ScenePreview {
         if ("aodnotes".equals(kind)) return "На погашенном экране модуль рисует свой ряд значков поверх системного. Это дополнительный слой, не замена штатной полосы.";
         if ("status".equals(kind)) return "Значки полосы крупнее или мельче, в одну или две строки. Сбоку можно поставить оператора, сеть и градусы.";
         if ("nav".equals(kind)) return "Удержание «Недавние» и двойной тап «Домой». Пока выбрано «Ничего», кнопки системные.";
-        if ("lock".equals(kind)) return "Календарь на месяц или на год внизу блокировки. Имя Wi-Fi — под оператором или под полосой.";
+        if ("lock".equals(kind)) return "Календарь текущего месяца на блокировке. Его можно сдвинуть пальцем. Имя Wi-Fi — рядом с оператором, под ним или под полосой.";
         return "Схема того, что делает этот пункт. Это не скриншот системы.";
     }
 
@@ -346,7 +346,7 @@ public final class ScenePreview {
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setTextSize(sp(12));
             paint.setColor(0xFF7EB6FF);
-            canvas.drawText(phase < 0.5f ? "MTS" : "MTS ~ Yota  −3°", dp(12), h * 0.58f, paint);
+            canvas.drawText(phase < 0.5f ? "MTS" : "MTS • Yota | Wi-Fi  −3°", dp(12), h * 0.58f, paint);
             label(canvas, two ? "две строки и подписи" : "одна строка", w, h);
         }
 
@@ -369,23 +369,21 @@ public final class ScenePreview {
             paint.setColor(0xFF9A9A9A);
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setTextSize(sp(12));
-            canvas.drawText("MTS", dp(14), h * 0.16f, paint);
-            canvas.drawText(phase < 0.5f ? "Домашняя" : "", dp(14), h * 0.26f, paint);
+            canvas.drawText(phase < 0.5f ? "MTS   Домашняя" : "MTS", dp(14), h * 0.16f, paint);
+            if (phase >= 0.5f) {
+                canvas.drawText("Домашняя", dp(14), h * 0.26f, paint);
+            }
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setColor(Color.WHITE);
             paint.setTextSize(sp(11));
-            boolean year = phase >= 0.5f;
-            int cols = year ? 4 : 1;
-            float cell = dp(year ? 10 : 16);
-            float left = w / 2f - (cell * 7f * cols) / 2f;
-            for (int m = 0; m < cols; m++) {
-                for (int i = 0; i < 12; i++) {
-                    float x = left + m * cell * 7.4f + (i % 4) * cell;
-                    float y = h * 0.48f + (i / 4) * cell;
-                    canvas.drawText("·", x, y, paint);
-                }
+            float cell = dp(16);
+            float left = w / 2f - (cell * 7f) / 2f;
+            for (int i = 0; i < 28; i++) {
+                float x = left + (i % 7) * cell;
+                float y = h * 0.42f + (i / 7) * cell;
+                canvas.drawText(i == 14 ? "15" : "·", x, y, paint);
             }
-            label(canvas, year ? "год, 3×4" : "месяц и сеть под оператором", w, h);
+            label(canvas, phase < 0.5f ? "имя сети рядом" : "имя сети под оператором", w, h);
         }
 
         private void drawSystem(Canvas canvas, int w, int h, float phase) {

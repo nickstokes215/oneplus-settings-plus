@@ -221,10 +221,11 @@ public final class QsNamesActivity extends Activity {
         Button remove = new Button(this);
         remove.setAllCaps(false);
         remove.setText("Удалить пункт");
-        remove.setTextColor(Look.text);
+        remove.setTextColor(0xFFFFFFFF);
         GradientDrawable removeBg = new GradientDrawable();
-        removeBg.setColor(Look.chip);
+        removeBg.setColor(0xFF3D5A80);
         removeBg.setCornerRadius(dp(24));
+        removeBg.setStroke(dp(1), 0xFF8FB4D6);
         remove.setBackground(removeBg);
         remove.setOnClickListener(v -> {
             custom.remove(row);
