@@ -1,0 +1,1029 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Основано на KillAppNow, автор samahmed.
+ * https://github.com/samahmed/KillAppNow
+ * Лицензия оригинала: Mozilla Public License 2.0
+ * (third_party/KillAppNow/MPL-2.0.txt).
+ *
+ * Порт в «Настройки 1+». Оригинал вешает один хук на
+ * PhoneWindowManager.interceptKeyBeforeQueueing в процессе android
+ * и закрывает первый процесс с IMPORTANCE_FOREGROUND, если клавиша
+ * «Назад» удерживается дольше 300 мс.
+ * Здесь то же удержание, но контроллер не кэшируется: клавиша системного
+ * сервера, кнопка панели задач лаунчера и жест края живут отдельно
+ * и читают displayId того экрана, где палец нажат сейчас.
+ */
+package ru.nickstokes215.settings1plus;
+
+import android.app.ActivityManager;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.hardware.display.DisplayManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.view.Display;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.Toast;
+
+import java.lang.reflect.Method;
+import java.util.List;
+import java.util.Locale;
+import java.util.WeakHashMap;
+
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
+
+/** Удержание «Назад» закрывает приложение на сфокусированном экране. */
+public final class KillBack {
+
+    static final String KEY_ON = "kill_back";
+    static final String KEY_MS = "kill_back_ms";
+    static final String KEY_PKGS = "kill_back_pkgs";
+    private static final String ACTION = "ru.nickstokes215.settings1plus.action.KILL_BACK";
+    private static final String TAG = "SettingsPlus: назад";
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    private static boolean systemHooked;
+    private static boolean barsHooked;
+    private static boolean receiverOn;
+    private static Context systemContext;
+    private static int token;
+    private static int pendingDisplay = Display.INVALID_DISPLAY;
+    private static String pendingHook = "";
+    private static boolean keyHolding;
+    private static long lastKill;
+    private static final WeakHashMap<Object, float[]> finger = new WeakHashMap<Object, float[]>();
+
+    private KillBack() {
+    }
+
+    /** Процесс android: клавиша «Назад» и приём запроса с большого экрана. */
+    public static void installSystem(ClassLoader loader) {
+        if (systemHooked) {
+            return;
+        }
+        systemHooked = true;
+        systemContext = systemContext();
+        hookPolicy(loader, "com.android.server.policy.PhoneWindowManager");
+        hookPolicy(loader, "com.oplus.server.policy.OplusPhoneWindowManager");
+        hookPolicy(loader, "com.android.server.policy.OemPhoneWindowManager");
+        try {
+            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    Object result = param.getResult();
+                    if (result instanceof Class && policyName(((Class<?>) result).getName())) {
+                        hookPolicyClass((Class<?>) result);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " loadClass " + t.getClass().getSimpleName());
+        }
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                listen(systemContext);
+            }
+        });
+        XposedBridge.log(TAG + " системный сервер слушает клавишу, контекст="
+                + (systemContext == null ? "нет" : "есть"));
+    }
+
+    /** Интерфейс и лаунчер: панель задач, кнопки навигации, жест края. */
+    public static void installBars(ClassLoader loader) {
+        if (barsHooked) {
+            return;
+        }
+        barsHooked = true;
+        String[] names = {
+                "com.android.systemui.navigationbar.views.buttons.KeyButtonView",
+                "com.android.systemui.navigationbar.buttons.KeyButtonView",
+                "com.android.systemui.statusbar.policy.KeyButtonView",
+                "com.oplus.systemui.navigationbar.buttons.KeyButtonView",
+                "com.oplus.systemui.navigationbar.views.buttons.KeyButtonView",
+                "com.oplus.systemui.navigationbar.views.buttons.OplusKeyButtonView",
+                "com.android.systemui.navigationbar.gestural.EdgeBackGestureHandler",
+                "com.android.systemui.navigationbar.gestural.BackGestureHandler",
+                "com.oplus.systemui.navigationbar.gesture.OplusEdgeBackGestureHandler",
+                "com.oplus.systemui.navigationbar.gesture.sidegesture.OplusSideGestureDetector",
+                "com.android.launcher3.taskbar.TaskbarNavButtonController",
+                "com.android.launcher3.taskbar.NavbarButtonsViewController",
+                "com.android.launcher3.taskbar.TaskbarActivityContext",
+                "com.oplus.launcher.taskbar.OplusTaskbarNavButtonController",
+                "com.oplus.launcher3.taskbar.OplusTaskbarNavButtonController"
+        };
+        for (int i = 0; i < names.length; i++) {
+            try {
+                armClass(Class.forName(names[i], false, loader));
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            XposedBridge.hookAllMethods(View.class, "onTouchEvent", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    onViewTouch(param);
+                }
+            });
+            XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    onViewLong(param);
+                }
+            });
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " кнопки " + t.getClass().getSimpleName());
+        }
+        try {
+            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    Object result = param.getResult();
+                    if (result instanceof Class && barName(((Class<?>) result).getName())) {
+                        armClass((Class<?>) result);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " поздний класс " + t.getClass().getSimpleName());
+        }
+        XposedBridge.log(TAG + " панели слушают удержание");
+    }
+
+    private static boolean policyName(String name) {
+        return name != null && (name.endsWith("PhoneWindowManager") || name.contains("OplusPhoneWindow"));
+    }
+
+    private static boolean barName(String name) {
+        if (name == null) {
+            return false;
+        }
+        return name.contains("KeyButtonView")
+                || name.contains("EdgeBackGesture")
+                || name.contains("BackGesture")
+                || name.contains("OplusBack")
+                || name.contains("SideGesture")
+                || name.contains("TaskbarNav")
+                || name.contains("NavbarButtons")
+                || name.contains("NavButtonController");
+    }
+
+    private static void hookPolicy(ClassLoader loader, String name) {
+        try {
+            hookPolicyClass(Class.forName(name, false, loader));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void hookPolicyClass(Class<?> clazz) {
+        if (clazz == null) {
+            return;
+        }
+        hookNamed(clazz, "interceptKeyBeforeQueueing");
+        hookNamed(clazz, "interceptKeyBeforeDispatching");
+    }
+
+    private static final java.util.HashSet<String> ARMED = new java.util.HashSet<String>();
+
+    private static void armClass(Class<?> clazz) {
+        if (clazz == null) {
+            return;
+        }
+        String name = clazz.getName();
+        synchronized (ARMED) {
+            if (!ARMED.add(name)) {
+                return;
+            }
+        }
+        XposedBridge.log(TAG + " класс " + name);
+        Method[] methods;
+        try {
+            methods = clazz.getDeclaredMethods();
+        } catch (Throwable t) {
+            return;
+        }
+        for (int i = 0; i < methods.length; i++) {
+            String method = methods[i].getName().toLowerCase(Locale.ROOT);
+            boolean press = method.contains("longclick") || method.contains("longpress") || method.contains("onlong");
+            boolean motion = "onmotionevent".equals(method) || "ontouchevent".equals(method);
+            if (press) {
+                hookNamed(clazz, methods[i].getName());
+            } else if (motion && (name.contains("EdgeBack") || name.contains("BackGesture") || name.contains("SideGesture"))) {
+                hookNamed(clazz, methods[i].getName());
+            }
+        }
+    }
+
+    private static void hookNamed(final Class<?> clazz, final String method) {
+        try {
+            XposedBridge.hookAllMethods(clazz, method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    dispatch(param, clazz.getName(), method);
+                }
+            });
+            XposedBridge.log(TAG + " хук " + clazz.getSimpleName() + "." + method);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " хук не встал " + clazz.getSimpleName() + "." + method
+                    + " " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static void dispatch(XC_MethodHook.MethodHookParam param, String className, String method) {
+        try {
+            String low = method.toLowerCase(Locale.ROOT);
+            if ("interceptkeybeforequeueing".equals(low) || "interceptkeybeforedispatching".equals(low)) {
+                onKey(param, className + "." + method);
+                return;
+            }
+            if ("onmotionevent".equals(low) || ("ontouchevent".equals(low) && className.contains("Gesture"))) {
+                onGesture(param, className + "." + method);
+                return;
+            }
+            if (backSignal(param, className, method)) {
+                int display = displayOf(param);
+                XposedBridge.log(TAG + " displayId=" + display + " хук=" + className + "." + method + " пакет=ещё не выбран");
+                requestKill(contextOf(param), display, className + "." + method, true);
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " сбой " + className + "." + method + " " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static void onKey(XC_MethodHook.MethodHookParam param, String hook) {
+        KeyEvent event = null;
+        if (param.args != null) {
+            for (int i = 0; i < param.args.length; i++) {
+                if (param.args[i] instanceof KeyEvent) {
+                    event = (KeyEvent) param.args[i];
+                    break;
+                }
+            }
+        }
+        if (event == null || event.getKeyCode() != KeyEvent.KEYCODE_BACK) {
+            return;
+        }
+        int action = event.getAction();
+        int display = eventDisplay(event);
+        if (action == KeyEvent.ACTION_DOWN) {
+            if (keyHolding) {
+                return;
+            }
+            keyHolding = true;
+            XposedBridge.log(TAG + " displayId=" + display + " хук=" + hook + " вниз");
+            arm(display, hook);
+            return;
+        }
+        if (action == KeyEvent.ACTION_UP || (event.getFlags() & KeyEvent.FLAG_CANCELED) != 0) {
+            keyHolding = false;
+            disarm();
+        }
+    }
+
+    private static void onViewTouch(XC_MethodHook.MethodHookParam param) {
+        try {
+            if (!(param.thisObject instanceof View) || param.args == null || param.args.length == 0) {
+                return;
+            }
+            View view = (View) param.thisObject;
+            if (!navish(view.getClass().getName()) || !backView(view)) {
+                return;
+            }
+            if (!(param.args[0] instanceof MotionEvent)) {
+                return;
+            }
+            MotionEvent event = (MotionEvent) param.args[0];
+            int action = event.getActionMasked();
+            int display = eventDisplay(event);
+            if (display == Display.INVALID_DISPLAY) {
+                display = displayOfView(view);
+            }
+            if (action == MotionEvent.ACTION_DOWN) {
+                XposedBridge.log(TAG + " displayId=" + display + " хук=" + view.getClass().getName() + ".onTouchEvent вниз");
+                arm(display, view.getClass().getName() + ".onTouchEvent");
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                disarm();
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " касание " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static void onViewLong(XC_MethodHook.MethodHookParam param) {
+        try {
+            if (!(param.thisObject instanceof View)) {
+                return;
+            }
+            View view = (View) param.thisObject;
+            if (!backView(view)) {
+                return;
+            }
+            int display = displayOfView(view);
+            XposedBridge.log(TAG + " displayId=" + display + " хук=" + view.getClass().getName() + ".performLongClick пакет=ещё не выбран");
+            requestKill(view.getContext(), display, view.getClass().getName() + ".performLongClick", true);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " долгое " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static void onGesture(XC_MethodHook.MethodHookParam param, String hook) {
+        MotionEvent event = null;
+        if (param.args != null) {
+            for (int i = 0; i < param.args.length; i++) {
+                if (param.args[i] instanceof MotionEvent) {
+                    event = (MotionEvent) param.args[i];
+                    break;
+                }
+            }
+        }
+        if (event == null) {
+            return;
+        }
+        int action = event.getActionMasked();
+        Object host = param.thisObject;
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            synchronized (finger) {
+                finger.put(host, new float[]{event.getX(), event.getY()});
+            }
+            int display = eventDisplay(event);
+            XposedBridge.log(TAG + " displayId=" + display + " хук=" + hook + " край");
+            arm(display, hook);
+            return;
+        }
+        if (action == MotionEvent.ACTION_MOVE) {
+            float[] start;
+            synchronized (finger) {
+                start = finger.get(host);
+            }
+            if (start == null) {
+                return;
+            }
+            float slop = slop(contextOf(param));
+            if (Math.abs(event.getX() - start[0]) > slop || Math.abs(event.getY() - start[1]) > slop) {
+                disarm();
+            }
+            return;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            synchronized (finger) {
+                finger.remove(host);
+            }
+            disarm();
+        }
+    }
+
+    private static boolean navish(String name) {
+        if (name == null) {
+            return false;
+        }
+        String low = name.toLowerCase(Locale.ROOT);
+        return low.contains("keybutton")
+                || low.contains("navbutton")
+                || low.contains("navbar")
+                || low.contains("navigationbar")
+                || low.contains("taskbar")
+                || low.contains("back");
+    }
+
+    private static boolean backView(View view) {
+        if (view == null) {
+            return false;
+        }
+        int code = keyCode(view);
+        if (code == KeyEvent.KEYCODE_BACK) {
+            return true;
+        }
+        CharSequence desc = view.getContentDescription();
+        if (desc != null) {
+            String text = desc.toString().trim().toLowerCase(Locale.ROOT);
+            if ("back".equals(text) || "назад".equals(text) || text.contains("navigate up") || text.contains("navigate back")) {
+                return true;
+            }
+        }
+        String id = "";
+        try {
+            if (view.getId() != View.NO_ID) {
+                id = view.getResources().getResourceEntryName(view.getId());
+            }
+        } catch (Throwable ignored) {
+        }
+        String blob = (view.getClass().getName() + " " + id).toLowerCase(Locale.ROOT);
+        return blob.contains("back") && (blob.contains("key") || blob.contains("nav") || blob.contains("button") || blob.contains("task"));
+    }
+
+    private static int keyCode(Object view) {
+        String[] fields = {"mCode", "mKeyCode", "keyCode"};
+        for (int i = 0; i < fields.length; i++) {
+            try {
+                Object value = XposedHelpers.getObjectField(view, fields[i]);
+                if (value instanceof Integer) {
+                    return (Integer) value;
+                }
+            } catch (Throwable ignored) {
+            }
+            try {
+                int value = intField(view, fields[i], -1);
+                if (value > 0) {
+                    return value;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return -1;
+    }
+
+    private static boolean backSignal(XC_MethodHook.MethodHookParam param, String className, String method) {
+        boolean viewBack = param.thisObject instanceof View && backView((View) param.thisObject);
+        boolean typeBack = false;
+        boolean typeOther = false;
+        if (param.args != null) {
+            for (int i = 0; i < param.args.length; i++) {
+                Object arg = param.args[i];
+                if (arg instanceof View && backView((View) arg)) {
+                    viewBack = true;
+                } else if (arg instanceof KeyEvent && ((KeyEvent) arg).getKeyCode() == KeyEvent.KEYCODE_BACK) {
+                    viewBack = true;
+                } else if (arg instanceof Integer) {
+                    int value = (Integer) arg;
+                    if (value == 1) {
+                        typeBack = true;
+                    } else if (value == 2 || value == 4 || value == 8) {
+                        typeOther = true;
+                    }
+                }
+            }
+        }
+        if (viewBack) {
+            return true;
+        }
+        if (typeOther && !typeBack) {
+            return false;
+        }
+        String blob = (className + " " + method).toLowerCase(Locale.ROOT);
+        if (typeBack && (blob.contains("nav") || blob.contains("taskbar") || blob.contains("back") || blob.contains("button"))) {
+            return true;
+        }
+        return blob.contains("back") && (blob.contains("long") || blob.contains("press"));
+    }
+
+    private static void arm(int displayId, String hook) {
+        if (!on()) {
+            return;
+        }
+        final int mine = ++token;
+        pendingDisplay = displayId;
+        pendingHook = hook;
+        final int delay = holdMs();
+        MAIN.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (mine != token) {
+                    return;
+                }
+                requestKill(anyContext(), pendingDisplay, pendingHook, true);
+            }
+        }, delay);
+    }
+
+    private static void disarm() {
+        token++;
+    }
+
+    private static void requestKill(Context ctx, int displayId, String hook, boolean relay) {
+        try {
+            if (!on()) {
+                XposedBridge.log(TAG + " displayId=" + displayId + " хук=" + hook + " выключено");
+                return;
+            }
+            long now = SystemClock.uptimeMillis();
+            if (now - lastKill < 1200L) {
+                return;
+            }
+            if (ctx == null) {
+                ctx = anyContext();
+            }
+            String pkg = ctx == null ? "" : topPackage(ctx, displayId);
+            XposedBridge.log(TAG + " displayId=" + displayId + " хук=" + hook + " пакет="
+                    + (pkg.length() == 0 ? "не найден" : pkg));
+            if (pkg.length() == 0) {
+                if (relay) {
+                    relay(ctx, displayId, hook);
+                }
+                return;
+            }
+            if (shielded(ctx, pkg)) {
+                XposedBridge.log(TAG + " displayId=" + displayId + " хук=" + hook + " пакет=" + pkg + " пропуск");
+                return;
+            }
+            if (tryForceStop(ctx, pkg)) {
+                lastKill = now;
+                toast(ctx, displayId, pkg);
+                return;
+            }
+            if (relay) {
+                relay(ctx, displayId, hook);
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " закрытие " + t.getClass().getSimpleName() + " " + t.getMessage());
+        }
+    }
+
+    private static void relay(Context ctx, int displayId, String hook) {
+        if (ctx == null) {
+            XposedBridge.log(TAG + " запрос без контекста хук=" + hook);
+            return;
+        }
+        try {
+            Intent intent = new Intent(ACTION);
+            intent.setPackage("android");
+            intent.putExtra("display", displayId);
+            intent.putExtra("hook", hook == null ? "" : hook);
+            intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+            ctx.sendBroadcast(intent);
+            XposedBridge.log(TAG + " запрос в системный сервер displayId=" + displayId + " хук=" + hook);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " запрос " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static void listen(Context ctx) {
+        if (receiverOn || ctx == null) {
+            return;
+        }
+        receiverOn = true;
+        try {
+            IntentFilter filter = new IntentFilter(ACTION);
+            ctx.registerReceiver(new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    try {
+                        if (intent == null) {
+                            return;
+                        }
+                        int display = intent.getIntExtra("display", Display.INVALID_DISPLAY);
+                        String hook = intent.getStringExtra("hook");
+                        Context host = systemContext != null ? systemContext : context;
+                        requestKill(host, display, hook == null ? "приём" : hook, false);
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + " приём " + t.getClass().getSimpleName());
+                    }
+                }
+            }, filter, Context.RECEIVER_EXPORTED);
+            XposedBridge.log(TAG + " приём запроса включён");
+        } catch (Throwable t) {
+            receiverOn = false;
+            XposedBridge.log(TAG + " приём не встал " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static boolean tryForceStop(Context ctx, String pkg) {
+        if (ctx == null || pkg.length() == 0) {
+            return false;
+        }
+        try {
+            ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                XposedHelpers.callMethod(am, "forceStopPackage", pkg);
+                return true;
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " forceStop " + t.getClass().getSimpleName());
+        }
+        try {
+            Class<?> manager = Class.forName("android.app.ActivityManager");
+            Object service = manager.getMethod("getService").invoke(null);
+            int user = 0;
+            try {
+                user = (Integer) Class.forName("android.os.UserHandle").getMethod("myUserId").invoke(null);
+            } catch (Throwable ignored) {
+            }
+            XposedHelpers.callMethod(service, "forceStopPackage", pkg, Integer.valueOf(user));
+            return true;
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " forceStop binder " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private static String topPackage(Context ctx, int displayId) {
+        String fromTask = taskPackage(displayId);
+        if (fromTask.length() > 0) {
+            return fromTask;
+        }
+        try {
+            ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am == null) {
+                return "";
+            }
+            List<ActivityManager.RunningAppProcessInfo> processes = am.getRunningAppProcesses();
+            if (processes == null) {
+                return "";
+            }
+            for (int i = 0; i < processes.size(); i++) {
+                ActivityManager.RunningAppProcessInfo info = processes.get(i);
+                if (info.importance != ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+                    continue;
+                }
+                String name = info.processName == null ? "" : info.processName;
+                int colon = name.indexOf(':');
+                if (colon > 0) {
+                    name = name.substring(0, colon);
+                }
+                if (name.length() > 0) {
+                    return name;
+                }
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " процессы " + t.getClass().getSimpleName());
+        }
+        return "";
+    }
+
+    /** Сфокусированная задача именно этого displayId. Экземпляр контроллера не хранится. */
+    private static String taskPackage(int displayId) {
+        try {
+            Class<?> atmClass = Class.forName("android.app.ActivityTaskManager");
+            Object atm = atmClass.getMethod("getService").invoke(null);
+            Method all = null;
+            Method[] methods = atm.getClass().getMethods();
+            for (int i = 0; i < methods.length; i++) {
+                if ("getAllRootTaskInfos".equals(methods[i].getName()) && methods[i].getParameterTypes().length == 0) {
+                    all = methods[i];
+                    break;
+                }
+            }
+            if (all == null) {
+                return "";
+            }
+            Object raw = all.invoke(atm);
+            if (!(raw instanceof List)) {
+                return "";
+            }
+            List<?> tasks = (List<?>) raw;
+            String focusedHere = "";
+            String visibleHere = "";
+            long visibleAt = Long.MIN_VALUE;
+            String focusedAny = "";
+            for (int i = 0; i < tasks.size(); i++) {
+                Object task = tasks.get(i);
+                if (task == null) {
+                    continue;
+                }
+                String pkg = componentPackage(task);
+                if (pkg.length() == 0) {
+                    continue;
+                }
+                int taskDisplay = intField(task, "displayId", Display.INVALID_DISPLAY);
+                boolean focused = boolField(task, "isFocused") || boolField(task, "focused");
+                boolean visible = boolField(task, "isVisible") || boolField(task, "visible");
+                long active = longField(task, "lastActiveTime");
+                if (focused && (displayId == Display.INVALID_DISPLAY || taskDisplay == displayId) && focusedHere.length() == 0) {
+                    focusedHere = pkg;
+                }
+                if (focused && focusedAny.length() == 0) {
+                    focusedAny = pkg;
+                }
+                if (visible && displayId != Display.INVALID_DISPLAY && taskDisplay == displayId && active >= visibleAt) {
+                    visibleAt = active;
+                    visibleHere = pkg;
+                }
+            }
+            if (focusedHere.length() > 0) {
+                return focusedHere;
+            }
+            if (visibleHere.length() > 0) {
+                return visibleHere;
+            }
+            if (displayId == Display.INVALID_DISPLAY) {
+                return focusedAny;
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " задачи " + t.getClass().getSimpleName());
+        }
+        return "";
+    }
+
+    private static String componentPackage(Object task) {
+        String[] fields = {"topActivity", "realActivity", "baseActivity", "origActivity"};
+        for (int i = 0; i < fields.length; i++) {
+            try {
+                Object value = XposedHelpers.getObjectField(task, fields[i]);
+                if (value instanceof ComponentName) {
+                    String pkg = ((ComponentName) value).getPackageName();
+                    if (pkg != null && pkg.length() > 0) {
+                        return pkg;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return "";
+    }
+
+    private static boolean shielded(Context ctx, String pkg) {
+        if (pkg == null || pkg.length() == 0 || "android".equals(pkg)) {
+            return true;
+        }
+        String low = pkg.toLowerCase(Locale.ROOT);
+        if (low.contains("systemui") || "com.android.launcher".equals(pkg)
+                || "com.android.launcher3".equals(pkg) || "com.oplus.launcher".equals(pkg)
+                || "com.google.android.apps.nexuslauncher".equals(pkg)) {
+            return true;
+        }
+        if (pkg.equals(launcherPackage(ctx)) || pkg.equals(imePackage(ctx))) {
+            return true;
+        }
+        if (low.contains("inputmethod") || low.endsWith(".ime")) {
+            return true;
+        }
+        return listed(LiveFlag.get(KEY_PKGS, ""), pkg);
+    }
+
+    private static boolean listed(String raw, String pkg) {
+        if (raw == null || raw.trim().length() == 0) {
+            return false;
+        }
+        String[] parts = raw.split("[,;\\s]+");
+        for (int i = 0; i < parts.length; i++) {
+            if (pkg.equals(parts[i].trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String launcherPackage(Context ctx) {
+        if (ctx == null) {
+            return "";
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_MAIN);
+            intent.addCategory(Intent.CATEGORY_HOME);
+            ResolveInfo info = ctx.getPackageManager().resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
+            if (info != null && info.activityInfo != null && info.activityInfo.packageName != null) {
+                return info.activityInfo.packageName;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private static String imePackage(Context ctx) {
+        if (ctx == null) {
+            return "";
+        }
+        try {
+            String component = Settings.Secure.getString(ctx.getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
+            if (component != null) {
+                int slash = component.indexOf('/');
+                if (slash > 0) {
+                    return component.substring(0, slash);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private static void toast(Context ctx, int displayId, String pkg) {
+        final Context host = ctx;
+        final int display = displayId;
+        final String label = labelOf(ctx, pkg);
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                String text = toastText(host, label);
+                try {
+                    Context shown = host;
+                    if (display != Display.INVALID_DISPLAY && display != Display.DEFAULT_DISPLAY) {
+                        DisplayManager manager = (DisplayManager) host.getSystemService(Context.DISPLAY_SERVICE);
+                        Display screen = manager == null ? null : manager.getDisplay(display);
+                        if (screen != null) {
+                            shown = host.createDisplayContext(screen);
+                        }
+                    }
+                    Toast.makeText(shown, text, Toast.LENGTH_SHORT).show();
+                } catch (Throwable first) {
+                    try {
+                        Toast.makeText(host.getApplicationContext(), text, Toast.LENGTH_SHORT).show();
+                    } catch (Throwable second) {
+                        XposedBridge.log(TAG + " тост " + second.getClass().getSimpleName());
+                    }
+                }
+            }
+        });
+    }
+
+    private static String toastText(Context ctx, String label) {
+        try {
+            Context mod = ctx.createPackageContext("ru.nickstokes215.settings1plus", Context.CONTEXT_IGNORE_SECURITY);
+            int id = mod.getResources().getIdentifier("kill_back_toast", "string", "ru.nickstokes215.settings1plus");
+            if (id != 0) {
+                return mod.getResources().getString(id, label);
+            }
+        } catch (Throwable ignored) {
+        }
+        return "Приложение " + label + " закрыто.";
+    }
+
+    private static String labelOf(Context ctx, String pkg) {
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+            CharSequence label = pm.getApplicationLabel(info);
+            if (label != null && label.toString().trim().length() > 0) {
+                return label.toString();
+            }
+        } catch (Throwable ignored) {
+        }
+        return pkg;
+    }
+
+    private static boolean on() {
+        return "1".equals(LiveFlag.get(KEY_ON, "0"));
+    }
+
+    private static int holdMs() {
+        try {
+            int value = Integer.parseInt(LiveFlag.get(KEY_MS, "300"));
+            if (value < 200) {
+                return 200;
+            }
+            if (value > 2000) {
+                return 2000;
+            }
+            return value;
+        } catch (Throwable t) {
+            return 300;
+        }
+    }
+
+    private static Context anyContext() {
+        if (systemContext != null) {
+            return systemContext;
+        }
+        return systemContext();
+    }
+
+    private static Context systemContext() {
+        try {
+            Class<?> threadClass = Class.forName("android.app.ActivityThread");
+            Object thread = threadClass.getMethod("currentActivityThread").invoke(null);
+            if (thread != null) {
+                try {
+                    Object system = threadClass.getMethod("getSystemContext").invoke(thread);
+                    if (system instanceof Context) {
+                        return (Context) system;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            Object app = threadClass.getMethod("currentApplication").invoke(null);
+            if (app instanceof Context) {
+                return (Context) app;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static Context contextOf(XC_MethodHook.MethodHookParam param) {
+        if (param.thisObject instanceof View) {
+            return ((View) param.thisObject).getContext();
+        }
+        if (param.thisObject instanceof Context) {
+            return (Context) param.thisObject;
+        }
+        if (param.args != null) {
+            for (int i = 0; i < param.args.length; i++) {
+                if (param.args[i] instanceof View) {
+                    return ((View) param.args[i]).getContext();
+                }
+            }
+        }
+        try {
+            Object value = XposedHelpers.getObjectField(param.thisObject, "mContext");
+            if (value instanceof Context) {
+                return (Context) value;
+            }
+        } catch (Throwable ignored) {
+        }
+        return anyContext();
+    }
+
+    private static int displayOf(XC_MethodHook.MethodHookParam param) {
+        if (param.args != null) {
+            for (int i = 0; i < param.args.length; i++) {
+                if (param.args[i] instanceof KeyEvent) {
+                    return eventDisplay(param.args[i]);
+                }
+                if (param.args[i] instanceof MotionEvent) {
+                    return eventDisplay(param.args[i]);
+                }
+                if (param.args[i] instanceof View) {
+                    return displayOfView((View) param.args[i]);
+                }
+            }
+        }
+        if (param.thisObject instanceof View) {
+            return displayOfView((View) param.thisObject);
+        }
+        try {
+            int value = intField(param.thisObject, "mDisplayId", Display.INVALID_DISPLAY);
+            if (value >= 0) {
+                return value;
+            }
+        } catch (Throwable ignored) {
+        }
+        return Display.INVALID_DISPLAY;
+    }
+
+    private static int displayOfView(View view) {
+        try {
+            Display display = view.getDisplay();
+            if (display != null) {
+                return display.getDisplayId();
+            }
+        } catch (Throwable ignored) {
+        }
+        return Display.INVALID_DISPLAY;
+    }
+
+    private static float slop(Context ctx) {
+        float density = 3f;
+        try {
+            if (ctx != null) {
+                density = ctx.getResources().getDisplayMetrics().density;
+            }
+        } catch (Throwable ignored) {
+        }
+        return 18f * density;
+    }
+
+    private static int eventDisplay(Object event) {
+        if (event == null) {
+            return Display.INVALID_DISPLAY;
+        }
+        try {
+            Object value = event.getClass().getMethod("getDisplayId").invoke(event);
+            if (value instanceof Integer) {
+                return (Integer) value;
+            }
+        } catch (Throwable ignored) {
+        }
+        return Display.INVALID_DISPLAY;
+    }
+
+    private static java.lang.reflect.Field findField(Class<?> type, String name) throws NoSuchFieldException {
+        Class<?> cursor = type;
+        while (cursor != null) {
+            try {
+                java.lang.reflect.Field field = cursor.getDeclaredField(name);
+                field.setAccessible(true);
+                return field;
+            } catch (NoSuchFieldException ignored) {
+                cursor = cursor.getSuperclass();
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    private static int intField(Object host, String name, int fallback) {
+        try {
+            return findField(host.getClass(), name).getInt(host);
+        } catch (Throwable t) {
+            return fallback;
+        }
+    }
+
+    private static long longField(Object host, String name) {
+        try {
+            return findField(host.getClass(), name).getLong(host);
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    private static boolean boolField(Object host, String name) {
+        try {
+            return findField(host.getClass(), name).getBoolean(host);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+}

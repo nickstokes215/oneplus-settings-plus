@@ -568,7 +568,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "killback", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -590,6 +590,7 @@ public class SettingsActivity extends Activity {
         if ("traffic".equals(id)) return "Мобильный трафик";
         if ("status".equals(id)) return "Статус-бар";
         if ("nav".equals(id)) return "Кнопки навигации";
+        if ("killback".equals(id)) return "Закрытие кнопкой «Назад»";
         if ("lock".equals(id)) return "Экран блокировки";
         if ("shade".equals(id)) return "Дата в шторке";
         if ("cast".equals(id)) return "Трансляция экрана";
@@ -673,6 +674,9 @@ public class SettingsActivity extends Activity {
         if (rawOrder && raw.indexOf("nav") < 0) {
             placeAfter(order, "status", "nav");
         }
+        if (rawOrder && raw.indexOf("killback") < 0) {
+            placeAfter(order, "nav", "killback");
+        }
         if (rawOrder && raw.indexOf("lock") < 0) {
             placeAfter(order, "nav", "lock");
         }
@@ -732,6 +736,7 @@ public class SettingsActivity extends Activity {
         if ("traffic".equals(id)) return trafficCard();
         if ("status".equals(id)) return statusCard();
         if ("nav".equals(id)) return navCard();
+        if ("killback".equals(id)) return killBackCard();
         if ("lock".equals(id)) return lockCard();
         if ("shade".equals(id)) return shadeDateCard();
         if ("cast".equals(id)) return castCard();
@@ -1025,6 +1030,33 @@ public class SettingsActivity extends Activity {
                 new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep", "recents"},
                 new String[]{"Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние"});
         card.addView(body("Уведомления раскрывают шторку. Быстрые — панель переключателей. Питание — меню выключения, если Интерфейс его отдаёт, иначе панель переключателей. Настройки и камера открывают свой экран. Сон гасит экран. Недавние доступны на двойном тапе «Домой»."));
+        return card;
+    }
+
+    private LinearLayout killBackCard() {
+        LinearLayout card = card();
+        card.addView(label("Навигация"));
+        card.addView(title("Закрытие кнопкой «Назад»", 20, true));
+        card.addView(body("Удержание кнопки «Назад» закрывает приложение, которое сейчас в фокусе. Короткое нажатие остаётся обычным «Назад». Порог по умолчанию 300 миллисекунд, как в исходном модуле. На внешнем экране клавиша читается в системном сервере. На внутреннем кнопка живёт в панели задач лаунчера, а жест края — в своём обработчике: палец, который поехал, приложение не закрывает. Закрывается задача сфокусированного экрана, не лаунчер и не Интерфейс."));
+        card.addView(devSwitch(KillBack.KEY_ON, "Закрывать удержанием «Назад»", "0"));
+        choiceRow(card, "Сколько держать", KillBack.KEY_MS, "300",
+                new String[]{"300", "500", "700", "1000"},
+                new String[]{"300 мс", "500 мс", "700 мс", "1 с"});
+        card.addView(body("Белый список и защита системных пакетов отменяют закрытие молча, без тоста. Тост есть только когда приложение действительно закрыто: «Приложение … закрыто.»"));
+        Button list = button("Белый список приложений", Look.onAccent, Look.accent);
+        list.setOnClickListener(v -> startActivity(new Intent(this, KillListActivity.class)));
+        card.addView(list, topGap());
+        TextView credit = body("Основано на KillAppNow от samahmed");
+        credit.setTextColor(Look.accent);
+        credit.setPaintFlags(credit.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+        credit.setPadding(0, dp(12), 0, 0);
+        credit.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/samahmed/KillAppNow")));
+            } catch (Throwable ignored) {
+            }
+        });
+        card.addView(credit);
         return card;
     }
 

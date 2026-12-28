@@ -118,6 +118,12 @@
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
 
         <activity
+            android:name=".KillListActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <activity
             android:name=".SectionActivity"
             android:exported="false"
             android:resizeableActivity="true"
@@ -155,7 +161,7 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="Кастомизация Настроек, шторки и капсулы на OxygenOS 15. Свои имена, значки и порядок. Карточка «Обновление программного обеспечения» на главной прячется целиком, раздел «Система и обновления» не трогается. Подпись зарядки в капсуле заменяется на своё слово, окно на 2% не глушится. Права с 5.00 выдаёт отдельный модуль «Выдача привилегий»." />
+            android:value="Кастомизация Настроек, шторки и капсулы на OxygenOS 15. Свои имена, значки и порядок. Карточка «Обновление программного обеспечения» на главной прячется целиком, раздел «Система и обновления» не трогается. Подпись зарядки в капсуле заменяется на своё слово, окно на 2% не глушится. Права с 5.00 выдаёт отдельный модуль «Выдача привилегий». Удержание кнопки «Назад» закрывает переднее приложение." />
         <meta-data
             android:name="xposedminversion"
             android:value="93" />

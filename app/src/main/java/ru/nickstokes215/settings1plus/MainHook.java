@@ -208,6 +208,10 @@ IXposedHookZygoteInit {
                 StatusBarPlus.install(loadPackageParam.classLoader);
                 NavKeys.install(loadPackageParam.classLoader);
                 LockFace.install(loadPackageParam.classLoader);
+                try {
+                    KillBack.installBars(loadPackageParam.classLoader);
+                } catch (Throwable ignored) {
+                }
             }
             return;
         }
@@ -238,6 +242,15 @@ IXposedHookZygoteInit {
         }
         if (perms || safeCenter) {
             XposedBridge.log((String) ("SettingsPlus: простой в " + string));
+            return;
+        }
+        if ("android".equals(string)) {
+            XposedBridge.log("SettingsPlus: закрытие кнопкой Назад в android");
+            try {
+                KillBack.installSystem(loadPackageParam.classLoader);
+            } catch (Throwable t) {
+                XposedBridge.log("SettingsPlus: назад android " + t.getClass().getSimpleName());
+            }
             return;
         }
         if (!(bl2 || bl3 || bl || wireless || notes || systemui)) {
@@ -271,6 +284,12 @@ IXposedHookZygoteInit {
             DrawerShow.install(loadPackageParam.classLoader);
             AppAlias.installSort(loadPackageParam.classLoader);
             DeskTap.installLauncher(loadPackageParam.classLoader);
+            if ("com.android.launcher".equals(string) || "com.oplus.launcher".equals(string)) {
+                try {
+                    KillBack.installBars(loadPackageParam.classLoader);
+                } catch (Throwable ignored) {
+                }
+            }
             if ("com.oplus.uxdesign".equals(string)) {
                 WallPaint.install(loadPackageParam.classLoader);
             }
@@ -290,6 +309,10 @@ IXposedHookZygoteInit {
             StatusBarPlus.install(loadPackageParam.classLoader);
             NavKeys.install(loadPackageParam.classLoader);
             LockFace.install(loadPackageParam.classLoader);
+            try {
+                KillBack.installBars(loadPackageParam.classLoader);
+            } catch (Throwable ignored) {
+            }
             return;
         }
         if (bl2) {

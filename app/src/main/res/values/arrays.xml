@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Область по умолчанию в LSPosed. Пакет android с 5.00 не нужен: выдача прав живёт в «Выдаче привилегий». -->
+    <!-- Область по умолчанию. android нужен удержанию «Назад»: клавиша приходит в системный сервер. Уже стоящий модуль новую галочку сам не включает. -->
     <string-array name="xposed_scope">
+        <item>android</item>
         <item>com.android.settings</item>
         <item>com.android.settings.intelligence</item>
         <item>com.android.launcher</item>
