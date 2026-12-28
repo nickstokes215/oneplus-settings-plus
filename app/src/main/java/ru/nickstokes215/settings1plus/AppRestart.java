@@ -2,14 +2,20 @@ package ru.nickstokes215.settings1plus;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -153,16 +159,15 @@ public final class AppRestart {
             }
             View sample = sampleButton(row);
             TextView text = sample instanceof TextView ? (TextView) sample : textOf(sample);
-            if (text == null) {
+            if (text == null || sample == null) {
                 return;
             }
             ViewGroup host = row.getParent() instanceof ViewGroup ? (ViewGroup) row.getParent() : null;
             if (host instanceof LinearLayout
                     && ((LinearLayout) host).getOrientation() == LinearLayout.VERTICAL) {
-                Button button = existing(host);
+                View button = existing(host);
                 if (button == null) {
-                    button = new Button(activity);
-                    button.setTag(TAG);
+                    button = newControl(activity);
                     int index = host.indexOfChild(row);
                     host.addView(button, index + 1, barParams(row, text));
                 }
@@ -175,7 +180,7 @@ public final class AppRestart {
             }
             View wrap = host.findViewWithTag(TAG + ".wrap");
             if (wrap instanceof LinearLayout) {
-                Button button = existing((ViewGroup) wrap);
+                View button = existing((ViewGroup) wrap);
                 if (button != null) {
                     dress(button, sample, text, row);
                     bind(button, activity, pkg);
@@ -190,8 +195,7 @@ public final class AppRestart {
             host.removeView(row);
             box.addView(row, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            Button button = new Button(activity);
-            button.setTag(TAG);
+            View button = newControl(activity);
             box.addView(button, barParams(row, text));
             host.addView(box, index, old);
             dress(button, sample, text, row);
@@ -201,45 +205,111 @@ public final class AppRestart {
         }
     }
 
-    private static void bind(Button button, Activity activity, String pkg) {
+    private static LinearLayout newControl(Activity activity) {
+        LinearLayout box = new LinearLayout(activity);
+        box.setTag(TAG);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setClickable(true);
+        box.setFocusable(true);
+        ImageView icon = new ImageView(activity);
+        icon.setTag(TAG + ".icon");
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        TextView label = new TextView(activity);
+        label.setTag(TAG + ".label");
+        label.setGravity(Gravity.CENTER);
+        label.setText("Перезапуск");
+        box.addView(icon);
+        box.addView(label);
+        return box;
+    }
+
+    private static void bind(View button, Activity activity, String pkg) {
         button.setOnClickListener(v -> {
-            v.setEnabled(false);
+            v.setClickable(false);
+            v.setAlpha(0.45f);
             new Thread(() -> {
                 String target = pkg;
                 if (!RestartWork.allowed(target)) {
                     target = pagePackage(activity);
                 }
-                String text;
                 if (!RestartWork.allowed(target)) {
-                    text = target.length() == 0
+                    String text = target.length() == 0
                             ? "Не вижу имя пакета на этой странице."
                             : "Это системный процесс. Перезапуск с этой кнопки закрыт.";
-                } else {
-                    try {
-                        Bundle result = activity.getContentResolver().call(PREFS, "restart", target, null);
-                        text = result == null ? "Модуль не ответил." : result.getString("message");
-                    } catch (Throwable t) {
-                        text = t.getClass().getSimpleName()
-                                + (t.getMessage() == null ? "" : ": " + t.getMessage());
-                    }
+                    finishClick(activity, v, text);
+                    return;
                 }
-                final String shown = text == null || text.length() == 0 ? "Модуль не ответил." : text;
-                activity.runOnUiThread(() -> {
-                    if (activity.isFinishing()) {
+                String name = appName(activity, target);
+                toast(activity, "Гашу «" + name + "» и связанные пакеты.");
+                String stopped;
+                try {
+                    Bundle result = activity.getContentResolver().call(PREFS, "restart_stop", target, null);
+                    boolean ok = result != null && "1".equals(result.getString("ok"));
+                    stopped = result == null ? "Модуль не ответил." : result.getString("message");
+                    if (!ok) {
+                        finishClick(activity, v, stopped == null ? "Модуль не ответил." : stopped);
                         return;
                     }
-                    v.setEnabled(true);
-                    Toast.makeText(activity, shown, Toast.LENGTH_LONG).show();
-                });
+                } catch (Throwable t) {
+                    finishClick(activity, v, t.getClass().getSimpleName()
+                            + (t.getMessage() == null ? "" : ": " + t.getMessage()));
+                    return;
+                }
+                toast(activity, (stopped == null ? "Погашено." : stopped) + " Пауза 2 секунды.");
+                try {
+                    Thread.sleep(2000L);
+                } catch (InterruptedException ignored) {
+                }
+                String opened;
+                try {
+                    Bundle result = activity.getContentResolver().call(PREFS, "restart_start", target, null);
+                    opened = result == null ? "Модуль не ответил." : result.getString("message");
+                } catch (Throwable t) {
+                    opened = t.getClass().getSimpleName()
+                            + (t.getMessage() == null ? "" : ": " + t.getMessage());
+                }
+                finishClick(activity, v, opened == null || opened.length() == 0 ? "Модуль не ответил." : opened);
             }).start();
         });
     }
 
-    private static Button existing(ViewGroup host) {
+    private static void finishClick(Activity activity, View view, String text) {
+        activity.runOnUiThread(() -> {
+            if (activity.isFinishing()) {
+                return;
+            }
+            view.setAlpha(1f);
+            view.setClickable(true);
+            Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private static void toast(Activity activity, String text) {
+        activity.runOnUiThread(() -> {
+            if (!activity.isFinishing()) {
+                Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private static String appName(Activity activity, String packageName) {
+        try {
+            android.content.pm.PackageManager pm = activity.getPackageManager();
+            CharSequence label = pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0));
+            if (label != null && label.length() > 0) {
+                return label.toString();
+            }
+        } catch (Throwable ignored) {
+        }
+        return packageName;
+    }
+
+    private static View existing(ViewGroup host) {
         for (int i = 0; i < host.getChildCount(); i++) {
             View child = host.getChildAt(i);
-            if (child instanceof Button && TAG.equals(child.getTag())) {
-                return (Button) child;
+            if (TAG.equals(child.getTag())) {
+                return child;
             }
         }
         return null;
@@ -285,47 +355,143 @@ public final class AppRestart {
         return lp;
     }
 
-    private static void dress(Button button, View source, TextView sample, View row) {
-        button.setAllCaps(false);
-        button.setText("Перезапуск");
-        button.setTextSize(TypedValue.COMPLEX_UNIT_PX, sample.getTextSize());
-        button.setTypeface(sample.getTypeface());
-        button.setGravity(sample.getGravity());
-        button.setIncludeFontPadding(sample.getIncludeFontPadding());
-        button.setPadding(source.getPaddingLeft(), source.getPaddingTop(),
-                source.getPaddingRight(), source.getPaddingBottom());
-        if (sample.getTextColors() != null) {
-            button.setTextColor(sample.getTextColors());
+    private static void dress(View button, View source, TextView sample, View row) {
+        if (!(button instanceof LinearLayout)) {
+            return;
         }
+        LinearLayout box = (LinearLayout) button;
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(source.getPaddingLeft(), source.getPaddingTop(),
+                source.getPaddingRight(), source.getPaddingBottom());
         int min = source.getHeight() > 0 ? source.getHeight() : source.getMinimumHeight();
-        if (min <= 0) {
-            min = sample.getHeight() > 0 ? sample.getHeight() : sample.getMinHeight();
+        if (min <= 0 && row.getHeight() > 0) {
+            min = row.getHeight();
         }
         if (min > 0) {
-            button.setMinHeight(min);
-            button.setMinimumHeight(min);
+            box.setMinimumHeight(min);
         }
-        Drawable background = source.getBackground() != null ? source.getBackground() : sample.getBackground();
+        Drawable background = source.getBackground();
         if (background != null && background.getConstantState() != null) {
-            button.setBackground(background.getConstantState().newDrawable().mutate());
+            box.setBackground(background.getConstantState().newDrawable().mutate());
         }
         if (Build.VERSION.SDK_INT >= 21) {
-            button.setElevation(source.getElevation());
-            button.setLetterSpacing(sample.getLetterSpacing());
+            box.setElevation(source.getElevation());
         }
-        if (Build.VERSION.SDK_INT >= 23) {
-            Drawable foreground = source.getForeground() != null ? source.getForeground() : sample.getForeground();
-            if (foreground != null && foreground.getConstantState() != null) {
-                button.setForeground(foreground.getConstantState().newDrawable().mutate());
+        if (Build.VERSION.SDK_INT >= 23 && source.getForeground() != null
+                && source.getForeground().getConstantState() != null) {
+            box.setForeground(source.getForeground().getConstantState().newDrawable().mutate());
+        }
+        ImageView icon = box.findViewWithTag(TAG + ".icon");
+        TextView label = box.findViewWithTag(TAG + ".label");
+        if (!(label instanceof TextView) || icon == null) {
+            return;
+        }
+        label.setText("Перезапуск");
+        label.setTextSize(TypedValue.COMPLEX_UNIT_PX, sample.getTextSize());
+        label.setTypeface(sample.getTypeface());
+        label.setIncludeFontPadding(sample.getIncludeFontPadding());
+        label.setGravity(Gravity.CENTER);
+        label.setTextScaleX(sample.getTextScaleX());
+        if (sample.getTextColors() != null) {
+            label.setTextColor(sample.getTextColors());
+        }
+        if (Build.VERSION.SDK_INT >= 21) {
+            label.setLetterSpacing(sample.getLetterSpacing());
+        }
+        label.setLineSpacing(sample.getLineSpacingExtra(), sample.getLineSpacingMultiplier());
+        if (Build.VERSION.SDK_INT >= 28) {
+            label.setFallbackLineSpacing(sample.isFallbackLineSpacing());
+        }
+        ImageView sourceIcon = findImage(source);
+        int size = sourceIcon != null && sourceIcon.getWidth() > 0
+                ? sourceIcon.getWidth()
+                : dp(source, 24);
+        int gap = dp(source, 6);
+        if (sample.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            int top = ((ViewGroup.MarginLayoutParams) sample.getLayoutParams()).topMargin;
+            if (top > 0) {
+                gap = top;
             }
         }
-        if (row.getHeight() > 0) {
-            ViewGroup.LayoutParams lp = button.getLayoutParams();
-            if (lp != null && lp.height != row.getHeight()) {
+        int color = sample.getCurrentTextColor();
+        if (sourceIcon != null && sourceIcon.getImageTintList() != null) {
+            color = sourceIcon.getImageTintList().getColorForState(
+                    sourceIcon.getDrawableState(), color);
+        }
+        icon.setImageDrawable(restartGlyph(button.getContext(), color, size));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(size, size);
+        iconLp.gravity = Gravity.CENTER_HORIZONTAL;
+        icon.setLayoutParams(iconLp);
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        textLp.gravity = Gravity.CENTER_HORIZONTAL;
+        textLp.topMargin = gap;
+        label.setLayoutParams(textLp);
+        if (row.getHeight() > 0 && box.getLayoutParams() != null) {
+            ViewGroup.LayoutParams lp = box.getLayoutParams();
+            if (lp.height != row.getHeight()) {
                 lp.height = row.getHeight();
-                button.setLayoutParams(lp);
+                box.setLayoutParams(lp);
             }
         }
+    }
+
+    private static ImageView findImage(View view) {
+        if (view instanceof ImageView) {
+            return (ImageView) view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                ImageView found = findImage(group.getChildAt(i));
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Круговая стрелка той же линейной манерой, что значки «Открыть» и «Остановить». */
+    private static Drawable restartGlyph(android.content.Context context, int color, int size) {
+        if (size < 8) {
+            size = dp(context, 24);
+        }
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        paint.setColor(color);
+        float stroke = Math.max(2f, size * 0.078f);
+        paint.setStrokeWidth(stroke);
+        float inset = stroke * 1.7f;
+        RectF arc = new RectF(inset, inset, size - inset, size - inset);
+        canvas.drawArc(arc, 55f, 250f, false, paint);
+        double end = Math.toRadians(55d + 250d);
+        float radius = arc.width() / 2f;
+        float cx = size / 2f;
+        float cy = size / 2f;
+        float x = cx + (float) Math.cos(end) * radius;
+        float y = cy + (float) Math.sin(end) * radius;
+        double dir = end + Math.PI / 2d;
+        float head = size * 0.24f;
+        float tipX = x + (float) Math.cos(dir) * head * 0.15f;
+        float tipY = y + (float) Math.sin(dir) * head * 0.15f;
+        double back = dir + Math.PI;
+        float wing = head * 0.72f;
+        canvas.drawLine(tipX, tipY,
+                tipX + (float) Math.cos(back + 0.55d) * wing,
+                tipY + (float) Math.sin(back + 0.55d) * wing, paint);
+        canvas.drawLine(tipX, tipY,
+                tipX + (float) Math.cos(back - 0.55d) * wing,
+                tipY + (float) Math.sin(back - 0.55d) * wing, paint);
+        return new BitmapDrawable(context.getResources(), bitmap);
+    }
+
+    private static int dp(android.content.Context context, int value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
     private static ViewGroup findByIds(Activity activity, View root) {

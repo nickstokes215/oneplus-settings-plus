@@ -82,6 +82,7 @@ public final class ScenePreview {
         if ("msaa".equals(kind)) return "Сглаживание 4x MSAA";
         if ("dark".equals(kind)) return "Принудительная тёмная тема";
         if ("avatar".equals(kind)) return "Аватар и меню питания";
+        if ("restart".equals(kind)) return "Перезапуск приложения";
         return "Как это выглядит";
     }
 
@@ -134,6 +135,9 @@ public final class ScenePreview {
         if ("avatar".equals(kind)) {
             return "Удержание кружка пользователя в шапке раскрытой шторки открывает меню питания. Короткий тап остаётся как был.";
         }
+        if ("restart".equals(kind)) {
+            return "Идеально так: кнопка включена, связанные пакеты включены, поле связок пустое. Для Gemini уже вшито: bard равен приложению Google. Кнопка на карточке во всю ширину, со стрелкой и той же подписью, что «Открыть». Нажатие гасит приложение и спутников, ждёт 2 секунды и открывает его заново.";
+        }
         return "";
     }
 
@@ -176,6 +180,7 @@ public final class ScenePreview {
             else if ("msaa".equals(kind)) drawMsaa(canvas, w, h, phase);
             else if ("dark".equals(kind)) drawDark(canvas, w, h, phase);
             else if ("avatar".equals(kind)) drawAvatar(canvas, w, h, phase);
+            else if ("restart".equals(kind)) drawRestart(canvas, w, h, phase);
             postInvalidateDelayed(40L);
         }
 
@@ -420,6 +425,47 @@ public final class ScenePreview {
             } else {
                 label(canvas, "аватар в шапке шторки", w, h);
             }
+        }
+
+        private void drawRestart(Canvas canvas, int w, int h, float phase) {
+            float top = dp(16);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFF2A2A2A);
+            float gap = dp(8);
+            float bw = (w - dp(32) - gap * 2) / 3f;
+            float bh = dp(52);
+            String[] names = {"Открыть", "Остановить", "Отключить"};
+            for (int i = 0; i < 3; i++) {
+                float left = dp(16) + i * (bw + gap);
+                canvas.drawRoundRect(left, top, left + bw, top + bh, dp(12), dp(12), paint);
+                paint.setColor(0xFFE6E6E6);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(2));
+                float icx = left + bw / 2f;
+                float icy = top + dp(16);
+                canvas.drawCircle(icx, icy, dp(7), paint);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(sp(10));
+                canvas.drawText(names[i], icx, top + dp(40), paint);
+                paint.setColor(0xFF2A2A2A);
+            }
+            float barTop = top + bh + dp(10);
+            int shown = phase < 0.34f ? 0 : phase < 0.62f ? 1 : 2;
+            paint.setColor(shown == 0 ? 0xFF3A3A3A : 0xFF2A2A2A);
+            canvas.drawRoundRect(dp(16), barTop, w - dp(16), barTop + bh, dp(12), dp(12), paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(2));
+            paint.setColor(0xFFE6E6E6);
+            float ax = w / 2f;
+            float ay = barTop + dp(16);
+            canvas.drawArc(ax - dp(8), ay - dp(8), ax + dp(8), ay + dp(8), 50, 250, false, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(sp(10));
+            canvas.drawText("Перезапуск", ax, barTop + dp(40), paint);
+            String caption = shown == 0 ? "гашу приложение и спутников" : shown == 1 ? "пауза 2 секунды" : "открыто заново";
+            label(canvas, caption, w, h);
         }
 
         private void label(Canvas canvas, String text, int w, int h) {

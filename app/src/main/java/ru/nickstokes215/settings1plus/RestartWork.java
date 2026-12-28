@@ -61,7 +61,7 @@ public final class RestartWork {
         return false;
     }
 
-    public static Bundle fromProvider(ContentProvider provider, String requested) {
+    private static Bundle gate(ContentProvider provider, String requested) {
         Context context = provider.getContext();
         if (context == null) {
             return message(false, "Модуль не готов.");
@@ -77,34 +77,50 @@ public final class RestartWork {
         if ("0".equals(TargetStore.get(context, KEY_ON, "1"))) {
             return message(false, "Кнопка отключена в модуле.");
         }
+        return null;
+    }
+
+    public static Bundle stopFromProvider(ContentProvider provider, String requested) {
+        Bundle denied = gate(provider, requested);
+        if (denied != null) {
+            return denied;
+        }
+        Context context = provider.getContext();
         boolean links = !"0".equals(TargetStore.get(context, KEY_LINKS, "1"));
         ArrayList<String> related = links ? related(context, requested) : new ArrayList<String>();
-        boolean skippedCore = links && presetSkipped(context, requested);
-        boolean launch = hasLauncher(context, requested);
-        String error = exec(stopScript(requested, related, launch));
-        if (error != null) {
-            return message(false, error);
+        Su su = run(stopScript(requested, related));
+        if (!su.ok) {
+            return message(false, su.output);
         }
         StringBuilder text = new StringBuilder();
-        if (launch) {
-            text.append("Погашено и открыто заново.");
-        } else {
-            text.append("Экрана запуска нет. Приложение погашено, открывать нечего.");
-        }
+        text.append("Погашено: ").append(requested);
         if (!related.isEmpty()) {
-            text.append(" Вместе погашены: ");
             for (int i = 0; i < related.size(); i++) {
-                if (i > 0) {
-                    text.append(", ");
-                }
-                text.append(related.get(i));
+                text.append(", ").append(related.get(i));
             }
-            text.append('.');
         }
-        if (skippedCore) {
-            text.append(" Службы Google не трогаются.");
-        }
+        text.append('.');
         return message(true, text.toString());
+    }
+
+    public static Bundle startFromProvider(ContentProvider provider, String requested) {
+        Bundle denied = gate(provider, requested);
+        if (denied != null) {
+            return denied;
+        }
+        Su su = run(startScript(requested));
+        if (!su.ok) {
+            return message(false, su.output);
+        }
+        String how = resultOf(su.output);
+        if (how == null) {
+            String error = errorLine(su.output);
+            if (error.length() == 0) {
+                error = "Команда запуска не подтвердила старт.";
+            }
+            return message(false, "Не открылось. " + error);
+        }
+        return message(true, "Открыто заново. Способ: " + how + ".");
     }
 
     /** Пустая строка — норма. Иначе текст, который нужно показать, ничего не записывая. */
@@ -243,36 +259,109 @@ public final class RestartWork {
         return false;
     }
 
-    private static boolean hasLauncher(Context context, String packageName) {
-        try {
-            Intent launch = context.getPackageManager().getLaunchIntentForPackage(packageName);
-            return launch != null;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static String stopScript(String target, ArrayList<String> related, boolean launch) {
+    private static String stopScript(String target, ArrayList<String> related) {
         StringBuilder script = new StringBuilder();
+        script.append("export PATH=/system/bin:/system/xbin:$PATH\n");
+        script.append("set +e\n");
         for (int i = 0; i < related.size(); i++) {
             stopOne(script, related.get(i));
         }
         stopOne(script, target);
-        script.append("sleep 0.6\n");
-        if (launch) {
-            script.append("am start --user 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ")
-                    .append(target)
-                    .append(" >/dev/null 2>&1 || true\n");
-        }
+        script.append("echo STOPPED\n");
         return script.toString();
     }
 
     private static void stopOne(StringBuilder script, String packageName) {
-        script.append("am force-stop ").append(packageName).append(" || true\n");
-        script.append("for p in $(pidof ").append(packageName).append("); do kill -9 \"$p\" || true; done\n");
+        script.append("am force-stop --user 0 ").append(packageName).append("\n");
+        script.append("am kill --user 0 ").append(packageName).append("\n");
+        script.append("cmd activity force-stop --user 0 ").append(packageName).append("\n");
+        script.append("for p in $(pidof ").append(packageName).append("); do kill -9 \"$p\"; done\n");
     }
 
-    private static String exec(String script) {
+    /**
+     * Запуск из root, а не из модуля: у модуля нет права видеть чужие экраны,
+     * и getLaunchIntentForPackage для Gemini часто пустой. Поэтому раньше
+     * приложение только гасилось.
+     */
+    private static String startScript(String target) {
+        StringBuilder script = new StringBuilder();
+        script.append("export PATH=/system/bin:/system/xbin:$PATH\n");
+        script.append("set +e\n");
+        script.append("PKG='").append(target).append("'\n");
+        script.append("COMP=$(cmd package resolve-activity --brief --user 0 ");
+        script.append("-a android.intent.action.MAIN -c android.intent.category.LAUNCHER \"$PKG\" ");
+        script.append("2>/dev/null | tail -n 1)\n");
+        script.append("echo \"COMP=$COMP\"\n");
+        script.append("try_start() {\n");
+        script.append("  OUT=$(\"$@\" 2>&1)\n");
+        script.append("  CODE=$?\n");
+        script.append("  echo \"CODE=$CODE\"\n");
+        script.append("  echo \"$OUT\"\n");
+        script.append("  if [ \"$CODE\" -eq 0 ]; then\n");
+        script.append("    case \"$OUT\" in\n");
+        script.append("      *Error*|*Exception*|*aborted*|*not started*|*No activity*|*'does not exist'*|*'unable to resolve'*) return 1;;\n");
+        script.append("      *) return 0;;\n");
+        script.append("    esac\n");
+        script.append("  fi\n");
+        script.append("  return 1\n");
+        script.append("}\n");
+        script.append("case \"$COMP\" in\n");
+        script.append("  [A-Za-z0-9_.]*/[A-Za-z0-9_.]*)\n");
+        script.append("    if try_start am start --user 0 -n \"$COMP\" -f 0x10000000; then echo RESULT=явный экран; exit 0; fi\n");
+        script.append("    if try_start cmd activity start-activity --user 0 -n \"$COMP\"; then echo RESULT=cmd activity; exit 0; fi\n");
+        script.append("    ;;\n");
+        script.append("esac\n");
+        script.append("if try_start am start --user 0 -a android.intent.action.MAIN ");
+        script.append("-c android.intent.category.LAUNCHER -p \"$PKG\"; then echo RESULT=категория запуска; exit 0; fi\n");
+        script.append("if try_start monkey --user 0 -p \"$PKG\" -c android.intent.category.LAUNCHER 1; then\n");
+        script.append("  case \"$OUT\" in *injected*|*finished*) echo RESULT=monkey; exit 0;; esac\n");
+        script.append("fi\n");
+        script.append("echo RESULT=нет\n");
+        return script.toString();
+    }
+
+    private static String resultOf(String output) {
+        if (output == null) {
+            return null;
+        }
+        String[] lines = output.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.startsWith("RESULT=") && !"RESULT=нет".equals(line)) {
+                return line.substring("RESULT=".length());
+            }
+        }
+        return null;
+    }
+
+    private static String errorLine(String output) {
+        if (output == null) {
+            return "";
+        }
+        String[] lines = output.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.contains("Error") || line.contains("Exception") || line.contains("unable")) {
+                if (line.length() > 180) {
+                    return line.substring(0, 180);
+                }
+                return line;
+            }
+        }
+        return "";
+    }
+
+    private static final class Su {
+        final boolean ok;
+        final String output;
+
+        Su(boolean ok, String output) {
+            this.ok = ok;
+            this.output = output == null ? "" : output;
+        }
+    }
+
+    private static Su run(String script) {
         String[] bins = {
                 "su",
                 "/system/bin/su",
@@ -287,24 +376,41 @@ public final class RestartWork {
                 Process process = new ProcessBuilder(bin).redirectErrorStream(true).start();
                 java.io.OutputStream raw = process.getOutputStream();
                 raw.write(script.getBytes(StandardCharsets.UTF_8));
-                raw.write("exit\n".getBytes(StandardCharsets.UTF_8));
+                raw.write("\nexit\n".getBytes(StandardCharsets.UTF_8));
                 raw.flush();
                 raw.close();
-                boolean finished = process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS);
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                Thread reader = new Thread(() -> {
+                    try {
+                        byte[] block = new byte[1024];
+                        int n;
+                        while ((n = process.getInputStream().read(block)) >= 0) {
+                            buf.write(block, 0, n);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                });
+                reader.start();
+                boolean finished = process.waitFor(18, java.util.concurrent.TimeUnit.SECONDS);
+                try {
+                    reader.join(800);
+                } catch (InterruptedException ignored) {
+                }
+                String out = new String(buf.toByteArray(), StandardCharsets.UTF_8);
                 if (!finished) {
                     process.destroyForcibly();
                     details.append(bin).append(": таймаут\n");
                     continue;
                 }
                 if (process.exitValue() == 0) {
-                    return null;
+                    return new Su(true, out);
                 }
-                details.append(bin).append(" код ").append(process.exitValue()).append('\n');
+                details.append(bin).append(" код ").append(process.exitValue()).append('\n').append(out);
             } catch (Throwable t) {
                 details.append(bin).append(": нет\n");
             }
         }
-        return "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details;
+        return new Su(false, "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details);
     }
 
     private static Bundle message(boolean ok, String text) {

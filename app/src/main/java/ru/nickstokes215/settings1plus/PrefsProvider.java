@@ -19,8 +19,11 @@ public class PrefsProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
-        if ("restart".equals(method)) {
-            return RestartWork.fromProvider(this, arg);
+        if ("restart_stop".equals(method)) {
+            return RestartWork.stopFromProvider(this, arg);
+        }
+        if ("restart_start".equals(method)) {
+            return RestartWork.startFromProvider(this, arg);
         }
         if ("put".equals(method) && arg != null && extras != null && getContext() != null
                 && arg.startsWith("air_") && arg.length() < 24) {
