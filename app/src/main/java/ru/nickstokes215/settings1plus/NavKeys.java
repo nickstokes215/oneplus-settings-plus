@@ -5,8 +5,11 @@ import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 import de.robv.android.xposed.XC_MethodHook;
@@ -14,18 +17,33 @@ import de.robv.android.xposed.XposedBridge;
 
 /**
  * Долгое удержание «Недавние» и двойное нажатие «Домой».
- * Пока действие не выбрано, кнопки работают как в системе.
+ * Кнопки этой прошивки не зовут обычный клик: они впрыскивают клавишу.
+ * Дом — код 3, недавние — 187. Пока действие не выбрано, клавиша проходит как есть.
  */
 public final class NavKeys {
 
     private static final int HOME = 3;
     private static final int RECENTS = 187;
+    private static final int LONG_PRESS = KeyEvent.FLAG_LONG_PRESS;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static boolean hooked;
     private static int homeTaps;
-    private static Runnable homeWait;
+    private static int homeToken;
+    private static long homeLast;
+    private static String homeVia = "";
+    private static View homeView;
     private static Method homeMethod;
-    private static Object homeView;
+    private static Object homeReceiver;
+    private static Method injectMethod;
+    private static Object injectHost;
+    private static int injectMode;
+    private static int injectExtra = -1;
+    private static View recentView;
+    private static int recentToken;
+    private static boolean recentAte;
+    private static long recentLast;
+
+    private static final java.util.HashSet<Class<?>> HOOKED = new java.util.HashSet<Class<?>>();
 
     private NavKeys() {
     }
@@ -34,117 +52,380 @@ public final class NavKeys {
         if (hooked) {
             return;
         }
+        hooked = true;
         String[] names = {
                 "com.android.systemui.navigationbar.views.buttons.KeyButtonView",
-                "com.android.systemui.statusbar.phone.ButtonDispatcher",
-                "com.oplus.systemui.navigationbar.buttons.KeyButtonView"
+                "com.android.systemui.navigationbar.buttons.KeyButtonView",
+                "com.android.systemui.statusbar.policy.KeyButtonView",
+                "com.oplus.systemui.navigationbar.buttons.KeyButtonView",
+                "com.oplus.systemui.navigationbar.views.buttons.KeyButtonView",
+                "com.oplus.systemui.navigationbar.views.buttons.OplusKeyButtonView",
+                "com.oplusos.systemui.navigationbar.buttons.KeyButtonView"
         };
-        boolean any = false;
         for (int i = 0; i < names.length; i++) {
-            any = hookOne(loader, names[i]) || any;
+            try {
+                hookButtons(Class.forName(names[i], false, loader));
+            } catch (Throwable ignored) {
+            }
         }
-        if (any) {
-            hooked = true;
-            XposedBridge.log("SettingsPlus: кнопки навигации слушаются");
+        try {
+            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    Object result = param.getResult();
+                    if (result instanceof Class && ((Class<?>) result).getName().endsWith("KeyButtonView")) {
+                        hookButtons((Class<?>) result);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        hookPress(View.class, "performClick", false);
+        hookPress(View.class, "performLongClick", true);
+        try {
+            XposedBridge.hookAllMethods(View.class, "onTouchEvent", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    onTouch(param);
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        hookInject("android.hardware.input.InputManager");
+        hookInject("android.hardware.input.InputManagerGlobal");
+        XposedBridge.log("SettingsPlus: кнопки навигации слушаются");
+    }
+
+    private static void hookButtons(Class<?> clazz) {
+        if (clazz == null || !View.class.isAssignableFrom(clazz)) {
+            return;
+        }
+        synchronized (HOOKED) {
+            if (!HOOKED.add(clazz)) {
+                return;
+            }
+        }
+        hookPress(clazz, "performClick", false);
+        hookPress(clazz, "performLongClick", true);
+    }
+
+    private static void hookPress(Class<?> clazz, String name, boolean longPress) {
+        try {
+            XposedBridge.hookAllMethods(clazz, name, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (longPress) {
+                        onLong(param);
+                    } else {
+                        onClick(param);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
         }
     }
 
-    private static boolean hookOne(ClassLoader loader, String name) {
+    private static void hookInject(String className) {
         try {
-            Class<?> clazz = Class.forName(name, false, loader);
-            if (android.view.View.class.isAssignableFrom(clazz)) {
-                XposedBridge.hookAllMethods(clazz, "performClick", new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
-                        onClick(param);
-                    }
-                });
-                XposedBridge.hookAllMethods(clazz, "performLongClick", new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
-                        onLong(param);
-                    }
-                });
-                return true;
-            }
+            Class<?> clazz = Class.forName(className);
+            XposedBridge.hookAllMethods(clazz, "injectInputEvent", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    onInject(param);
+                }
+            });
         } catch (Throwable ignored) {
         }
-        return false;
     }
 
     private static void onClick(XC_MethodHook.MethodHookParam param) {
+        if (!(param.thisObject instanceof View) || !navView((View) param.thisObject)) {
+            return;
+        }
         int code = codeOf(param.thisObject);
         if (code != HOME) {
             return;
         }
         String act = flag("nav_home2", "none");
-        if ("none".equals(act) || !(param.thisObject instanceof View)) {
+        if ("none".equals(act)) {
             return;
         }
         param.setResult(Boolean.TRUE);
-        homeTaps++;
         homeMethod = (Method) param.method;
-        homeView = param.thisObject;
-        if (homeWait != null) {
-            MAIN.removeCallbacks(homeWait);
-        }
-        final String chosen = act;
-        homeWait = new Runnable() {
-            @Override
-            public void run() {
-                int taps = homeTaps;
-                homeTaps = 0;
-                if (taps >= 2) {
-                    NavKeys.run(chosen, (View) homeView);
-                    return;
-                }
-                try {
-                    if (homeMethod != null && homeView != null) {
-                        XposedBridge.invokeOriginalMethod(homeMethod, homeView, new Object[0]);
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-        };
-        MAIN.postDelayed(homeWait, 280L);
+        homeReceiver = param.thisObject;
+        homeView = (View) param.thisObject;
+        countHome("click");
     }
 
     private static void onLong(XC_MethodHook.MethodHookParam param) {
+        if (!(param.thisObject instanceof View) || !navView((View) param.thisObject)) {
+            return;
+        }
         int code = codeOf(param.thisObject);
-        if (code != RECENTS || !(param.thisObject instanceof View)) {
+        if (code != RECENTS) {
             return;
         }
         String act = flag("nav_recent", "none");
         if ("none".equals(act)) {
             return;
         }
+        long now = SystemClock.uptimeMillis();
+        if (now - recentLast < 400L) {
+            param.setResult(Boolean.TRUE);
+            return;
+        }
+        recentLast = now;
+        recentAte = true;
+        recentView = (View) param.thisObject;
         param.setResult(Boolean.TRUE);
-        run(act, (View) param.thisObject);
+        run(act, recentView);
+    }
+
+    private static void onTouch(XC_MethodHook.MethodHookParam param) {
+        if (!(param.thisObject instanceof View) || param.args == null || param.args.length == 0) {
+            return;
+        }
+        View view = (View) param.thisObject;
+        String name = view.getClass().getName();
+        if (name.indexOf("KeyButton") < 0 && name.indexOf("Navbar") < 0 && name.indexOf("NavigationBar") < 0) {
+            return;
+        }
+        if (!(param.args[0] instanceof MotionEvent)) {
+            return;
+        }
+        int code = codeOf(view);
+        if (code != RECENTS) {
+            if (code == HOME) {
+                homeView = view;
+            }
+            return;
+        }
+        recentView = view;
+        String act = flag("nav_recent", "none");
+        if ("none".equals(act)) {
+            return;
+        }
+        int action = ((MotionEvent) param.args[0]).getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            final int token = ++recentToken;
+            final String chosen = act;
+            MAIN.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (token != recentToken || recentAte) {
+                        return;
+                    }
+                    if (!view.isPressed()) {
+                        return;
+                    }
+                    recentAte = true;
+                    recentLast = SystemClock.uptimeMillis();
+                    NavKeys.run(chosen, view);
+                }
+            }, 420L);
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            if (!recentAte) {
+                recentToken++;
+            }
+        }
+    }
+
+    private static void onInject(XC_MethodHook.MethodHookParam param) {
+        if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof KeyEvent)) {
+            return;
+        }
+        KeyEvent event = (KeyEvent) param.args[0];
+        int code = event.getKeyCode();
+        if (code != HOME && code != RECENTS) {
+            return;
+        }
+        int action = event.getAction();
+        int flags = event.getFlags();
+        boolean longPress = (flags & LONG_PRESS) != 0;
+        if (code == RECENTS) {
+            String act = flag("nav_recent", "none");
+            if ("none".equals(act)) {
+                return;
+            }
+            if (longPress || recentAte) {
+                block(param);
+                if (longPress && action == KeyEvent.ACTION_DOWN && !recentAte) {
+                    recentAte = true;
+                    recentLast = SystemClock.uptimeMillis();
+                    run(act, recentView);
+                }
+                if (action == KeyEvent.ACTION_UP) {
+                    recentAte = false;
+                }
+            }
+            return;
+        }
+        String act = flag("nav_home2", "none");
+        if ("none".equals(act) || longPress) {
+            return;
+        }
+        rememberInject(param);
+        block(param);
+        if (action == KeyEvent.ACTION_UP) {
+            countHome("key");
+        }
+    }
+
+    private static void countHome(String via) {
+        long now = SystemClock.uptimeMillis();
+        if (now - homeLast < 80L) {
+            return;
+        }
+        homeLast = now;
+        homeVia = via;
+        homeTaps++;
+        final int token = ++homeToken;
+        MAIN.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (token != homeToken) {
+                    return;
+                }
+                int taps = homeTaps;
+                homeTaps = 0;
+                if (taps >= 2) {
+                    NavKeys.run(flag("nav_home2", "none"), homeView);
+                    return;
+                }
+                replayHome();
+            }
+        }, 320L);
+    }
+
+    private static void replayHome() {
+        try {
+            if ("click".equals(homeVia) && homeMethod != null && homeReceiver != null) {
+                XposedBridge.invokeOriginalMethod(homeMethod, homeReceiver, new Object[0]);
+                return;
+            }
+            if (injectMethod == null || injectHost == null) {
+                return;
+            }
+            long now = SystemClock.uptimeMillis();
+            KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, HOME, 0, 0, -1, 0, 0, 0x101);
+            KeyEvent up = new KeyEvent(now, now, KeyEvent.ACTION_UP, HOME, 0, 0, -1, 0, 0, 0x101);
+            if (injectExtra >= 0) {
+                XposedBridge.invokeOriginalMethod(injectMethod, injectHost, new Object[]{down, injectMode, injectExtra});
+                XposedBridge.invokeOriginalMethod(injectMethod, injectHost, new Object[]{up, injectMode, injectExtra});
+            } else {
+                XposedBridge.invokeOriginalMethod(injectMethod, injectHost, new Object[]{down, injectMode});
+                XposedBridge.invokeOriginalMethod(injectMethod, injectHost, new Object[]{up, injectMode});
+            }
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: дом " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static void rememberInject(XC_MethodHook.MethodHookParam param) {
+        if (!(param.method instanceof Method)) {
+            return;
+        }
+        injectMethod = (Method) param.method;
+        injectHost = param.thisObject;
+        injectMode = 0;
+        injectExtra = -1;
+        if (param.args.length > 1 && param.args[1] instanceof Integer) {
+            injectMode = (Integer) param.args[1];
+        }
+        if (param.args.length > 2 && param.args[2] instanceof Integer) {
+            injectExtra = (Integer) param.args[2];
+        }
+    }
+
+    private static void block(XC_MethodHook.MethodHookParam param) {
+        if (!(param.method instanceof Method)) {
+            param.setResult(null);
+            return;
+        }
+        Class<?> ret = ((Method) param.method).getReturnType();
+        if (ret == boolean.class) {
+            param.setResult(Boolean.FALSE);
+        } else if (ret == int.class) {
+            param.setResult(Integer.valueOf(0));
+        } else {
+            param.setResult(null);
+        }
+    }
+
+    private static boolean navView(View view) {
+        View cur = view;
+        for (int i = 0; i < 4 && cur != null; i++) {
+            String name = cur.getClass().getName();
+            if (name.contains("KeyButton") || name.contains("NavigationBar") || name.contains("Navbar")) {
+                return true;
+            }
+            Object parent = cur.getParent();
+            cur = parent instanceof View ? (View) parent : null;
+        }
+        return false;
     }
 
     private static int codeOf(Object view) {
         if (view == null) {
             return 0;
         }
-        try {
-            Object code = view.getClass().getMethod("getCode").invoke(view);
-            if (code instanceof Integer) {
-                return ((Integer) code).intValue();
+        Class<?> type = view.getClass();
+        while (type != null && type != Object.class) {
+            try {
+                Method method = type.getDeclaredMethod("getCode");
+                method.setAccessible(true);
+                Object code = method.invoke(view);
+                if (code instanceof Integer) {
+                    int value = (Integer) code;
+                    if (value == HOME || value == RECENTS) {
+                        return value;
+                    }
+                }
+            } catch (Throwable ignored) {
             }
-        } catch (Throwable ignored) {
-        }
-        try {
-            return view.getClass().getField("mCode").getInt(view);
-        } catch (Throwable ignored) {
+            Field[] fields = type.getDeclaredFields();
+            for (int i = 0; i < fields.length; i++) {
+                Field field = fields[i];
+                if (field.getType() != int.class) {
+                    continue;
+                }
+                String name = field.getName().toLowerCase(java.util.Locale.ROOT);
+                if (!name.contains("code")) {
+                    continue;
+                }
+                try {
+                    field.setAccessible(true);
+                    int value = field.getInt(view);
+                    if (value == HOME || value == RECENTS) {
+                        return value;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            type = type.getSuperclass();
         }
         if (view instanceof View) {
-            CharSequence desc = ((View) view).getContentDescription();
-            String d = desc == null ? "" : desc.toString().toLowerCase(java.util.Locale.ROOT);
-            if (d.contains("home") || d.contains("домой") || d.contains("главн")) {
+            View button = (View) view;
+            CharSequence desc = button.getContentDescription();
+            String text = desc == null ? "" : desc.toString().toLowerCase(java.util.Locale.ROOT);
+            if (text.contains("home") || text.contains("домой") || text.contains("главн")) {
                 return HOME;
             }
-            if (d.contains("recent") || d.contains("недавн") || d.contains("обзор")) {
+            if (text.contains("recent") || text.contains("недавн") || text.contains("обзор") || text.contains("последн")) {
                 return RECENTS;
+            }
+            try {
+                int id = button.getId();
+                if (id != View.NO_ID) {
+                    String entry = button.getResources().getResourceEntryName(id).toLowerCase(java.util.Locale.ROOT);
+                    if (entry.contains("home")) {
+                        return HOME;
+                    }
+                    if (entry.contains("recent") || entry.contains("overview")) {
+                        return RECENTS;
+                    }
+                }
+            } catch (Throwable ignored) {
             }
         }
         return 0;
@@ -154,8 +435,11 @@ public final class NavKeys {
         try {
             Object bar = ctx.getSystemService("statusbar");
             if (bar != null) {
-                bar.getClass().getMethod("toggleRecentApps").invoke(bar);
-                return;
+                try {
+                    bar.getClass().getMethod("toggleRecentApps").invoke(bar);
+                    return;
+                } catch (Throwable ignored) {
+                }
             }
         } catch (Throwable ignored) {
         }
@@ -176,8 +460,15 @@ public final class NavKeys {
     }
 
     private static void run(String act, View view) {
-        Context ctx = view.getContext();
+        Context ctx = view != null ? view.getContext() : null;
         if (ctx == null) {
+            try {
+                ctx = (Context) Class.forName("android.app.ActivityThread")
+                        .getMethod("currentApplication").invoke(null);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (ctx == null || act == null || "none".equals(act)) {
             return;
         }
         try {

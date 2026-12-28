@@ -332,7 +332,7 @@ public final class ModuleOrderActivity extends Activity {
         if ("airplane".equals(id)) return "Подтверждение и Wi-Fi";
         if ("system".equals(id)) return "Системные настройки";
         if ("icons".equals(id)) return "Пакет значков";
-        if ("backup".equals(id)) return "Резервная копия";
+        if ("backup".equals(id)) return "Резервное копирование";
         if ("qs".equals(id)) return "Названия быстрых настроек";
         if ("island".equals(id)) return "Капсула";
         if ("aod".equals(id)) return "Экран AOD";

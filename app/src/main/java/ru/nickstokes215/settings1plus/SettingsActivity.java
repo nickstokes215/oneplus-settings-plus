@@ -312,10 +312,10 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Свои пункты"));
         card.addView(title("Добавить приложение", 20, true));
-        card.addView(body("Свой пункт или раздел на главной Настроек. Убрать его можно на карточке в списке выше, не здесь."));
         Button add = button("Добавить приложение", Look.onAccent, Look.accent);
         add.setOnClickListener(v -> startActivity(new Intent(this, AddEntryActivity.class)));
         card.addView(add, topGap());
+        card.addView(body("Новая строка на главной Настроек. Следующий экран берёт имя, значок и приложение. Нажатие на эту строку открывает выбранное приложение."));
         Button addFolder = button("Добавить раздел", Look.onAccent, Look.accent);
         addFolder.setOnClickListener(v -> {
             Intent intent = new Intent(this, AddEntryActivity.class);
@@ -323,6 +323,7 @@ public class SettingsActivity extends Activity {
             startActivity(intent);
         });
         card.addView(addFolder, topGap());
+        card.addView(body("Новая папка на главной Настроек. Внутри неё свои пункты добавляются отдельно, через персонализацию этого раздела."));
         Button addCmd = button("Добавить команду", Look.onAccent, Look.accent);
         addCmd.setOnClickListener(v -> {
             Intent intent = new Intent(this, AddEntryActivity.class);
@@ -330,7 +331,7 @@ public class SettingsActivity extends Activity {
             startActivity(intent);
         });
         card.addView(addCmd, topGap());
-        card.addView(body("Команда выполняется от root через модуль. Пример уже подставлен в поле: am start --user 0 -n com.oplus.aod/com.oplus.aod.activity.AodHomeActivity открывает Always on Display."));
+        card.addView(body("Команда выполняется от root через модуль. Поле на следующем экране пустое. Кнопка «?» подставляет готовую строку, например открытие Always on Display. Сами Настройки root не получают."));
         userHost.addView(card, cardGap());
     }
 
@@ -574,7 +575,7 @@ public class SettingsActivity extends Activity {
         if ("airplane".equals(id)) return "Подтверждение и Wi-Fi";
         if ("system".equals(id)) return "Системные настройки";
         if ("icons".equals(id)) return "Пакет значков";
-        if ("backup".equals(id)) return "Резервная копия";
+        if ("backup".equals(id)) return "Резервное копирование";
         if ("qs".equals(id)) return "Названия быстрых настроек";
         if ("island".equals(id)) return "Капсула";
         if ("aod".equals(id)) return "Экран AOD";
@@ -920,7 +921,7 @@ public class SettingsActivity extends Activity {
             card.addView(devSwitch("aod_profi", "Непрочитанное письмо ProfiMail Go", "0"));
         }
         card.addView(body("Отступ считается от края выреза, не от центра экрана. Толщина — ширина линии. На обычном экране полосы ниже рисуют те же круги вокруг настоящего выреза, ждать погашенный экран не нужно."));
-        Button live = button("Кольца на этом экране", Look.text, Look.chip);
+        Button live = button("Кольца на этом экране", 0xFFFFFFFF, 0xFF2563EB);
         live.setOnClickListener(v -> RingLive.show(this));
         card.addView(live, topGap());
         return card;
@@ -984,7 +985,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Навигация"));
         card.addView(title("Кнопки навигации", 20, true));
-        card.addView(body("Долгое удержание «Недавние» и быстрый двойной тап «Домой». Пока стоит «Ничего», жест не перехватывается и кнопка работает как в системе. Удержание «Недавние» в системе пустое, поэтому выбранное действие занимает именно его. Двойной тап «Домой» ждёт 280 миллисекунд: одно нажатие проходит как обычно, два быстрых запускают выбранное."));
+        card.addView(body("Долгое удержание «Недавние» и быстрый двойной тап «Домой». Пока стоит «Ничего», жест не перехватывается и кнопка работает как в системе. Кнопка на этой прошивке не зовёт обычный клик: она отправляет клавишу. Дом — код 3, недавние — 187. Удержание недавних перехватывается до открытия списка. Двойной тап «Домой» ждёт 320 миллисекунд: одно нажатие проходит как обычно, два быстрых запускают выбранное."));
         addPreview(card, "nav");
         choiceRow(card, "Удержание «Недавние»", "nav_recent", "none",
                 new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep"},
@@ -1154,6 +1155,13 @@ public class SettingsActivity extends Activity {
         homeRows.addAll(HomeOrder.parseLayout(TargetStore.get(this, HomeOrder.LAYOUT, "")));
         homeRows.remove("account");
         card.addView(updateBannerBlock());
+        View between = new View(this);
+        between.setBackgroundColor(Look.muted);
+        LinearLayout.LayoutParams betweenLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        betweenLp.topMargin = dp(10);
+        betweenLp.bottomMargin = dp(10);
+        card.addView(between, betweenLp);
         card.addView(accountBlock());
         card.addView(firstGapBlock());
         orderList = new LinearLayout(this);
@@ -1234,6 +1242,7 @@ public class SettingsActivity extends Activity {
             TargetStore.put(this, "title_account_size", String.valueOf(size));
             TargetStore.put(this, HomeOrder.CUSTOM, "1");
         }));
+        frame(box);
         return box;
     }
 
@@ -1292,6 +1301,7 @@ public class SettingsActivity extends Activity {
         banLp.leftMargin = dp(8);
         row.addView(ban, banLp);
         box.addView(row);
+        frame(box);
         return box;
     }
 
@@ -1906,10 +1916,9 @@ public class SettingsActivity extends Activity {
 
     private LinearLayout backupCard() {
         LinearLayout card = card();
-        card.addView(label("Копия"));
+        card.addView(label("Резервное копирование"));
         card.addView(title("Экспорт и импорт", 20, true));
         card.addView(body("Все имена, порядок, значки и цвета модуля в один файл. Экспорт пишет " + Backup.PATH + ". Импорт читает этот файл и сразу раскладывает главный экран. Сам модуль при сбросе настроек не удаляется."));
-        addPreview(card, "backup");
         Button export = button("Экспорт", Look.onAccent, Look.accent);
         export.setOnClickListener(v -> {
             try {
@@ -2599,6 +2608,17 @@ public class SettingsActivity extends Activity {
         } else if (rawY > origin[1] + scrollView.getHeight() - edge) {
             scrollView.scrollBy(0, dp(18));
         }
+    }
+
+    /** Рамка, чтобы блок не сливался со списком пунктов. */
+    private void frame(LinearLayout box) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Look.field);
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(1), Look.muted);
+        box.setBackground(bg);
+        int pad = dp(12);
+        box.setPadding(pad, pad, pad, pad);
     }
 
     private Button tiny(String text) {
@@ -3468,7 +3488,6 @@ public class SettingsActivity extends Activity {
         card.addView(label("Меню приложений"));
         card.addView(title("Иконка модуля", 20, true));
         card.addView(body("Значок «Настройки 1+» в меню приложений. Отключение прячет только этот вход. Экран модуля при этом остаётся. Лаунчер подхватывает смену после своего обновления списка."));
-        addPreview(card, "launcher");
         Switch toggle = launcherIconSwitch();
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
