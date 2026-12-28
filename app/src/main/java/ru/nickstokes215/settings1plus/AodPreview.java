@@ -173,6 +173,19 @@ public final class AodPreview extends View {
                         paint.setColor(0xFF3DA5FF);
                         canvas.drawCircle(cx, mid, cell * 0.36f, paint);
                         paint.setColor(Color.BLACK);
+                    } else if ("cell".equals(todayMode)) {
+                        paint.setStyle(Paint.Style.FILL);
+                        paint.setColor(0xFF3DA5FF);
+                        canvas.drawRect(cx - cell / 2f, rowTop, cx + cell / 2f, rowTop + cell, paint);
+                        paint.setColor(Color.BLACK);
+                    } else if ("bar".equals(todayMode)) {
+                        paint.setStyle(Paint.Style.FILL);
+                        paint.setColor(0xFF3DA5FF);
+                        canvas.drawRect(cx - cell * 0.32f, rowTop + cell - dp(4), cx + cell * 0.32f, rowTop + cell - dp(1), paint);
+                        paint.setColor(Color.WHITE);
+                    } else if ("dot".equals(todayMode)) {
+                        paint.setStyle(Paint.Style.FILL);
+                        paint.setColor(Color.WHITE);
                     } else {
                         paint.setStyle(Paint.Style.STROKE);
                         paint.setStrokeWidth(dp(1));
@@ -186,6 +199,11 @@ public final class AodPreview extends View {
                     paint.setColor(col >= 5 ? 0xFF9BB8DD : Color.WHITE);
                 }
                 canvas.drawText(text, cx, cy, paint);
+                if (day == today && "dot".equals(todayMode)) {
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(0xFF3DA5FF);
+                    canvas.drawCircle(cx, rowTop + cell - dp(3), dp(2), paint);
+                }
             }
         }
         paint.setStyle(Paint.Style.FILL);
@@ -201,12 +219,18 @@ public final class AodPreview extends View {
     }
 
     private float dayMul() {
-        String raw = pref("aod_day_size", "100");
-        if ("70".equals(raw)) return 0.7f;
-        if ("80".equals(raw)) return 0.8f;
-        if ("130".equals(raw)) return 1.3f;
-        if ("160".equals(raw)) return 1.6f;
-        return 1f;
+        try {
+            int raw = Integer.parseInt(pref("aod_day_size", "100"));
+            if (raw < 50) {
+                raw = 50;
+            }
+            if (raw > 200) {
+                raw = 200;
+            }
+            return raw / 100f;
+        } catch (Throwable t) {
+            return 1f;
+        }
     }
 
     private String pref(String key, String fallback) {

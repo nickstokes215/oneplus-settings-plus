@@ -805,6 +805,11 @@ public final class AodFace {
         boolean weekOnly = "week".equals(style);
         boolean dots = "dots".equals(style);
         boolean round = "round".equals(style);
+        boolean cross = "cross".equals(style);
+        boolean solo = "solo".equals(style);
+        boolean frame = "frame".equals(style);
+        boolean mono = "mono".equals(style);
+        boolean work = "work".equals(style);
         boolean noHead = "nohead".equals(style) || weekOnly;
         String[] heads = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
         float left = blockCx - span / 2f;
@@ -814,7 +819,10 @@ public final class AodFace {
         PAINT.setFakeBoldText(false);
         if (!noHead) {
             for (int i = 0; i < 7; i++) {
-                PAINT.setColor(i >= 5 ? 0xFF7EB6FF : 0xFFB0B0B0);
+                if (work && i >= 5) {
+                    continue;
+                }
+                PAINT.setColor(mono || i < 5 ? 0xFFB0B0B0 : 0xFF7EB6FF);
                 canvas.drawText(heads[i], left + (cell + colGap) * i + cell / 2f, headY, PAINT);
             }
         }
@@ -824,7 +832,9 @@ public final class AodFace {
         int dow = cursor.get(Calendar.DAY_OF_WEEK);
         int lead = (dow + 5) % 7;
         int days = cursor.getActualMaximum(Calendar.DAY_OF_MONTH);
-        int todayRow = (lead + today - 1) / 7;
+        int todayIndex = lead + today - 1;
+        int todayRow = todayIndex / 7;
+        int todayCol = todayIndex % 7;
         float daySp = sp(view, Math.max(9, Math.round(13 * scale * dayMul)));
         PAINT.setTextSize(daySp);
         boolean boldDays = "bold".equals(weight);
@@ -832,6 +842,7 @@ public final class AodFace {
         float box = cell;
         float gridTop = noHead ? y + dp(view, 4) : headY + dp(view, 8);
         String todayMode = flag("aod_today", "ring");
+        int rows = weekOnly ? 1 : (lead + days - 1) / 7 + 1;
         for (int day = 1; day <= days; day++) {
             int index = lead + day - 1;
             int col = index % 7;
@@ -839,14 +850,24 @@ public final class AodFace {
             if (weekOnly && row != todayRow) {
                 continue;
             }
+            if (work && col >= 5) {
+                continue;
+            }
+            if (solo && day != today) {
+                continue;
+            }
             int drawRow = weekOnly ? 0 : row;
             float cx = left + (cell + colGap) * col + cell / 2f;
             float rowTop = gridTop + drawRow * (box + gapY);
             float mid = rowTop + box / 2f;
             String text = Integer.toString(day);
+            boolean onCross = row == todayRow || col == todayCol;
             boolean number = !dots || day == today || col >= 5;
+            if (cross) {
+                number = onCross;
+            }
             if (border || round) {
-                PAINT.setStyle(round ? Paint.Style.STROKE : Paint.Style.STROKE);
+                PAINT.setStyle(Paint.Style.STROKE);
                 PAINT.setStrokeWidth(Math.max(1f, dp(view, 1)));
                 PAINT.setColor(0x55FFFFFF);
                 if (round) {
@@ -857,9 +878,9 @@ public final class AodFace {
                 }
             }
             if (day == today && !"none".equals(todayMode)) {
-                if ("invert".equals(todayMode)) {
+                if ("invert".equals(todayMode) || "cell".equals(todayMode)) {
                     PAINT.setStyle(Paint.Style.FILL);
-                    PAINT.setColor(Color.WHITE);
+                    PAINT.setColor("invert".equals(todayMode) ? Color.WHITE : 0xFF3DA5FF);
                     canvas.drawRect(cx - box / 2f, rowTop, cx + box / 2f, rowTop + box, PAINT);
                     PAINT.setColor(Color.BLACK);
                 } else if ("square".equals(todayMode)) {
@@ -875,6 +896,16 @@ public final class AodFace {
                     PAINT.setColor(0xFF3DA5FF);
                     canvas.drawCircle(cx, mid, Math.min(box, dp(view, 22)) * 0.36f, PAINT);
                     PAINT.setColor(Color.BLACK);
+                } else if ("bar".equals(todayMode)) {
+                    PAINT.setStyle(Paint.Style.FILL);
+                    PAINT.setColor(0xFF3DA5FF);
+                    float thick = Math.max(2f, dp(view, 2));
+                    canvas.drawRect(cx - box * 0.32f, rowTop + box - thick - dp(view, 1),
+                            cx + box * 0.32f, rowTop + box - dp(view, 1), PAINT);
+                    PAINT.setColor(Color.WHITE);
+                } else if ("dot".equals(todayMode)) {
+                    PAINT.setStyle(Paint.Style.FILL);
+                    PAINT.setColor(Color.WHITE);
                 } else {
                     PAINT.setStyle(Paint.Style.STROKE);
                     PAINT.setStrokeWidth(Math.max(1f, dp(view, 1)));
@@ -885,7 +916,7 @@ public final class AodFace {
                 }
             } else {
                 PAINT.setStyle(Paint.Style.FILL);
-                PAINT.setColor(col >= 5 ? 0xFF9BB8DD : Color.WHITE);
+                PAINT.setColor(!mono && col >= 5 ? 0xFF9BB8DD : Color.WHITE);
             }
             PAINT.setFakeBoldText(boldDays || day == today);
             if (lightDays && day != today) {
@@ -894,10 +925,23 @@ public final class AodFace {
             if (number) {
                 float cy = centerNum ? digitBaseline(text, mid) : rowTop + daySp * 0.8f;
                 canvas.drawText(text, cx, cy, PAINT);
-            } else {
+                if (day == today && "dot".equals(todayMode)) {
+                    PAINT.setStyle(Paint.Style.FILL);
+                    PAINT.setColor(0xFF3DA5FF);
+                    canvas.drawCircle(cx, rowTop + box - dp(view, 3), Math.max(1.5f, dp(view, 2)), PAINT);
+                }
+            } else if (!solo && !work) {
                 PAINT.setStyle(Paint.Style.FILL);
                 canvas.drawCircle(cx, mid, Math.max(1.5f, dp(view, 2)), PAINT);
             }
+        }
+        if (frame) {
+            float bottom = gridTop + rows * box + Math.max(0, rows - 1) * gapY;
+            PAINT.setStyle(Paint.Style.STROKE);
+            PAINT.setStrokeWidth(Math.max(1.5f, dp(view, 1)));
+            PAINT.setColor(0x88FFFFFF);
+            canvas.drawRoundRect(left - dp(view, 2), gridTop - dp(view, 2),
+                    left + span + dp(view, 2), bottom + dp(view, 2), dp(view, 10), dp(view, 10), PAINT);
         }
         PAINT.setFakeBoldText(false);
         PAINT.setStyle(Paint.Style.FILL);
@@ -1359,20 +1403,18 @@ public final class AodFace {
     }
 
     private static float dayMul() {
-        String raw = flag("aod_day_size", "100");
-        if ("70".equals(raw)) {
-            return 0.7f;
+        try {
+            int raw = Integer.parseInt(flag("aod_day_size", "100"));
+            if (raw < 50) {
+                raw = 50;
+            }
+            if (raw > 200) {
+                raw = 200;
+            }
+            return raw / 100f;
+        } catch (Throwable t) {
+            return 1f;
         }
-        if ("80".equals(raw)) {
-            return 0.8f;
-        }
-        if ("130".equals(raw)) {
-            return 1.3f;
-        }
-        if ("160".equals(raw)) {
-            return 1.6f;
-        }
-        return 1f;
     }
 
     private static int shiftDp() {

@@ -113,7 +113,12 @@ public final class IconPack {
             "ic_pick_21.png",
             "ic_pick_22.png",
             "ic_pick_23.png",
-            "ic_pick_24.png"
+            "ic_pick_24.png",
+            "ic_pick_25.png",
+            "ic_pick_26.png",
+            "ic_pick_27.png",
+            "ic_pick_28.png",
+            "ic_pick_29.png"
     };
 
     private IconPack() {

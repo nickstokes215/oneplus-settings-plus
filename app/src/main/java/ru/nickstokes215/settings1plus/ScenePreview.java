@@ -98,6 +98,8 @@ public final class ScenePreview {
         if ("status".equals(kind)) return "Статус-бар";
         if ("nav".equals(kind)) return "Кнопки навигации";
         if ("lock".equals(kind)) return "Экран блокировки";
+        if ("pass".equals(kind)) return "Пароль Wi-Fi";
+        if ("aodnotes".equals(kind)) return "Значки на AOD";
         return "Как это выглядит";
     }
 
@@ -159,16 +161,15 @@ public final class ScenePreview {
         if ("restart".equals(kind)) {
             return "Кнопка во всю ширину под рядом «Открыть». Нажатие гасит приложение и спутников, ждёт 2 секунды и открывает его заново.";
         }
-        if ("system".equals(kind)) return "Свой порядок главной Настроек: пункты, папки, отступы и разделители.";
-        if ("icons".equals(kind)) return "Готовые значки 192×192. Выбранный кладётся в строку пункта.";
+        if ("system".equals(kind)) return "В список Настроек добавляется свой пункт. Он стоит среди остальных, это один список, не отдельное окно.";
         if ("backup".equals(kind)) return "Экспорт пишет все настройки модуля в один файл. Импорт раскладывает их обратно.";
         if ("qs".equals(kind)) return "Подпись плитки в шторке меняется на свою. Ищется по тексту, который уже нарисован.";
-        if ("island".equals(kind)) return "Короткие слова капсулы можно назвать самому. Плашка чуть шире у батареи и зарядки.";
-        if ("sticky".equals(kind)) return "Уведомление из белого списка не уходит по смахиванию.";
-        if ("theme".equals(kind)) return "Тёмная, светлая или как в системе. Карточки модуля перекрашиваются сразу.";
         if ("launcher".equals(kind)) return "Значок «Настройки 1+» в меню приложений можно спрятать.";
-        if ("alias".equals(kind)) return "Чужое имя и значок на рабочем столе, в недавних и в боковой панели.";
-        if ("order".equals(kind)) return "Разделы этого экрана тянутся за ⋮⋮. Список на главной модуля меняется сразу.";
+        if ("sticky".equals(kind)) return "Обычное уведомление уходит по смахиванию. Защищённое сдвигается и возвращается на место.";
+        if ("alias".equals(kind)) return "Имя и значок приложения меняются на свои. Пример: Камера становится Фото.";
+        if ("order".equals(kind)) return "Разделы этого экрана меняются местами. Тянешь за ⋮⋮, список на главной модуля перестраивается сразу.";
+        if ("pass".equals(kind)) return "На экране сохранённой сети есть строка «Пароль». Отключённая строка не рисуется и пароль не читает.";
+        if ("aodnotes".equals(kind)) return "На погашенном экране модуль рисует свой ряд значков поверх системного. Это дополнительный слой, не замена штатной полосы.";
         if ("status".equals(kind)) return "Значки полосы крупнее или мельче, в одну или две строки. Сбоку можно поставить оператора, сеть и градусы.";
         if ("nav".equals(kind)) return "Удержание «Недавние» и двойной тап «Домой». Пока выбрано «Ничего», кнопки системные.";
         if ("lock".equals(kind)) return "Календарь на месяц или на год внизу блокировки. Имя Wi-Fi — под оператором или под полосой.";
@@ -220,6 +221,12 @@ public final class ScenePreview {
             else if ("status".equals(kind)) drawStatus(canvas, w, h, phase);
             else if ("nav".equals(kind)) drawNav(canvas, w, h, phase);
             else if ("lock".equals(kind)) drawLock(canvas, w, h, phase);
+            else if ("system".equals(kind)) drawSystem(canvas, w, h, phase);
+            else if ("order".equals(kind)) drawOrder(canvas, w, h, phase);
+            else if ("pass".equals(kind)) drawPass(canvas, w, h, phase);
+            else if ("sticky".equals(kind)) drawSticky(canvas, w, h, phase);
+            else if ("alias".equals(kind)) drawAlias(canvas, w, h, phase);
+            else if ("aodnotes".equals(kind)) drawAodNotes(canvas, w, h, phase);
             else drawPlain(canvas, w, h);
             postInvalidateDelayed(40L);
         }
@@ -379,6 +386,132 @@ public final class ScenePreview {
                 }
             }
             label(canvas, year ? "год, 3×4" : "месяц и сеть под оператором", w, h);
+        }
+
+        private void drawSystem(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF1C1C1C);
+            canvas.drawRoundRect(w * 0.1f, h * 0.1f, w * 0.9f, h * 0.82f, dp(16), dp(16), paint);
+            String[] rows = {"Сеть", "Экран", "Звук", "Батарея"};
+            boolean added = phase > 0.4f;
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(sp(14));
+            int count = rows.length + (added ? 1 : 0);
+            for (int i = 0; i < count; i++) {
+                float y = h * 0.22f + i * dp(26);
+                if (added && i == 2) {
+                    paint.setColor(0xFF1E3D2F);
+                    canvas.drawRoundRect(w * 0.16f, y - dp(16), w * 0.84f, y + dp(8), dp(8), dp(8), paint);
+                    paint.setColor(0xFFD1FAE5);
+                    canvas.drawText("Новый пункт", w * 0.22f, y, paint);
+                } else {
+                    int at = added && i > 2 ? i - 1 : i;
+                    paint.setColor(Color.WHITE);
+                    canvas.drawText(rows[at], w * 0.22f, y, paint);
+                }
+            }
+            label(canvas, added ? "пункт внутри общего списка" : "список настроек", w, h);
+        }
+
+        private void drawOrder(Canvas canvas, int w, int h, float phase) {
+            String[] names = {"Календарь", "Кольца", "Статус-бар"};
+            float travel = (float) Math.sin(phase * Math.PI * 2) * dp(34);
+            float[] shift = {travel, -travel, 0f};
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(sp(15));
+            for (int i = 0; i < names.length; i++) {
+                float y = h * 0.28f + i * dp(36) + shift[i];
+                paint.setColor(0xFF242424);
+                canvas.drawRoundRect(w * 0.14f, y - dp(16), w * 0.86f, y + dp(12), dp(10), dp(10), paint);
+                paint.setColor(0xFF8A8A8A);
+                canvas.drawText("⋮⋮", w * 0.18f, y, paint);
+                paint.setColor(Color.WHITE);
+                canvas.drawText(names[i], w * 0.32f, y, paint);
+            }
+            label(canvas, "пункты меняются местами", w, h);
+        }
+
+        private void drawPass(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF1C1C1C);
+            canvas.drawRoundRect(w * 0.1f, h * 0.16f, w * 0.9f, h * 0.78f, dp(16), dp(16), paint);
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setColor(Color.WHITE);
+            paint.setTextSize(sp(16));
+            canvas.drawText("Домашняя", w * 0.18f, h * 0.34f, paint);
+            paint.setColor(0xFF9A9A9A);
+            paint.setTextSize(sp(13));
+            canvas.drawText("Сигнал", w * 0.18f, h * 0.48f, paint);
+            boolean shown = phase > 0.45f;
+            if (shown) {
+                paint.setColor(Color.WHITE);
+                canvas.drawText("Пароль", w * 0.18f, h * 0.64f, paint);
+                paint.setColor(0xFF7EB6FF);
+                canvas.drawText("••••••••", w * 0.55f, h * 0.64f, paint);
+            }
+            label(canvas, shown ? "строка пароля на месте" : "строка скрыта", w, h);
+        }
+
+        private void drawSticky(Canvas canvas, int w, int h, float phase) {
+            boolean guard = phase >= 0.5f;
+            float slide = guard ? dp(18) * (float) Math.sin((phase - 0.5f) * Math.PI * 2) : w * 0.55f * (phase / 0.5f);
+            float alpha = guard ? 1f : 1f - phase / 0.5f;
+            paint.setColor(0xFF242424);
+            int argb = ((int) (255 * Math.max(0.15f, alpha)) << 24) | 0x242424;
+            paint.setColor(argb);
+            float left = w * 0.16f + slide;
+            canvas.drawRoundRect(left, h * 0.28f, left + w * 0.62f, h * 0.58f, dp(14), dp(14), paint);
+            paint.setColor(Color.WHITE);
+            paint.setAlpha((int) (255 * Math.max(0.2f, alpha)));
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(sp(15));
+            canvas.drawText(guard ? "Не смахивается" : "Обычное", left + dp(12), h * 0.46f, paint);
+            paint.setAlpha(255);
+            label(canvas, guard ? "сдвинул и вернулось" : "смахнул — ушло", w, h);
+        }
+
+        private void drawAlias(Canvas canvas, int w, int h, float phase) {
+            boolean renamed = phase >= 0.5f;
+            float cx = w * 0.32f;
+            float cy = h * 0.42f;
+            if (!renamed) {
+                paint.setColor(0xFF2563EB);
+                canvas.drawCircle(cx, cy, dp(22), paint);
+                paint.setColor(Color.WHITE);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(sp(12));
+                canvas.drawText("К", cx, cy + dp(4), paint);
+            } else {
+                paint.setColor(0xFFEA580C);
+                canvas.drawRoundRect(cx - dp(22), cy - dp(22), cx + dp(22), cy + dp(22), dp(8), dp(8), paint);
+                paint.setColor(Color.WHITE);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(sp(16));
+                canvas.drawText("★", cx, cy + dp(6), paint);
+            }
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(sp(18));
+            paint.setColor(Color.WHITE);
+            canvas.drawText(renamed ? "Фото" : "Камера", w * 0.52f, h * 0.46f, paint);
+            label(canvas, renamed ? "своё имя и значок" : "как в системе", w, h);
+        }
+
+        private void drawAodNotes(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF050505);
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setColor(0xFF2A2A2A);
+            canvas.drawCircle(w / 2f, h * 0.16f, dp(10), paint);
+            int n = phase > 0.5f ? 5 : 3;
+            float size = dp(22);
+            float gap = dp(10);
+            float total = n * size + (n - 1) * gap;
+            float x = (w - total) / 2f;
+            float y = h * 0.62f;
+            int[] colors = {0xFF3DA5FF, 0xFF3DDB7A, 0xFFC026D3, 0xFFF59E0B, 0xFF94A3B8};
+            for (int i = 0; i < n; i++) {
+                paint.setColor(colors[i]);
+                canvas.drawRoundRect(x, y, x + size, y + size, dp(6), dp(6), paint);
+                x += size + gap;
+            }
+            label(canvas, phase > 0.5f ? "свой слой значков" : "значки на погашенном экране", w, h);
         }
 
         private void drawPlain(Canvas canvas, int w, int h) {

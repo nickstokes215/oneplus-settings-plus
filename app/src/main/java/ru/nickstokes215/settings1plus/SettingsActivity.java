@@ -801,25 +801,25 @@ public class SettingsActivity extends Activity {
         card.addView(devSwitch("aod_part_time", "Часы в блоке календаря", "1"));
         card.addView(body("Включено — модуль рисует свои часы над сеткой. Выключено — этой строки нет, штатные часы AOD, если они включены в системе, остаются."));
         choiceRow(card, "Размер часов", "aod_time_scale", "160",
-                new String[] {"100", "130", "160", "190", "220"},
-                new String[] {"100%", "130%", "160%", "190%", "220%"});
+                new String[] {"80", "100", "120", "130", "160", "190", "220", "240"},
+                new String[] {"80%", "100%", "120%", "130%", "160%", "190%", "220%", "240%"});
         textPref(card, "Формат часов", "aod_time_pat", "HH:mm", "HH:mm");
         card.addView(devSwitch("aod_part_week", "День недели", "1"));
         card.addView(body("Отдельная строка словами, например «понедельник». Это не шапка таблицы Пн–Вс."));
         choiceRow(card, "Размер дня недели", "aod_week_scale", "130",
-                new String[] {"100", "130", "160", "190"},
-                new String[] {"100%", "130%", "160%", "190%"});
+                new String[] {"80", "100", "120", "130", "150", "160", "190", "220"},
+                new String[] {"80%", "100%", "120%", "130%", "150%", "160%", "190%", "220%"});
         card.addView(devSwitch("aod_part_date", "Дата", "1"));
         card.addView(body("Число, месяц и год под днём недели. День недели сюда лучше не писать, иначе он будет дважды."));
         choiceRow(card, "Размер даты", "aod_date_scale", "140",
-                new String[] {"100", "130", "140", "170", "200"},
-                new String[] {"100%", "130%", "140%", "170%", "200%"});
+                new String[] {"80", "100", "130", "140", "160", "170", "200", "230"},
+                new String[] {"80%", "100%", "130%", "140%", "160%", "170%", "200%", "230%"});
         textPref(card, "Формат даты", "aod_date_pat", "d MMMM yyyy", "d MMMM yyyy");
         card.addView(devSwitch("aod_part_grid", "Сетка месяца", "1"));
         card.addView(body("Таблица чисел текущего месяца. Выключено — остаются только включённые строки выше, без клеток."));
         choiceRow(card, "Размер календаря", "aod_cal_scale", "60",
-                new String[] {"50", "60", "75", "100", "125", "150", "180"},
-                new String[] {"50%", "60%", "75%", "100%", "125%", "150%", "180%"});
+                new String[] {"50", "60", "75", "100", "125", "150", "180", "200"},
+                new String[] {"50%", "60%", "75%", "100%", "125%", "150%", "180%", "200%"});
         choiceRow(card, "Место календаря", "aod_cal_anchor", "under",
                 new String[] {"slot", "over", "under", "texts", "low", "moji", "corners"},
                 new String[] {"На месте часов", "Над часами", "Под часами", "Под текстом", "Под значками", "Под стикером", "По углам"});
@@ -837,9 +837,9 @@ public class SettingsActivity extends Activity {
         card.addView(body("Тонкая рамка вокруг каждой клетки. Нужна, чтобы видеть, где середина. На сам AOD её можно выключить, когда место уже понятно."));
         card.addView(devSwitch("aod_num_center", "Числа по центру клетки", "1"));
         choiceRow(card, "Вид сетки", "aod_grid_style", "full",
-                new String[] {"full", "nohead", "week", "dots", "round"},
-                new String[] {"Месяц", "Без шапки", "Неделя", "Точки", "Круги"});
-        card.addView(body("Месяц — полная таблица. Без шапки убирает Пн–Вс. Неделя оставляет только ряд с сегодняшним числом. Точки рисуют числа у сегодня и выходных, остальные дни — точками. Круги обводят клетку окружностью."));
+                new String[] {"full", "nohead", "week", "dots", "round", "cross", "solo", "frame", "mono", "work"},
+                new String[] {"Месяц", "Без шапки", "Неделя", "Точки", "Круги", "Крест", "Одно", "Обод", "Ровно", "Будни"});
+        card.addView(body("Месяц — полная таблица. Без шапки убирает Пн–Вс. Неделя оставляет ряд с сегодняшним числом. Точки рисуют числа у сегодня и выходных, остальные дни — точками. Круги обводят клетку окружностью. Крест оставляет числа только в строке и столбце сегодня, остальное — точки. Одно показывает только сегодня. Обод рисует одну рамку вокруг всего месяца. Ровно красит выходные тем же цветом, что будни. Будни прячет субботу и воскресенье."));
         choiceRow(card, "Отступ сетки от краёв", "aod_cal_inset", "0",
                 new String[] {"0", "12", "24", "40"},
                 new String[] {"Плотно", "12", "24", "40"});
@@ -863,12 +863,12 @@ public class SettingsActivity extends Activity {
                 new String[] {"light", "normal", "bold"},
                 new String[] {"Тонкие", "Обычные", "Жирные"});
         choiceRow(card, "Размер чисел", "aod_day_size", "100",
-                new String[] {"70", "80", "100", "130", "160"},
-                new String[] {"Мелко", "Мельче", "Как есть", "Крупнее", "Крупно"});
+                new String[] {"50", "70", "80", "100", "120", "130", "160", "190"},
+                new String[] {"50%", "70%", "80%", "100%", "120%", "130%", "160%", "190%"});
         choiceRow(card, "Сегодня", "aod_today", "ring",
-                new String[] {"ring", "fill", "square", "invert", "none"},
-                new String[] {"Кольцо", "Заливка", "Квадрат", "Инверсия", "Нет"});
-        card.addView(body("Метка только у сегодняшнего числа. Кольцо — обводка круга. Заливка — голубой кружок. Квадрат — рамка клетки. Инверсия заливает всю клетку белым, а цифру пишет чёрным. Раз в минуту блок чуть сдвигается, чтобы не выжигать один пиксель. Кольцо камеры не сдвигается."));
+                new String[] {"ring", "fill", "cell", "square", "invert", "bar", "dot", "none"},
+                new String[] {"Кольцо", "Круг", "Клетка", "Рамка", "Белое", "Полоса", "Точка", "Нет"});
+        card.addView(body("Метка только у сегодняшнего числа. Кольцо — обводка круга. Круг — голубая заливка кругом: на чёрном AOD цифра за краем круга пропадает. Клетка заливает весь квадрат клетки, цифра чёрная и рисуется поверх, целиком. Рамка — обводка квадрата. Белое заливает клетку белым, цифра чёрная. Полоса — черта под числом. Точка — метка у нижнего края клетки. Раз в минуту блок чуть сдвигается, чтобы не выжигать один пиксель. Кольцо камеры не сдвигается."));
         addPreview(card, "grid");
         View noteSplit = new View(this);
         noteSplit.setBackgroundColor(Look.line);
@@ -894,6 +894,7 @@ public class SettingsActivity extends Activity {
         card.addView(body("Значки берутся у слушателя уведомлений Интерфейса. «Поверх» рисует их дополнительно, штатные при этом не прячутся. Пустые пакеты ниже можно исключить."));
         textPref(card, "Не рисовать пакеты", "aod_note_skip", "", "com.android.mms, com.whatsapp");
         card.addView(body("Имена пакетов через запятую. Эти уведомления модуль на AOD не рисует. Пусто — рисуются все, что висят."));
+        addPreview(card, "aodnotes");
         Button batt = button("Не ограничивать батарею модуля", Look.text, Look.chip);
         batt.setOnClickListener(v -> SelfPower.ask(this));
         card.addView(batt, topGap());
@@ -907,12 +908,17 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Выключенный экран"));
         card.addView(title("Кольца на AOD", 20, true));
-        card.addView(body("Полные окружности вокруг выреза камеры, пока экран погашен. Каждое живое уведомление — своё кольцо своего цвета и своего радиуса. Кольца не делятся пополам: если радиусы столкнулись, следующее отодвигается наружу на свою толщину и ещё 3 dp. Голубое — пропущенный звонок. Зелёное — непрочитанное SMS. Пурпурное — непрочитанное письмо Gmail. Фиолетовое — ProfiMail Go. Кольцо горит, пока уведомление висит, и гаснет, когда его сняли. Журнал звонков и старые записи ящика сами по себе кольцо не держат."));
+        boolean profi = appInstalled("com.lonelycatgames.PM");
+        card.addView(body(profi
+                ? "Полные окружности вокруг выреза камеры, пока экран погашен. Каждое живое уведомление — своё кольцо своего цвета и своего радиуса. Кольца не делятся пополам: если радиусы столкнулись, следующее отодвигается наружу на свою толщину и ещё 3 dp. Голубое — пропущенный звонок. Зелёное — непрочитанное SMS. Пурпурное — непрочитанное письмо Gmail. Фиолетовое — ProfiMail Go. Кольцо горит, пока уведомление висит, и гаснет, когда его сняли."
+                : "Полные окружности вокруг выреза камеры, пока экран погашен. Каждое живое уведомление — своё кольцо своего цвета и своего радиуса. Кольца не делятся пополам: если радиусы столкнулись, следующее отодвигается наружу на свою толщину и ещё 3 dp. Голубое — пропущенный звонок. Зелёное — непрочитанное SMS. Пурпурное — непрочитанное письмо Gmail. Кольцо горит, пока уведомление висит, и гаснет, когда его сняли. Кольцо ProfiMail Go появится здесь само, если это приложение будет установлено."));
         addPreview(card, "rings");
         card.addView(devSwitch("aod_miss", "Пропущенный звонок", "0"));
         card.addView(devSwitch("aod_sms", "Непрочитанное SMS", "0"));
         card.addView(devSwitch("aod_gmail", "Непрочитанное письмо Gmail", "0"));
-        card.addView(devSwitch("aod_profi", "Непрочитанное письмо ProfiMail Go", "0"));
+        if (profi) {
+            card.addView(devSwitch("aod_profi", "Непрочитанное письмо ProfiMail Go", "0"));
+        }
         card.addView(body("Отступ считается от края выреза, не от центра экрана. Толщина — ширина линии. На обычном экране полосы ниже рисуют те же круги вокруг настоящего выреза, ждать погашенный экран не нужно."));
         Button live = button("Кольца на этом экране", Look.text, Look.chip);
         live.setOnClickListener(v -> RingLive.show(this));
@@ -1883,7 +1889,6 @@ public class SettingsActivity extends Activity {
         card.addView(label("Пакет иконок"));
         card.addView(title("Значки 192×192", 20, true));
         card.addView(body("Разноцветные значки 192×192 со скруглением. В строке пункта папка открывает весь набор, слева виден выбранный значок. Системный пункт свой файл сам не подставляет: значок берётся отсюда и кладётся в строку модулем."));
-        addPreview(card, "icons");
         android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout icons = new LinearLayout(this);
@@ -3052,7 +3057,6 @@ public class SettingsActivity extends Activity {
         card.addView(label("Капсула"));
         card.addView(title("Капсула", 20, true));
         card.addView(body("Короткие слова капсулы сверху: звонок, вибрация, тишина и низкий заряд. Каждое можно назвать самому. Для «Батарея» и «Зарядка» капсула расширяется примерно на две буквы вправо, текст сдвигается внутрь плашки. Подпись подставляется в текст капсулы, когда Интерфейс её рисует."));
-        addPreview(card, "island");
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, IslandActivity.class)));
         card.addView(open, topGap());
@@ -3247,6 +3251,7 @@ public class SettingsActivity extends Activity {
         card.addView(split, splitLp);
         card.addView(title("Пароль Wi-Fi", 20, true));
         card.addView(body("Строка «Пароль» на экране сохранённой сети. По умолчанию включена. Отключённая строка не показывается и пароль не читает."));
+        addPreview(card, "pass");
         boolean passOn = !"0".equals(TargetStore.get(this, "wifi_pass_show", "1"));
         Switch pass = new Switch(this);
         pass.setChecked(passOn);
@@ -3278,6 +3283,15 @@ public class SettingsActivity extends Activity {
         TargetStore.put(this, "airplane_confirm", checked ? "1" : "0");
         if (airplaneSwitch != null) {
             airplaneSwitch.setText(checked ? "Диалог включён" : "Диалог отключён");
+        }
+    }
+
+    private boolean appInstalled(String pkg) {
+        try {
+            getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (Throwable t) {
+            return false;
         }
     }
 
@@ -3441,7 +3455,6 @@ public class SettingsActivity extends Activity {
         card.addView(label("Оформление"));
         card.addView(title("Тема", 20, true));
         card.addView(body("Тёмная, светлая или как в системе. Цвета карточек, текста и кнопок берутся из выбранного режима и применяются сразу, без отдельного экрана."));
-        addPreview(card, "theme");
         String current = TargetStore.get(this, "theme_mode", "dark");
         choiceRow(card, "Тема", "theme_mode", "dark",
                 new String[]{"dark", "light", "system"},

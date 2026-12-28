@@ -29,7 +29,8 @@ public final class RingLive {
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xCC000000);
-        Stage stage = new Stage(activity);
+        boolean profi = installed(activity, "com.lonelycatgames.PM");
+        Stage stage = new Stage(activity, profi);
         root.addView(stage, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.1f));
         ScrollView scroll = new ScrollView(activity);
@@ -41,8 +42,10 @@ public final class RingLive {
         bars.addView(bar(activity, stage, "Толщина SMS", "aod_sms_th", 4, 0xFF3DDB7A, true));
         bars.addView(bar(activity, stage, "Отступ Gmail от выреза", "aod_gmail_out", 24, 0xFFC026D3, false));
         bars.addView(bar(activity, stage, "Толщина Gmail", "aod_gmail_th", 4, 0xFFC026D3, true));
-        bars.addView(bar(activity, stage, "Отступ ProfiMail от выреза", "aod_profi_out", 32, 0xFFA855F7, false));
-        bars.addView(bar(activity, stage, "Толщина ProfiMail", "aod_profi_th", 4, 0xFFA855F7, true));
+        if (profi) {
+            bars.addView(bar(activity, stage, "Отступ ProfiMail от выреза", "aod_profi_out", 32, 0xFFA855F7, false));
+            bars.addView(bar(activity, stage, "Толщина ProfiMail", "aod_profi_th", 4, 0xFFA855F7, true));
+        }
         scroll.addView(bars);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -108,6 +111,15 @@ public final class RingLive {
         }
     }
 
+    private static boolean installed(Activity activity, String pkg) {
+        try {
+            activity.getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private static int dp(Activity activity, int value) {
         return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
@@ -116,9 +128,12 @@ public final class RingLive {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Activity activity;
 
-        Stage(Activity activity) {
+        private final boolean profi;
+
+        Stage(Activity activity, boolean profi) {
             super(activity);
             this.activity = activity;
+            this.profi = profi;
         }
 
         @Override
@@ -153,7 +168,8 @@ public final class RingLive {
             int[] outFb = {8, 16, 24, 32};
             float prev = hole;
             paint.setStyle(Paint.Style.STROKE);
-            for (int i = 0; i < 4; i++) {
+            int count = profi ? 4 : 3;
+            for (int i = 0; i < count; i++) {
                 float th = dp(activity, read(activity, thKeys[i], 4));
                 float extra = dp(activity, read(activity, outKeys[i], outFb[i]));
                 float radius = hole + th / 2f + extra;

@@ -162,22 +162,33 @@ public class AddEntryActivity extends Activity {
         cmdField.setText("");
         cmdField.setPadding(dp(12), dp(10), dp(12), dp(10));
         cmdField.setBackgroundColor(Look.card);
+        LinearLayout cmdLine = new LinearLayout(this);
+        cmdLine.setOrientation(LinearLayout.HORIZONTAL);
+        cmdLine.setGravity(android.view.Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams cmdFieldLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cmdFieldLp.topMargin = dp(12);
-        root.addView(cmdField, cmdFieldLp);
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        cmdLine.addView(cmdField, cmdFieldLp);
         cmdHelp = new Button(this);
         cmdHelp.setAllCaps(false);
         cmdHelp.setText("?");
+        cmdHelp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         cmdHelp.setTextColor(Look.onAccent);
         cmdHelp.setBackground(roundFill(Look.accent));
+        cmdHelp.setPadding(0, 0, 0, 0);
+        cmdHelp.setMinWidth(dp(36));
+        cmdHelp.setMinHeight(dp(36));
+        cmdHelp.setMinimumWidth(dp(36));
+        cmdHelp.setMinimumHeight(dp(36));
         cmdHelp.setOnClickListener(v -> showCommands());
-        LinearLayout.LayoutParams helpLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams helpLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        helpLp.leftMargin = dp(8);
+        cmdLine.addView(cmdHelp, helpLp);
+        LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        helpLp.topMargin = dp(8);
-        root.addView(cmdHelp, helpLp);
+        lineLp.topMargin = dp(12);
+        root.addView(cmdLine, lineLp);
         cmdHint = new TextView(this);
-        cmdHint.setText("Поле пустое. Готовые команды открывают участки настроек, они в кнопке «?». Одна строка, без кавычек, ; и |. Команда уходит в модуль, Настройки сами root не получают.");
+        cmdHint.setText("Поле пустое. Маленькая «?» справа подставляет готовую команду, в том числе редкие экраны. Одна строка, без кавычек, ; и |. Команда уходит в модуль, Настройки сами root не получают.");
         cmdHint.setTextColor(Look.muted);
         cmdHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         cmdHint.setPadding(0, dp(8), 0, dp(8));
@@ -384,7 +395,46 @@ public class AddEntryActivity extends Activity {
                 "am start --user 0 -a android.settings.LOCATION_SOURCE_SETTINGS",
                 "am start --user 0 -a android.settings.APPLICATION_SETTINGS",
                 "am start --user 0 -a android.settings.BATTERY_SAVER_SETTINGS",
-                "am start --user 0 -a android.settings.DEVICE_INFO_SETTINGS"
+                "am start --user 0 -a android.settings.DEVICE_INFO_SETTINGS",
+                "am start --user 0 -a android.settings.DREAM_SETTINGS",
+                "am start --user 0 -a android.settings.NIGHT_DISPLAY_SETTINGS",
+                "am start --user 0 -a android.settings.REDUCE_BRIGHT_COLORS_SETTINGS",
+                "am start --user 0 -a android.settings.AUTO_ROTATE_SETTINGS",
+                "am start --user 0 -a android.settings.ACCESSIBILITY_SETTINGS",
+                "am start --user 0 -a android.settings.CAPTIONING_SETTINGS",
+                "am start --user 0 -a android.settings.ZEN_MODE_SETTINGS",
+                "am start --user 0 -a android.settings.NOTIFICATION_SETTINGS",
+                "am start --user 0 -a android.settings.ALL_APPS_NOTIFICATION_SETTINGS",
+                "am start --user 0 -a android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS",
+                "am start --user 0 -a android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS",
+                "am start --user 0 -a android.settings.NFC_SETTINGS",
+                "am start --user 0 -a android.settings.VPN_SETTINGS",
+                "am start --user 0 -a android.settings.APN_SETTINGS",
+                "am start --user 0 -a android.settings.NETWORK_OPERATOR_SETTINGS",
+                "am start --user 0 -a android.settings.DATA_USAGE_SETTINGS",
+                "am start --user 0 -a android.settings.DATA_ROAMING_SETTINGS",
+                "am start --user 0 -a android.settings.WIFI_IP_SETTINGS",
+                "am start --user 0 -a android.settings.LOCALE_SETTINGS",
+                "am start --user 0 -a android.settings.DATE_SETTINGS",
+                "am start --user 0 -a android.settings.INPUT_METHOD_SETTINGS",
+                "am start --user 0 -a android.settings.USER_SETTINGS",
+                "am start --user 0 -a android.settings.SYNC_SETTINGS",
+                "am start --user 0 -a android.settings.ADD_ACCOUNT_SETTINGS",
+                "am start --user 0 -a android.settings.CAST_SETTINGS",
+                "am start --user 0 -a android.settings.INTERNAL_STORAGE_SETTINGS",
+                "am start --user 0 -a android.settings.PRIVACY_SETTINGS",
+                "am start --user 0 -a android.settings.SECURITY_SETTINGS",
+                "am start --user 0 -a android.settings.FINGERPRINT_ENROLL",
+                "am start --user 0 -a android.settings.BIOMETRIC_ENROLL",
+                "am start --user 0 -a android.settings.MANAGE_DEFAULT_APPS_SETTINGS",
+                "am start --user 0 -a android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS",
+                "am start --user 0 -a android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION",
+                "am start --user 0 -a android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS",
+                "am start --user 0 -a android.settings.action.MANAGE_OVERLAY_PERMISSION",
+                "am start --user 0 -a android.settings.action.MANAGE_WRITE_SETTINGS",
+                "am start --user 0 -a android.settings.WEBVIEW_SETTINGS",
+                "am start --user 0 -a android.settings.panel.action.INTERNET_CONNECTIVITY",
+                "am start --user 0 -a android.settings.panel.action.VOLUME"
         };
         final String[] titles = {
                 "Always on Display",
@@ -397,7 +447,46 @@ public class AddEntryActivity extends Activity {
                 "Геолокация",
                 "Приложения",
                 "Батарея",
-                "О телефоне"
+                "О телефоне",
+                "Заставка",
+                "Ночной свет",
+                "Экстра-затемнение",
+                "Автоповорот",
+                "Спецвозможности",
+                "Субтитры",
+                "Не беспокоить",
+                "Уведомления",
+                "Уведомления приложений",
+                "Службы уведомлений",
+                "Доступ «Не беспокоить»",
+                "NFC",
+                "VPN",
+                "Точки доступа APN",
+                "Оператор сети",
+                "Трафик",
+                "Роуминг данных",
+                "IP-адрес Wi-Fi",
+                "Языки",
+                "Дата и время",
+                "Клавиатуры",
+                "Пользователи",
+                "Синхронизация",
+                "Добавить аккаунт",
+                "Трансляция",
+                "Память",
+                "Конфиденциальность",
+                "Безопасность",
+                "Отпечаток",
+                "Биометрия",
+                "Приложения по умолчанию",
+                "Все приложения",
+                "Доступ ко всем файлам",
+                "Оптимизация батареи",
+                "Поверх других окон",
+                "Изменение системных настроек",
+                "WebView",
+                "Панель интернета",
+                "Панель громкости"
         };
         String[] labels = new String[titles.length];
         for (int i = 0; i < titles.length; i++) {
