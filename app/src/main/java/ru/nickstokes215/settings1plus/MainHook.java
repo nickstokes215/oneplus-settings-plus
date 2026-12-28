@@ -278,6 +278,10 @@ IXposedHookZygoteInit {
         }
         if (bl2) {
             DevHold.install(loadPackageParam.classLoader);
+            try {
+                AppRestart.install(loadPackageParam);
+            } catch (Throwable ignored) {
+            }
         }
         if (bl2 || bl3) {
             this.hookSearch(loadPackageParam.classLoader);

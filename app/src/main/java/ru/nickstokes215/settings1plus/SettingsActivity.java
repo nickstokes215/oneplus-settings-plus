@@ -558,7 +558,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "dev", "desk", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "idle", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "dev", "desk", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "idle", "restart", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -581,6 +581,7 @@ public class SettingsActivity extends Activity {
         if ("side".equals(id)) return "Боковая панель";
         if ("alias".equals(id)) return "Имена и значки";
         if ("idle".equals(id)) return "Простой приложений";
+        if ("restart".equals(id)) return "Перезапуск приложения";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
         if ("order".equals(id)) return "Порядок разделов";
@@ -628,6 +629,9 @@ public class SettingsActivity extends Activity {
         }
         if (rawOrder && raw.indexOf("idle") < 0) {
             placeAfter(order, "alias", "idle");
+        }
+        if (rawOrder && raw.indexOf("restart") < 0) {
+            placeAfter(order, "idle", "restart");
         }
         if (rawOrder && raw.indexOf("aod") < 0) {
             placeAfter(order, "island", "aod");
@@ -695,6 +699,7 @@ public class SettingsActivity extends Activity {
         if ("side".equals(id)) return sideCard();
         if ("alias".equals(id)) return aliasCard();
         if ("idle".equals(id)) return idleCard();
+        if ("restart".equals(id)) return restartCard();
         if ("theme".equals(id)) return themeCard();
         if ("launcher".equals(id)) return launcherIconCard();
         if ("order".equals(id)) return moduleOrderEntry();
@@ -3355,6 +3360,46 @@ public class SettingsActivity extends Activity {
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, AppAliasActivity.class)));
         card.addView(open, topGap());
+        return card;
+    }
+
+    private LinearLayout restartCard() {
+        LinearLayout card = card();
+        card.addView(label("Страница приложения"));
+        card.addView(title("Перезапуск", 20, true));
+        card.addView(body("На экране «О приложении», сразу под рядом «Открыть», «Остановить» и «Удалить» или «Отключить», появляется одна кнопка во всю ширину. Подпись — «Перезапуск». Скругление, высота, фон, шрифт и нажатие берутся у соседней системной кнопки, поэтому светлая и тёмная тема и оба экрана OnePlus Open выглядят так же, как ряд над ней."));
+        card.addView(body("Нажатие не даёт root процессу Настроек. Имя пакета уходит в модуль, и уже модуль через KernelSU гасит приложение и через короткую паузу открывает его заново. Если у пакета нет экрана запуска, он только гасится, без попытки открыть пустое место. Для android, Интерфейса, самих Настроек, телефона и служб Google кнопка не показывается."));
+        card.addView(devSwitch(RestartWork.KEY_ON, "Кнопка на экране «О приложении»", "1"));
+        card.addView(body("Отключить кнопку можно здесь. Уже открытую страницу приложения нужно закрыть и открыть снова."));
+        card.addView(devSwitch(RestartWork.KEY_LINKS, "Гасить связанные пакеты", "1"));
+        card.addView(body("Для Gemini (com.google.android.apps.bard) вместе с ним гасится приложение Google (com.google.android.googlequicksearchbox): часть ассистента живёт там. После паузы открывается снова только Gemini, то приложение, на карточке которого нажали кнопку. com.google.android.gms не гасится, даже если дописать его в список."));
+        card.addView(caption("Свои связки"));
+        EditText bundles = field(TargetStore.get(this, RestartWork.KEY_BUNDLES, ""));
+        bundles.setSingleLine(false);
+        bundles.setMinLines(4);
+        bundles.setHint("пакет=связанный1, связанный2");
+        card.addView(bundles);
+        card.addView(body("Одна строка — одно приложение. Слева пакет с карточки, справа через знак равенства пакеты через запятую: их тоже погасить. Своя строка заменяет встроенную для этого пакета. Пусто справа — гасить только его. Пустое поле оставляет встроенную связку Gemini. Эти пункты входят в резервную копию и в сброс настроек."));
+        Button save = button("Сохранить связки", Look.onAccent, Look.accent);
+        save.setOnClickListener(v -> {
+            String raw = bundles.getText() == null ? "" : bundles.getText().toString();
+            String error = RestartWork.checkBundles(raw);
+            if (error.length() > 0) {
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle("Связка не записана")
+                        .setMessage(error)
+                        .setPositiveButton("Закрыть", null)
+                        .show();
+                return;
+            }
+            TargetStore.put(this, RestartWork.KEY_BUNDLES, raw.trim());
+            try {
+                PrefsBus.send(this);
+            } catch (Throwable ignored) {
+            }
+            Toast.makeText(this, "Связки сохранены", Toast.LENGTH_SHORT).show();
+        });
+        card.addView(save, topGap());
         return card;
     }
 

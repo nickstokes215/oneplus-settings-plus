@@ -17,7 +17,7 @@ public final class ModuleOrderActivity extends Activity {
 
     private static final String KEY = "module_card_order";
     private static final String[] IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "dev", "desk", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "idle", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "dev", "desk", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "idle", "restart", "theme", "launcher", "order"
     };
 
     private ScrollView scroll;
@@ -288,6 +288,9 @@ public final class ModuleOrderActivity extends Activity {
         if (raw.length() > 0 && raw.indexOf("idle") < 0) {
             placeAfter(order, "alias", "idle");
         }
+        if (raw.length() > 0 && raw.indexOf("restart") < 0) {
+            placeAfter(order, "idle", "restart");
+        }
         return order;
     }
 
@@ -330,6 +333,7 @@ public final class ModuleOrderActivity extends Activity {
         if ("side".equals(id)) return "Боковая панель";
         if ("alias".equals(id)) return "Имена и значки";
         if ("idle".equals(id)) return "Простой приложений";
+        if ("restart".equals(id)) return "Перезапуск приложения";
         if ("theme".equals(id)) return "Тема";
         if ("launcher".equals(id)) return "Иконка в лаунчере";
         if ("order".equals(id)) return "Порядок разделов";
