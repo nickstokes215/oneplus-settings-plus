@@ -261,7 +261,7 @@ public final class RestartWork {
 
     private static String stopScript(String target, ArrayList<String> related) {
         StringBuilder script = new StringBuilder();
-        script.append("export PATH=/system/bin:/system/xbin:$PATH\n");
+        script.append("export PATH=/system/bin:/system/xbin:/data/adb/ksu/bin:$PATH\n");
         script.append("set +e\n");
         for (int i = 0; i < related.size(); i++) {
             stopOne(script, related.get(i));
@@ -272,51 +272,50 @@ public final class RestartWork {
     }
 
     private static void stopOne(StringBuilder script, String packageName) {
-        script.append("am force-stop --user 0 ").append(packageName).append("\n");
-        script.append("am kill --user 0 ").append(packageName).append("\n");
-        script.append("cmd activity force-stop --user 0 ").append(packageName).append("\n");
-        script.append("for p in $(pidof ").append(packageName).append("); do kill -9 \"$p\"; done\n");
+        script.append("am force-stop --user 0 ").append(packageName).append(" || true\n");
+        script.append("am kill --user 0 ").append(packageName).append(" || true\n");
+        script.append("for p in $(pidof ").append(packageName).append(" 2>/dev/null); do kill -9 \"$p\" || true; done\n");
     }
 
     /**
-     * Запуск из root, а не из модуля: у модуля нет права видеть чужие экраны,
-     * и getLaunchIntentForPackage для Gemini часто пустой. Поэтому раньше
-     * приложение только гасилось.
+     * Запуск из root-оболочки KSUN. Модуль чужие экраны не видит,
+     * поэтому компонент ищет сам ksud, а не PackageManager модуля.
+     * Сценарий сам не вызывает exit: иначе маркер успеха не печатается.
      */
     private static String startScript(String target) {
         StringBuilder script = new StringBuilder();
-        script.append("export PATH=/system/bin:/system/xbin:$PATH\n");
+        script.append("export PATH=/system/bin:/system/xbin:/data/adb/ksu/bin:$PATH\n");
         script.append("set +e\n");
         script.append("PKG='").append(target).append("'\n");
+        script.append("RESULT=нет\n");
         script.append("COMP=$(cmd package resolve-activity --brief --user 0 ");
         script.append("-a android.intent.action.MAIN -c android.intent.category.LAUNCHER \"$PKG\" ");
         script.append("2>/dev/null | tail -n 1)\n");
         script.append("echo \"COMP=$COMP\"\n");
-        script.append("try_start() {\n");
+        script.append("try_one() {\n");
+        script.append("  if [ \"$RESULT\" != нет ]; then return 0; fi\n");
+        script.append("  LABEL=\"$1\"\n");
+        script.append("  shift\n");
         script.append("  OUT=$(\"$@\" 2>&1)\n");
         script.append("  CODE=$?\n");
         script.append("  echo \"CODE=$CODE\"\n");
         script.append("  echo \"$OUT\"\n");
-        script.append("  if [ \"$CODE\" -eq 0 ]; then\n");
-        script.append("    case \"$OUT\" in\n");
-        script.append("      *Error*|*Exception*|*aborted*|*not started*|*No activity*|*'does not exist'*|*'unable to resolve'*) return 1;;\n");
-        script.append("      *) return 0;;\n");
-        script.append("    esac\n");
-        script.append("  fi\n");
-        script.append("  return 1\n");
+        script.append("  case \"$OUT\" in\n");
+        script.append("    *Error*|*Exception*|*aborted*|*unable*|*'not started'*|*'does not exist'*|*'No activity'*) return 0;;\n");
+        script.append("  esac\n");
+        script.append("  if [ \"$CODE\" -eq 0 ]; then RESULT=\"$LABEL\"; fi\n");
         script.append("}\n");
         script.append("case \"$COMP\" in\n");
         script.append("  [A-Za-z0-9_.]*/[A-Za-z0-9_.]*)\n");
-        script.append("    if try_start am start --user 0 -n \"$COMP\" -f 0x10000000; then echo RESULT=явный экран; exit 0; fi\n");
-        script.append("    if try_start cmd activity start-activity --user 0 -n \"$COMP\"; then echo RESULT=cmd activity; exit 0; fi\n");
+        script.append("    try_one \"явный экран\" am start --user 0 -n \"$COMP\" -f 0x10000000\n");
+        script.append("    try_one \"cmd activity\" cmd activity start-activity --user 0 -n \"$COMP\"\n");
         script.append("    ;;\n");
         script.append("esac\n");
-        script.append("if try_start am start --user 0 -a android.intent.action.MAIN ");
-        script.append("-c android.intent.category.LAUNCHER -p \"$PKG\"; then echo RESULT=категория запуска; exit 0; fi\n");
-        script.append("if try_start monkey --user 0 -p \"$PKG\" -c android.intent.category.LAUNCHER 1; then\n");
-        script.append("  case \"$OUT\" in *injected*|*finished*) echo RESULT=monkey; exit 0;; esac\n");
-        script.append("fi\n");
-        script.append("echo RESULT=нет\n");
+        script.append("try_one \"категория запуска\" am start --user 0 -a android.intent.action.MAIN ");
+        script.append("-c android.intent.category.LAUNCHER -p \"$PKG\"\n");
+        script.append("try_one monkey monkey --user 0 -p \"$PKG\" -c android.intent.category.LAUNCHER 1\n");
+        script.append("case \"$OUT\" in *injected*|*finished*) ;; *) if [ \"$RESULT\" = monkey ]; then RESULT=нет; fi;; esac\n");
+        script.append("echo \"RESULT=$RESULT\"\n");
         return script.toString();
     }
 
@@ -362,55 +361,105 @@ public final class RestartWork {
     }
 
     private static Su run(String script) {
-        String[] bins = {
-                "su",
-                "/system/bin/su",
-                "/debug_ramdisk/su",
-                "/data/adb/ksu/bin/su",
-                "/data/adb/magisk/su"
+        String body = script + "echo S1P_OK\nexit 0\n";
+        String[][] cmds = {
+                {"/data/adb/ksud", "su", "-c", body},
+                {"/data/adb/ksu/bin/ksud", "su", "-c", body},
+                {"/debug_ramdisk/ksud", "su", "-c", body},
+                {"su", "-c", body},
+                {"/system/bin/su", "-c", body},
+                {"/data/adb/ksu/bin/su", "-c", body},
+                {"/debug_ramdisk/su", "-c", body},
+                {"/data/adb/ap/bin/su", "-c", body}
         };
         StringBuilder details = new StringBuilder();
-        for (int i = 0; i < bins.length; i++) {
-            String bin = bins[i];
-            try {
-                Process process = new ProcessBuilder(bin).redirectErrorStream(true).start();
-                java.io.OutputStream raw = process.getOutputStream();
-                raw.write(script.getBytes(StandardCharsets.UTF_8));
-                raw.write("\nexit\n".getBytes(StandardCharsets.UTF_8));
-                raw.flush();
-                raw.close();
-                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
-                Thread reader = new Thread(() -> {
-                    try {
-                        byte[] block = new byte[1024];
-                        int n;
-                        while ((n = process.getInputStream().read(block)) >= 0) {
-                            buf.write(block, 0, n);
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                });
-                reader.start();
-                boolean finished = process.waitFor(18, java.util.concurrent.TimeUnit.SECONDS);
-                try {
-                    reader.join(800);
-                } catch (InterruptedException ignored) {
-                }
-                String out = new String(buf.toByteArray(), StandardCharsets.UTF_8);
-                if (!finished) {
-                    process.destroyForcibly();
-                    details.append(bin).append(": таймаут\n");
-                    continue;
-                }
-                if (process.exitValue() == 0) {
-                    return new Su(true, out);
-                }
-                details.append(bin).append(" код ").append(process.exitValue()).append('\n').append(out);
-            } catch (Throwable t) {
-                details.append(bin).append(": нет\n");
+        for (int i = 0; i < cmds.length; i++) {
+            Su one = exec(cmds[i], null, 12);
+            if (one.output.contains("S1P_OK")) {
+                return new Su(true, one.output);
+            }
+            if (one.output.length() > 0 || one.ok) {
+                details.append(labelOf(cmds[i])).append(": код сценария, без маркера\n");
+                details.append(tail(one.output));
+            } else {
+                details.append(labelOf(cmds[i])).append(": нет\n");
             }
         }
-        return new Su(false, "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details);
+        String[][] stdin = {
+                {"/data/adb/ksud", "su"},
+                {"su"},
+                {"/data/adb/ksu/bin/su"},
+                {"/debug_ramdisk/su"}
+        };
+        for (int i = 0; i < stdin.length; i++) {
+            Su one = exec(stdin[i], body, 12);
+            if (one.output.contains("S1P_OK")) {
+                return new Su(true, one.output);
+            }
+            details.append(labelOf(stdin[i])).append(" stdin: нет маркера\n");
+            details.append(tail(one.output));
+        }
+        Su id = exec(new String[] {"/data/adb/ksud", "su", "-c", "id"}, null, 6);
+        if (!id.output.contains("uid=0")) {
+            id = exec(new String[] {"su", "-c", "id"}, null, 6);
+        }
+        if (id.output.contains("uid=0")) {
+            return new Su(false, "Root есть, uid=0. Сценарий не дошёл до конца.\n" + details);
+        }
+        return new Su(false, "KSUN не подтвердил root. Проверь, что «Настройки 1+» разрешены в KernelSU Next.\n"
+                + details + tail(id.output));
+    }
+
+    private static String labelOf(String[] cmd) {
+        return cmd == null || cmd.length == 0 ? "?" : cmd[0];
+    }
+
+    private static String tail(String text) {
+        if (text == null || text.length() == 0) {
+            return "";
+        }
+        String cut = text.length() > 240 ? text.substring(text.length() - 240) : text;
+        return cut + "\n";
+    }
+
+    /** ok здесь значит только «процесс завершился». Успех сценария решает маркер S1P_OK. */
+    private static Su exec(String[] cmd, String stdin, int seconds) {
+        try {
+            Process process = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+            if (stdin != null) {
+                java.io.OutputStream raw = process.getOutputStream();
+                raw.write(stdin.getBytes(StandardCharsets.UTF_8));
+                raw.flush();
+                raw.close();
+            } else {
+                process.getOutputStream().close();
+            }
+            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+            Thread reader = new Thread(() -> {
+                try {
+                    byte[] block = new byte[1024];
+                    int n;
+                    while ((n = process.getInputStream().read(block)) >= 0) {
+                        buf.write(block, 0, n);
+                    }
+                } catch (Throwable ignored) {
+                }
+            });
+            reader.start();
+            boolean finished = process.waitFor(seconds, java.util.concurrent.TimeUnit.SECONDS);
+            try {
+                reader.join(400);
+            } catch (InterruptedException ignored) {
+            }
+            String out = new String(buf.toByteArray(), StandardCharsets.UTF_8);
+            if (!finished) {
+                process.destroyForcibly();
+                return new Su(false, out + "\nтаймаут");
+            }
+            return new Su(process.exitValue() == 0, out);
+        } catch (Throwable t) {
+            return new Su(false, "");
+        }
     }
 
     private static Bundle message(boolean ok, String text) {

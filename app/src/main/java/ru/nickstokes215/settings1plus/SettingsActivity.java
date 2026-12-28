@@ -120,7 +120,7 @@ public class SettingsActivity extends Activity {
         TextView header = title(systemHome() ? "Системные настройки" : "Настройки 1+", 28, true);
         root.addView(header);
 
-        TextView lead = body("Кастомизация системных Настроек, шторки и выключенного экрана на OxygenOS 15. Здесь имена, значки, порядок и свои слои. Карточка ниже — что делает каждый пункт. Где по тексту не видно результат, есть кнопка «Показать, как это выглядит»: это схема в модуле, не системный экран.");
+        TextView lead = body("Кастомизация системных Настроек, шторки и выключенного экрана на OxygenOS 15. Здесь имена, значки, порядок и свои слои. Карточка ниже — что делает каждый пункт. Где по тексту не видно результат, есть кнопка «Демонстрация»: это схема в модуле, не системный экран.");
         lead.setPadding(0, dp(8), 0, dp(18));
         root.addView(lead);
 
@@ -3171,7 +3171,9 @@ public class SettingsActivity extends Activity {
     }
 
     private void addPreview(LinearLayout card, String kind) {
-        Button view = button("Показать, как это выглядит", Look.text, Look.chip);
+        int fill = Look.light ? 0xFFD8F3DC : 0xFF1E3D2F;
+        int ink = Look.light ? 0xFF14532D : 0xFFD1FAE5;
+        Button view = button("Демонстрация", ink, fill);
         view.setOnClickListener(v -> ScenePreview.show(this, kind));
         card.addView(view, topGap());
     }
