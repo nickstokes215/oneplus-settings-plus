@@ -237,23 +237,24 @@ public final class AppRestart {
                     String text = target.length() == 0
                             ? "Не вижу имя пакета на этой странице."
                             : "Это системный процесс. Перезапуск с этой кнопки закрыт.";
-                    finishClick(activity, v, text);
+                    finishClick(activity, v, text, true);
                     return;
                 }
                 String name = appName(activity, target);
                 toast(activity, "Гашу «" + name + "» и связанные пакеты.");
                 String stopped;
+                boolean stopOk;
                 try {
                     Bundle result = activity.getContentResolver().call(PREFS, "restart_stop", target, null);
-                    boolean ok = result != null && "1".equals(result.getString("ok"));
+                    stopOk = result != null && "1".equals(result.getString("ok"));
                     stopped = result == null ? "Модуль не ответил." : result.getString("message");
-                    if (!ok) {
-                        finishClick(activity, v, stopped == null ? "Модуль не ответил." : stopped);
+                    if (!stopOk) {
+                        finishClick(activity, v, stopped == null ? "Модуль не ответил." : stopped, true);
                         return;
                     }
                 } catch (Throwable t) {
                     finishClick(activity, v, t.getClass().getSimpleName()
-                            + (t.getMessage() == null ? "" : ": " + t.getMessage()));
+                            + (t.getMessage() == null ? "" : ": " + t.getMessage()), true);
                     return;
                 }
                 toast(activity, (stopped == null ? "Погашено." : stopped) + " Пауза 2 секунды.");
@@ -262,35 +263,46 @@ public final class AppRestart {
                 } catch (InterruptedException ignored) {
                 }
                 String opened;
+                boolean startOk = false;
                 try {
                     Bundle result = activity.getContentResolver().call(PREFS, "restart_start", target, null);
+                    startOk = result != null && "1".equals(result.getString("ok"));
                     opened = result == null ? "Модуль не ответил." : result.getString("message");
                 } catch (Throwable t) {
                     opened = t.getClass().getSimpleName()
                             + (t.getMessage() == null ? "" : ": " + t.getMessage());
                 }
-                finishClick(activity, v, opened == null || opened.length() == 0 ? "Модуль не ответил." : opened);
+                finishClick(activity, v, opened == null || opened.length() == 0 ? "Модуль не ответил." : opened, !startOk);
             }).start();
         });
     }
 
-    private static void finishClick(Activity activity, View view, String text) {
+    private static void finishClick(Activity activity, View view, String text, boolean error) {
         activity.runOnUiThread(() -> {
             if (activity.isFinishing()) {
                 return;
             }
             view.setAlpha(1f);
             view.setClickable(true);
-            Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
+            if (error || toasts()) {
+                Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
+            }
         });
     }
 
     private static void toast(Activity activity, String text) {
+        if (!toasts()) {
+            return;
+        }
         activity.runOnUiThread(() -> {
             if (!activity.isFinishing()) {
                 Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
             }
         });
+    }
+
+    private static boolean toasts() {
+        return !"0".equals(pref(RestartWork.KEY_TOAST));
     }
 
     private static String appName(Activity activity, String packageName) {

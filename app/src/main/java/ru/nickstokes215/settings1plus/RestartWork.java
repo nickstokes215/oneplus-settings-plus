@@ -20,6 +20,7 @@ public final class RestartWork {
     public static final String KEY_ON = "restart_on";
     public static final String KEY_LINKS = "restart_links";
     public static final String KEY_BUNDLES = "restart_bundles";
+    public static final String KEY_TOAST = "restart_toast";
 
     private static final Pattern PACKAGE = Pattern.compile(
             "^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$");
