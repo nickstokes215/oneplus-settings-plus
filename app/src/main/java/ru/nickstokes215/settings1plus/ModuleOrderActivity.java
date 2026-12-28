@@ -17,7 +17,7 @@ public final class ModuleOrderActivity extends Activity {
 
     private static final String KEY = "module_card_order";
     private static final String[] IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "shade", "cast", "side", "alias", "idle", "restart", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "lock", "shade", "cast", "side", "alias", "idle", "restart", "theme", "launcher", "order"
     };
 
     private ScrollView scroll;
@@ -294,6 +294,18 @@ public final class ModuleOrderActivity extends Activity {
         if (raw.length() > 0 && raw.indexOf("avatar") < 0) {
             placeAfter(order, "ticker", "avatar");
         }
+        if (raw.length() > 0 && raw.indexOf("rings") < 0) {
+            placeAfter(order, "aod", "rings");
+        }
+        if (raw.length() > 0 && raw.indexOf("status") < 0) {
+            placeAfter(order, "traffic", "status");
+        }
+        if (raw.length() > 0 && raw.indexOf("nav") < 0) {
+            placeAfter(order, "status", "nav");
+        }
+        if (raw.length() > 0 && raw.indexOf("lock") < 0) {
+            placeAfter(order, "nav", "lock");
+        }
         return order;
     }
 
@@ -324,6 +336,7 @@ public final class ModuleOrderActivity extends Activity {
         if ("qs".equals(id)) return "Названия быстрых настроек";
         if ("island".equals(id)) return "Капсула";
         if ("aod".equals(id)) return "Экран AOD";
+        if ("rings".equals(id)) return "Кольца на AOD";
         if ("dev".equals(id)) return "Параметры разработчика";
         if ("desk".equals(id)) return "Рабочий стол";
         if ("pct".equals(id)) return "Проценты шкал";
@@ -332,6 +345,9 @@ public final class ModuleOrderActivity extends Activity {
         if ("ticker".equals(id)) return "Тикер";
         if ("avatar".equals(id)) return "Аватар и питание";
         if ("traffic".equals(id)) return "Мобильный трафик";
+        if ("status".equals(id)) return "Статус-бар";
+        if ("nav".equals(id)) return "Кнопки навигации";
+        if ("lock".equals(id)) return "Экран блокировки";
         if ("shade".equals(id)) return "Дата в шторке";
         if ("cast".equals(id)) return "Трансляция экрана";
         if ("side".equals(id)) return "Боковая панель";

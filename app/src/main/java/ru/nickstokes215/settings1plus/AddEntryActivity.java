@@ -1,6 +1,9 @@
 package ru.nickstokes215.settings1plus;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -30,6 +33,7 @@ public class AddEntryActivity extends Activity {
     private EditText linkField;
     private EditText cmdField;
     private TextView cmdHint;
+    private Button cmdHelp;
     private TextView pkgView;
     private Button pick;
     private Button appMode;
@@ -151,19 +155,29 @@ public class AddEntryActivity extends Activity {
         root.addView(linkField, linkLp);
 
         cmdField = new EditText(this);
-        cmdField.setHint("am start --user 0 -n пакет/активити");
+        cmdField.setHint("одна команда, без кавычек, ; и |");
         cmdField.setHintTextColor(Look.muted);
         cmdField.setTextColor(Look.text);
         cmdField.setSingleLine(true);
-        cmdField.setText("am start --user 0 -n com.oplus.aod/com.oplus.aod.activity.AodHomeActivity");
+        cmdField.setText("");
         cmdField.setPadding(dp(12), dp(10), dp(12), dp(10));
         cmdField.setBackgroundColor(Look.card);
         LinearLayout.LayoutParams cmdFieldLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cmdFieldLp.topMargin = dp(12);
         root.addView(cmdField, cmdFieldLp);
+        cmdHelp = new Button(this);
+        cmdHelp.setAllCaps(false);
+        cmdHelp.setText("?");
+        cmdHelp.setTextColor(Look.onAccent);
+        cmdHelp.setBackground(roundFill(Look.accent));
+        cmdHelp.setOnClickListener(v -> showCommands());
+        LinearLayout.LayoutParams helpLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        helpLp.topMargin = dp(8);
+        root.addView(cmdHelp, helpLp);
         cmdHint = new TextView(this);
-        cmdHint.setText("Пример, он уже в поле: открывает Always on Display от root. Одна строка, без ; и |. Команда уходит в модуль, Настройки сами root не получают.");
+        cmdHint.setText("Поле пустое. Готовые команды открывают участки настроек, они в кнопке «?». Одна строка, без кавычек, ; и |. Команда уходит в модуль, Настройки сами root не получают.");
         cmdHint.setTextColor(Look.muted);
         cmdHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         cmdHint.setPadding(0, dp(8), 0, dp(8));
@@ -349,10 +363,62 @@ public class AddEntryActivity extends Activity {
         if (cmdHint != null) {
             cmdHint.setVisibility("cmd".equals(mode) ? View.VISIBLE : View.GONE);
         }
+        if (cmdHelp != null) {
+            cmdHelp.setVisibility("cmd".equals(mode) ? View.VISIBLE : View.GONE);
+        }
         paintModeButton(appMode, "app");
         paintModeButton(linkMode, "link");
         paintModeButton(grayMode, "gray");
         paintModeButton(cmdMode, "cmd");
+    }
+
+    private void showCommands() {
+        final String[] lines = {
+                "am start --user 0 -n com.oplus.aod/com.oplus.aod.activity.AodHomeActivity",
+                "am start --user 0 -a android.settings.SETTINGS",
+                "am start --user 0 -a android.settings.WIFI_SETTINGS",
+                "am start --user 0 -a android.settings.BLUETOOTH_SETTINGS",
+                "am start --user 0 -a android.settings.DISPLAY_SETTINGS",
+                "am start --user 0 -a android.settings.SOUND_SETTINGS",
+                "am start --user 0 -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS",
+                "am start --user 0 -a android.settings.LOCATION_SOURCE_SETTINGS",
+                "am start --user 0 -a android.settings.APPLICATION_SETTINGS",
+                "am start --user 0 -a android.settings.BATTERY_SAVER_SETTINGS",
+                "am start --user 0 -a android.settings.DEVICE_INFO_SETTINGS"
+        };
+        final String[] titles = {
+                "Always on Display",
+                "Настройки",
+                "Wi-Fi",
+                "Bluetooth",
+                "Экран",
+                "Звук",
+                "Для разработчиков",
+                "Геолокация",
+                "Приложения",
+                "Батарея",
+                "О телефоне"
+        };
+        String[] labels = new String[titles.length];
+        for (int i = 0; i < titles.length; i++) {
+            labels[i] = titles[i];
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Команды")
+                .setItems(labels, (dialog, which) -> copyCommand(lines[which], titles[which]))
+                .setNegativeButton("Закрыть", null)
+                .show();
+    }
+
+    private void copyCommand(String line, String title) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("command", line));
+        }
+        if (cmdField != null) {
+            cmdField.setText(line);
+        }
+        Toast.makeText(this, "Скопировано: " + title, Toast.LENGTH_SHORT).show();
     }
 
     private void paintModeButton(Button button, String value) {

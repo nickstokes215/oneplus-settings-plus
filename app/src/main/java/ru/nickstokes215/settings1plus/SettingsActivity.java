@@ -342,7 +342,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Система"));
         card.addView(title("Системные настройки", 20, true));
-        card.addView(body("Порядок пунктов на главной Настроек, свои приложения, разделы, отступы и разделители. Остальные опции модуля остаются на этом экране."));
+        card.addView(body("Порядок пунктов на главной Настроек, свои приложения, разделы, отступы и разделители. Список читается при открытии Настроек и рисуется вместо штатного порядка. Остальные опции модуля остаются на этом экране."));
+        addPreview(card, "system");
         Button open = button("Открыть", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> {
             Intent intent = new Intent(this, SettingsActivity.class);
@@ -566,7 +567,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "shade", "cast", "side", "alias", "idle", "restart", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "lock", "shade", "cast", "side", "alias", "idle", "restart", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -577,6 +578,7 @@ public class SettingsActivity extends Activity {
         if ("qs".equals(id)) return "Названия быстрых настроек";
         if ("island".equals(id)) return "Капсула";
         if ("aod".equals(id)) return "Экран AOD";
+        if ("rings".equals(id)) return "Кольца на AOD";
         if ("dev".equals(id)) return "Параметры разработчика";
         if ("desk".equals(id)) return "Рабочий стол";
         if ("pct".equals(id)) return "Проценты шкал";
@@ -585,6 +587,9 @@ public class SettingsActivity extends Activity {
         if ("ticker".equals(id)) return "Тикер";
         if ("avatar".equals(id)) return "Аватар и питание";
         if ("traffic".equals(id)) return "Мобильный трафик";
+        if ("status".equals(id)) return "Статус-бар";
+        if ("nav".equals(id)) return "Кнопки навигации";
+        if ("lock".equals(id)) return "Экран блокировки";
         if ("shade".equals(id)) return "Дата в шторке";
         if ("cast".equals(id)) return "Трансляция экрана";
         if ("side".equals(id)) return "Боковая панель";
@@ -654,6 +659,18 @@ public class SettingsActivity extends Activity {
         if (rawOrder && raw.indexOf("avatar") < 0) {
             placeAfter(order, "ticker", "avatar");
         }
+        if (rawOrder && raw.indexOf("rings") < 0) {
+            placeAfter(order, "aod", "rings");
+        }
+        if (rawOrder && raw.indexOf("status") < 0) {
+            placeAfter(order, "traffic", "status");
+        }
+        if (rawOrder && raw.indexOf("nav") < 0) {
+            placeAfter(order, "status", "nav");
+        }
+        if (rawOrder && raw.indexOf("lock") < 0) {
+            placeAfter(order, "nav", "lock");
+        }
         return order;
     }
 
@@ -699,6 +716,7 @@ public class SettingsActivity extends Activity {
         if ("qs".equals(id)) return qsNamesEntry();
         if ("island".equals(id)) return islandEntry();
         if ("aod".equals(id)) return aodCard();
+        if ("rings".equals(id)) return ringsCard();
         if ("dev".equals(id)) return devCard();
         if ("desk".equals(id)) return deskCard();
         if ("pct".equals(id)) return pctCard();
@@ -707,6 +725,9 @@ public class SettingsActivity extends Activity {
         if ("ticker".equals(id)) return tickerCard();
         if ("avatar".equals(id)) return avatarCard();
         if ("traffic".equals(id)) return trafficCard();
+        if ("status".equals(id)) return statusCard();
+        if ("nav".equals(id)) return navCard();
+        if ("lock".equals(id)) return lockCard();
         if ("shade".equals(id)) return shadeDateCard();
         if ("cast".equals(id)) return castCard();
         if ("side".equals(id)) return sideCard();
@@ -729,7 +750,8 @@ public class SettingsActivity extends Activity {
         java.util.ArrayList<String> order = moduleOrder();
         boolean split = Screen.twoColumns(this);
         for (int i = 0; i < order.size(); i++) {
-            boolean heavy = "aod".equals(order.get(i)) || "dev".equals(order.get(i));
+            boolean heavy = "aod".equals(order.get(i)) || "rings".equals(order.get(i))
+                    || "status".equals(order.get(i)) || "dev".equals(order.get(i));
             LinearLayout host = !split || heavy ? modulePrimary : moduleSecondary;
             host.addView(moduleCard(order.get(i)), cardGap());
         }
@@ -766,7 +788,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Выключенный экран"));
         card.addView(title("Экран AOD", 20, true));
-        card.addView(body("Отдельной темы в списке Oxygen добавить нельзя: прошивка этот список наружу не отдаёт. Поэтому это дополнительный рисунок в уже открытом экране AOD. Он появляется, когда экран погашен, в дремоте или на очень тусклой блокировке. На обычном ярком экране календарь не остаётся. «Поверх» кладёт блок поверх чужого, без закраски всего холста. «Вместо всего» закрашивает холст и рисует только этот блок. Если календарь мигает, это не выгрузка модуля: рисунок живёт в Интерфейсе, не в этом приложении."));
+        card.addView(body("Дополнительный рисунок поверх уже открытого экрана AOD. Прошивка не отдаёт список своих тем наружу, поэтому календарь не становится отдельным циферблатом: он рисуется на холсте Интерфейса, когда экран погашен, в дремоте или на очень тусклой блокировке. «Поверх» кладёт блок на чужой рисунок и не закрашивает холст. «Вместо всего» заливает холст чёрным и оставляет только этот блок."));
         card.addView(new AodPreview(this), topGap());
         Button fullPreview = button("Календарь на весь экран", Look.text, Look.chip);
         fullPreview.setOnClickListener(v -> AodPreview.showFull(this));
@@ -775,14 +797,13 @@ public class SettingsActivity extends Activity {
         choiceRow(card, "Календарь", "aod_cal", "0",
                 new String[] {"0", "1", "2"},
                 new String[] {"Выкл", "Поверх", "Вместо всего"});
-        card.addView(body("Часы, день недели и дата настраиваются рядом со своим размером. Формат — шаблон SimpleDateFormat. Пустое поле возвращает пример."));
+        card.addView(body("Часы, день недели и дата — отдельные строки своего блока. У каждой свой выключатель, размер и, где нужно, шаблон SimpleDateFormat. Пустое поле возвращает пример. HH — часы, mm — минуты, d — число, MMMM — месяц словом, yyyy — год."));
         card.addView(devSwitch("aod_part_time", "Часы в блоке календаря", "1"));
         card.addView(body("Включено — модуль рисует свои часы над сеткой. Выключено — этой строки нет, штатные часы AOD, если они включены в системе, остаются."));
         choiceRow(card, "Размер часов", "aod_time_scale", "160",
                 new String[] {"100", "130", "160", "190", "220"},
                 new String[] {"100%", "130%", "160%", "190%", "220%"});
         textPref(card, "Формат часов", "aod_time_pat", "HH:mm", "HH:mm");
-        card.addView(body("HH:mm — часы и минуты. Секунды (HH:mm:ss) на AOD не рекомендуются: этот экран не умеет обновляться каждую секунду, цифры будут прыгать или замирать."));
         card.addView(devSwitch("aod_part_week", "День недели", "1"));
         card.addView(body("Отдельная строка словами, например «понедельник». Это не шапка таблицы Пн–Вс."));
         choiceRow(card, "Размер дня недели", "aod_week_scale", "130",
@@ -794,29 +815,31 @@ public class SettingsActivity extends Activity {
                 new String[] {"100", "130", "140", "170", "200"},
                 new String[] {"100%", "130%", "140%", "170%", "200%"});
         textPref(card, "Формат даты", "aod_date_pat", "d MMMM yyyy", "d MMMM yyyy");
-        card.addView(body("Пример без дубля дня недели: d MMMM yyyy. EEEE здесь не нужен."));
         card.addView(devSwitch("aod_part_grid", "Сетка месяца", "1"));
         card.addView(body("Таблица чисел текущего месяца. Выключено — остаются только включённые строки выше, без клеток."));
         choiceRow(card, "Размер календаря", "aod_cal_scale", "60",
                 new String[] {"50", "60", "75", "100", "125", "150", "180"},
                 new String[] {"50%", "60%", "75%", "100%", "125%", "150%", "180%"});
         choiceRow(card, "Место календаря", "aod_cal_anchor", "under",
-                new String[] {"slot", "over", "under", "texts", "low"},
-                new String[] {"На месте часов", "Над часами", "Под часами", "Под всем текстом", "Под значками"});
-        card.addView(body("«На месте часов» ставит блок туда, где обычно штатные часы. Остальные пункты сдвигают его относительно уже нарисованного."));
+                new String[] {"slot", "over", "under", "texts", "low", "moji", "corners"},
+                new String[] {"На месте часов", "Над часами", "Под часами", "Под текстом", "Под значками", "Под стикером", "По углам"});
+        card.addView(body("«Под стикером» ставит блок ниже вида Bitmoji, если штатные часы и дата выключены и на холсте есть стикер. «По углам» уменьшенный блок раз в минуту переезжает в следующий угол: верхний левый, верхний правый, нижний правый, нижний левый. Так он не стоит на одном месте и не перекрывает центр циферблата."));
         choiceRow(card, "Дополнительный сдвиг вниз", "aod_cal_shift", "0",
                 new String[] {"0", "16", "32", "48", "72", "110", "160", "220"},
                 new String[] {"0", "16", "32", "48", "72", "110", "160", "220"});
         card.addView(devSwitch("aod_dodge", "Обходить занятое место", "1"));
-        card.addView(body("Если включено, календарь опускается ниже уже занятых видов. «Под всем текстом» начинает ниже самой нижней подписи. Чужой модуль, который пишет прямо в холст и не создаёт вид, этим обходом не сдвигается: тогда только ручной сдвиг."));
+        card.addView(body("Обход опускает календарь ниже уже занятых видов, в том числе стикера Bitmoji, если его высота не на весь экран. Вид, который рисует только в холст и не создаёт отдельную вью, этим обходом не сдвигается: тогда место задаётся вручную."));
         card.addView(devSwitch("aod_plate", "Тёмная подложка", "0"));
         card.addView(body("Прямоугольник под календарём, чтобы цифры читались на пёстром фоне. На чужой текст она тоже ляжет, поэтому по умолчанию выключена."));
         card.addView(title("Сетка", 18, true));
-        card.addView(body("Клетки — это таблица месяца. Числа стоят в оптическом центре клетки, не у верхней кромки. Шапка Пн–Вс — это не строка «понедельник» над часами."));
+        card.addView(body("Клетка — квадрат. Число стоит в его середине по чернилам цифры, не по пустому ящику шрифта. Шапка Пн–Вс — это не строка «понедельник» над часами."));
         card.addView(devSwitch("aod_grid_border", "Границы клеток", "0"));
         card.addView(body("Тонкая рамка вокруг каждой клетки. Нужна, чтобы видеть, где середина. На сам AOD её можно выключить, когда место уже понятно."));
         card.addView(devSwitch("aod_num_center", "Числа по центру клетки", "1"));
-        card.addView(body("Включено — цифра в середине клетки. Выключено — ближе к верхнему краю, как было в ранних сборках."));
+        choiceRow(card, "Вид сетки", "aod_grid_style", "full",
+                new String[] {"full", "nohead", "week", "dots", "round"},
+                new String[] {"Месяц", "Без шапки", "Неделя", "Точки", "Круги"});
+        card.addView(body("Месяц — полная таблица. Без шапки убирает Пн–Вс. Неделя оставляет только ряд с сегодняшним числом. Точки рисуют числа у сегодня и выходных, остальные дни — точками. Круги обводят клетку окружностью."));
         choiceRow(card, "Отступ сетки от краёв", "aod_cal_inset", "0",
                 new String[] {"0", "12", "24", "40"},
                 new String[] {"Плотно", "12", "24", "40"});
@@ -843,9 +866,9 @@ public class SettingsActivity extends Activity {
                 new String[] {"70", "80", "100", "130", "160"},
                 new String[] {"Мелко", "Мельче", "Как есть", "Крупнее", "Крупно"});
         choiceRow(card, "Сегодня", "aod_today", "ring",
-                new String[] {"ring", "fill", "none"},
-                new String[] {"Кольцо", "Заливка", "Без метки"});
-        card.addView(body("Метка только у сегодняшнего числа. Кольцо — обводка, заливка — голубой кружок. Раз в минуту блок чуть сдвигается, чтобы не выжигать один пиксель. Кольцо камеры не сдвигается."));
+                new String[] {"ring", "fill", "square", "invert", "none"},
+                new String[] {"Кольцо", "Заливка", "Квадрат", "Инверсия", "Нет"});
+        card.addView(body("Метка только у сегодняшнего числа. Кольцо — обводка круга. Заливка — голубой кружок. Квадрат — рамка клетки. Инверсия заливает всю клетку белым, а цифру пишет чёрным. Раз в минуту блок чуть сдвигается, чтобы не выжигать один пиксель. Кольцо камеры не сдвигается."));
         addPreview(card, "grid");
         View noteSplit = new View(this);
         noteSplit.setBackgroundColor(Look.line);
@@ -855,7 +878,10 @@ public class SettingsActivity extends Activity {
         noteSplitLp.bottomMargin = dp(8);
         card.addView(noteSplit, noteSplitLp);
         card.addView(title("Уведомления на AOD", 18, true));
-        card.addView(body("Значки всё равно накладываются на то, что уже рисует система. Вариант «вместо» убран: штатную полосу проще отключить в настройках AOD, а не через модуль. Здесь остаётся только дополнительный слой поверх. Если значки мешают, этот кусок лучше отключить."));
+        card.addView(body("Дополнительный слой значков поверх того, что уже рисует система. Штатная полоса при этом не прячется: оба слоя видны сразу, поэтому значки могут лечь друг на друга."));
+        TextView noteThought = body("Штатные новые уведомления на AOD можно отключить в системных настройках всегда включённого экрана, а уже висящие смахнуть вручную. Тогда останется только слой модуля, и наложения не будет. Это не тумблер модуля, а способ совместить два источника.");
+        noteThought.setTypeface(Typeface.defaultFromStyle(Typeface.ITALIC));
+        card.addView(noteThought);
         choiceRow(card, "Значки уведомлений", "aod_notes", "0",
                 new String[] {"0", "1"},
                 new String[] {"Выкл", "Поверх"});
@@ -867,16 +893,7 @@ public class SettingsActivity extends Activity {
                 new String[] {"Внизу", "Под часами", "В свободном месте"});
         card.addView(body("Значки берутся у слушателя уведомлений Интерфейса. «Поверх» рисует их дополнительно, штатные при этом не прячутся. Пустые пакеты ниже можно исключить."));
         textPref(card, "Не рисовать пакеты", "aod_note_skip", "", "com.android.mms, com.whatsapp");
-        card.addView(body("Имена пакетов через запятую. Эти уведомления модуль на AOD не рисует. Пусто — рисуем все, что висят."));
-        card.addView(devSwitch("aod_miss", "Кольцо пропущенного", "0"));
-        card.addView(body("Голубое кольцо вокруг выреза камеры, не вокруг середины экрана. Полоса «отступ» — это не диаметр экрана: столько dp линия отходит от стекла выреза. «Толщина» — ширина самой линии. Ноль отступа кладёт линию на край выреза. Кольцо живёт, только пока пропущенный висит в статус-баре."));
-        card.addView(devSwitch("aod_sms", "Кольцо пропущенного SMS", "0"));
-        card.addView(body("Зелёное кольцо. Гаснет, когда уведомление SMS снято, как у пропущенного звонка. Если ящик SMS доступен и непрочитанных больше нет, кольцо гаснет даже при ещё висящей плашке. Старая запись в ящике сама по себе круг не держит. Чтобы снятие ловилось сразу из приложения сообщений, в LSPosed отметь его. Если одновременно висят звонок и SMS, кольцо делится пополам."));
-        Button rings = button("Проверить кольца на экране", Look.text, Look.chip);
-        rings.setOnClickListener(v -> RingLive.show(this));
-        card.addView(rings, topGap());
-        card.addView(body("Проверка рисует кольца вокруг выреза прямо на этом экране. Полосы внизу окна меняют отступ и толщину сразу, ждать AOD не нужно."));
-        addPreview(card, "rings");
+        card.addView(body("Имена пакетов через запятую. Эти уведомления модуль на AOD не рисует. Пусто — рисуются все, что висят."));
         Button batt = button("Не ограничивать батарею модуля", Look.text, Look.chip);
         batt.setOnClickListener(v -> SelfPower.ask(this));
         card.addView(batt, topGap());
@@ -886,11 +903,114 @@ public class SettingsActivity extends Activity {
         return card;
     }
 
+    private LinearLayout ringsCard() {
+        LinearLayout card = card();
+        card.addView(label("Выключенный экран"));
+        card.addView(title("Кольца на AOD", 20, true));
+        card.addView(body("Полные окружности вокруг выреза камеры, пока экран погашен. Каждое живое уведомление — своё кольцо своего цвета и своего радиуса. Кольца не делятся пополам: если радиусы столкнулись, следующее отодвигается наружу на свою толщину и ещё 3 dp. Голубое — пропущенный звонок. Зелёное — непрочитанное SMS. Пурпурное — непрочитанное письмо Gmail. Фиолетовое — ProfiMail Go. Кольцо горит, пока уведомление висит, и гаснет, когда его сняли. Журнал звонков и старые записи ящика сами по себе кольцо не держат."));
+        addPreview(card, "rings");
+        card.addView(devSwitch("aod_miss", "Пропущенный звонок", "0"));
+        card.addView(devSwitch("aod_sms", "Непрочитанное SMS", "0"));
+        card.addView(devSwitch("aod_gmail", "Непрочитанное письмо Gmail", "0"));
+        card.addView(devSwitch("aod_profi", "Непрочитанное письмо ProfiMail Go", "0"));
+        card.addView(body("Отступ считается от края выреза, не от центра экрана. Толщина — ширина линии. На обычном экране полосы ниже рисуют те же круги вокруг настоящего выреза, ждать погашенный экран не нужно."));
+        Button live = button("Кольца на этом экране", Look.text, Look.chip);
+        live.setOnClickListener(v -> RingLive.show(this));
+        card.addView(live, topGap());
+        return card;
+    }
+
+    private LinearLayout statusCard() {
+        LinearLayout card = card();
+        card.addView(label("Верхняя полоса"));
+        card.addView(title("Статус-бар", 20, true));
+        card.addView(body("Значки верхней полосы можно увеличить или уменьшить. Уведомления и системные индикаторы масштабируются отдельно. Часы и батарея по умолчанию не масштабируются: у них уже свой размер."));
+        addPreview(card, "status");
+        choiceRow(card, "Значки уведомлений", "sb_note_scale", "100",
+                new String[]{"60", "80", "100", "120", "140", "160"},
+                new String[]{"60%", "80%", "100%", "120%", "140%", "160%"});
+        choiceRow(card, "Индикаторы системы", "sb_sys_scale", "100",
+                new String[]{"60", "80", "100", "120", "140", "160"},
+                new String[]{"60%", "80%", "100%", "120%", "140%", "160%"});
+        card.addView(devSwitch("sb_two", "Две строки", "0"));
+        card.addView(devSwitch("sb_keep_ends", "Часы и батарею не трогать", "1"));
+        card.addView(body("Две строки — сдвиг значков вверх и вниз внутри их ряда, не вторая независимая полоса системы. Вырез камеры по-прежнему занимает середину, свободные края занимаются этим сдвигом. Точный порядок внутри строки раскладывает прошивка. «Само» делит видимые значки пополам: первая половина сверху, вторая снизу."));
+        choiceRow(card, "Wi-Fi", "sb_row_wifi", "",
+                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
+        choiceRow(card, "Сотовая сеть", "sb_row_mobile", "",
+                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
+        choiceRow(card, "GPS", "sb_row_gps", "",
+                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
+        choiceRow(card, "Bluetooth", "sb_row_bt", "",
+                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
+        choiceRow(card, "Будильник", "sb_row_alarm", "",
+                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
+        choiceRow(card, "Авиарежим", "sb_row_plane", "",
+                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
+        choiceRow(card, "Уведомления", "sb_row_note", "",
+                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
+        card.addView(title("Подписи", 18, true));
+        card.addView(body("Имя оператора читается у активной сим-карты. Две сим собираются через тильду. Имя Wi-Fi берётся у текущего подключения, скрытое имя не пишется. Градусы — не отдельный прогноз: модуль запоминает число со знаком °, которое система уже нарисовала на экране блокировки. Пока блокировка это число не показала, в полосе пусто."));
+        choiceRow(card, "Оператор", "sb_op", "off",
+                new String[]{"off", "sim1", "sim2", "both"},
+                new String[]{"Нет", "Сим 1", "Сим 2", "Обе"});
+        choiceRow(card, "Сторона оператора", "sb_op_side", "left",
+                new String[]{"left", "right"},
+                new String[]{"Слева", "Справа"});
+        choiceRow(card, "Имя Wi-Fi", "sb_wifi", "off",
+                new String[]{"off", "left", "right"},
+                new String[]{"Нет", "Слева", "Справа"});
+        choiceRow(card, "Градусы", "sb_weather", "off",
+                new String[]{"off", "left", "right"},
+                new String[]{"Нет", "Слева", "Справа"});
+        choiceRow(card, "Строка подписи", "sb_text_row", "1",
+                new String[]{"1", "2"},
+                new String[]{"1", "2"});
+        choiceRow(card, "Размер подписи", "sb_text_sp", "10",
+                new String[]{"8", "10", "12", "14"},
+                new String[]{"8", "10", "12", "14"});
+        card.addView(devSwitch("sb_gps_old", "Старая иконка GPS", "0"));
+        card.addView(body("Мишень из Android 4 вместо системного значка геолокации. Пока приёмник ищет, мишень без точки и моргает. Когда координаты есть, в центре горит точка и моргание прекращается."));
+        return card;
+    }
+
+    private LinearLayout navCard() {
+        LinearLayout card = card();
+        card.addView(label("Навигация"));
+        card.addView(title("Кнопки навигации", 20, true));
+        card.addView(body("Долгое удержание «Недавние» и быстрый двойной тап «Домой». Пока стоит «Ничего», жест не перехватывается и кнопка работает как в системе. Удержание «Недавние» в системе пустое, поэтому выбранное действие занимает именно его. Двойной тап «Домой» ждёт 280 миллисекунд: одно нажатие проходит как обычно, два быстрых запускают выбранное."));
+        addPreview(card, "nav");
+        choiceRow(card, "Удержание «Недавние»", "nav_recent", "none",
+                new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep"},
+                new String[]{"Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон"});
+        choiceRow(card, "Двойной тап «Домой»", "nav_home2", "none",
+                new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep", "recents"},
+                new String[]{"Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние"});
+        card.addView(body("Уведомления раскрывают шторку. Быстрые — панель переключателей. Питание — меню выключения, если Интерфейс его отдаёт, иначе панель переключателей. Настройки и камера открывают свой экран. Сон гасит экран. Недавние доступны на двойном тапе «Домой»."));
+        return card;
+    }
+
+    private LinearLayout lockCard() {
+        LinearLayout card = card();
+        card.addView(label("Блокировка"));
+        card.addView(title("Экран блокировки", 20, true));
+        card.addView(body("Календарь рисуется своим слоем поверх блокировки, внизу по центру. Месяц — одна сетка текущего месяца. Год — двенадцать маленьких месяцев, три ряда по четыре. Это не циферблат AOD и не виджет рабочего стола."));
+        addPreview(card, "lock");
+        choiceRow(card, "Календарь", "lock_cal", "off",
+                new String[]{"off", "month", "year"},
+                new String[]{"Нет", "Месяц", "Год"});
+        card.addView(body("Имя Wi-Fi берётся у текущего подключения. «Под оператором» ставит его сразу под строкой оператора слева. «Под полосой» ставит в левый верх, ниже статус-бара, даже если строка оператора не нашлась. Скрытое имя не пишется."));
+        choiceRow(card, "Имя Wi-Fi", "lock_wifi", "off",
+                new String[]{"off", "under", "top"},
+                new String[]{"Нет", "Под оператором", "Под полосой"});
+        return card;
+    }
+
     private LinearLayout devCard() {
         LinearLayout card = card();
         card.addView(label("Для разработчиков"));
         card.addView(title("Параметры разработчика", 20, true));
-        card.addView(body("Ниже только то, что прошивка гасит после перезагрузки. Через 8 секунд после загрузки команда уходит, если тумблер здесь включён. Выключенный при загрузке ничего не пишет. Если выключить тумблер здесь, обратное действие уходит сразу. 120 Гц здесь нет. Отладка по USB и заводская разблокировка не включаются. Сам список на телефоне этот модуль не прячет и не переименовывает."));
+        card.addView(body("Ниже то, что прошивка сбрасывает после перезагрузки. Через 8 секунд после загрузки команда уходит, если тумблер здесь включён. Выключенный при загрузке ничего не пишет. Если тумблер здесь отключить, обратное действие уходит сразу. Отладка по USB и заводская разблокировка этим списком не включаются."));
         card.addView(devSwitch("dev_wifi", "Подробный журнал Wi-Fi", "0"));
         card.addView(body("В списке сетей у строки виден уровень сигнала в дБм и иногда частота. Это подробный журнал Wi-Fi, не выключатель сети и не пароль. Уже открытый список подхватит после выхода и входа."));
         addPreview(card, "wifi");
@@ -910,10 +1030,10 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Лаунчер"));
         card.addView(title("Рабочий стол", 20, true));
-        card.addView(body("Двойное нажатие по пустому месту любой страницы рабочего стола открывает список недавних. Меню приложений, значок, папка, виджет и док не считаются. Одно нажатие и перелистывание страниц не перехватываются. Пока тумблер выключен, штатный жест не трогается. Когда тумблер включён, блокировка экрана этим жестом пропускается. Нужны галочки LSPosed на лаунчер и на Интерфейс. После включения один раз нажми «Лаунчер» и «Интерфейс»."));
+        card.addView(body("Двойное нажатие по пустому месту любой страницы рабочего стола открывает список недавних. Меню приложений, значок, папка, виджет и док не считаются. Одно нажатие и перелистывание страниц не перехватываются. Пока тумблер отключён, штатный жест не трогается. Когда тумблер включён, блокировка экрана этим жестом пропускается: пустое место отдаёт недавние."));
         addPreview(card, "desk");
         card.addView(devSwitch("desk_recents", "Двойное нажатие: недавние", "0"));
-        card.addView(body("Жест читается с любого пустого места страницы, не только с одной нижней зоны. Если недавние не открылись, в логе будет строка про toggleRecentApps или «клавиша 187». Одно нажатие и перелистывание страниц не перехватываются."));
+        card.addView(body("Жест читается с любого пустого места страницы, не только с одной нижней зоны. Касание смотрит, что под пальцем: если это значок, папка, виджет или док, жест пропускается. Два касания подряд по пустому вызывают список недавних."));
         Button launcher = button("Перезапустить лаунчер", Look.onAccent, Look.accent);
         launcher.setOnClickListener(v -> restartLauncher());
         card.addView(launcher, topGap());
@@ -964,7 +1084,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Модуль"));
         card.addView(title("Порядок разделов", 20, true));
-        card.addView(body("Тяни пункт за ⋮⋮. Главный экран модуля перестраивается сразу, перезапускать его не нужно. Сброс и перезапуск остаются внизу."));
+        card.addView(body("Тяни пункт за ⋮⋮. Порядок пишется сразу, главный экран модуля перестраивается без своего перезапуска. Сброс и перезапуск остаются внизу."));
+        addPreview(card, "order");
         Button open = button("Открыть", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, ModuleOrderActivity.class)));
         card.addView(open, topGap());
@@ -1614,7 +1735,7 @@ public class SettingsActivity extends Activity {
     private void confirmResetAll() {
         new android.app.AlertDialog.Builder(this)
                 .setTitle("Сбросить все настройки модуля?")
-                .setMessage("Пропадёт всё, что настроено в модуле: порядок пунктов и свои имена, отступы и разделители, значки и цвета, подписи капсулы и плиток, список несвайпаемых уведомлений, размер кнопок шторки, тема и скрытие значка. Модуль в LSPosed останется включён. Вернуть это можно только из копии, если она была.")
+                .setMessage("Пропадёт всё, что настроено в модуле: порядок пунктов и свои имена, отступы и разделители, значки и цвета, подписи капсулы и плиток, список несвайпаемых уведомлений, размер кнопок шторки, тема и скрытие значка. Сам модуль не удаляется. Вернуть это можно только из копии, если она была.")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Сбросить", (dialog, which) -> resetAll())
                 .show();
@@ -1761,7 +1882,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Пакет иконок"));
         card.addView(title("Значки 192×192", 20, true));
-        card.addView(body("Разноцветные значки 192×192. В строке пункта папка открывает весь набор. Слева виден только свой значок — системный модуль сам не читает."));
+        card.addView(body("Разноцветные значки 192×192 со скруглением. В строке пункта папка открывает весь набор, слева виден выбранный значок. Системный пункт свой файл сам не подставляет: значок берётся отсюда и кладётся в строку модулем."));
+        addPreview(card, "icons");
         android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout icons = new LinearLayout(this);
@@ -1781,7 +1903,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Копия"));
         card.addView(title("Экспорт и импорт", 20, true));
-        card.addView(body("Все имена, порядок, значки и цвета. Файл: " + Backup.PATH));
+        card.addView(body("Все имена, порядок, значки и цвета модуля в один файл. Экспорт пишет " + Backup.PATH + ". Импорт читает этот файл и сразу раскладывает главный экран. Сам модуль при сбросе настроек не удаляется."));
+        addPreview(card, "backup");
         Button export = button("Экспорт", Look.onAccent, Look.accent);
         export.setOnClickListener(v -> {
             try {
@@ -2916,7 +3039,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Названия быстрых настроек", 20, true));
-        card.addView(body("Свои подписи плиток, общий размер и свои пункты: пишешь название как в шторке и каким оно должно стать. Суперэнергосбережение больше не берёт замену обычного режима."));
+        card.addView(body("Свои подписи плиток быстрых настроек и общий размер текста. Пишешь название как в шторке и каким оно должно стать. Подмена ищется по тексту плитки в момент раскладки панели."));
+        addPreview(card, "qs");
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, QsNamesActivity.class)));
         card.addView(open, topGap());
@@ -2926,7 +3050,9 @@ public class SettingsActivity extends Activity {
     private LinearLayout islandEntry() {
         LinearLayout card = card();
         card.addView(label("Капсула"));
-        card.addView(body("Короткие слова капсулы сверху: звонок, вибрация, тишина и низкий заряд. Каждое можно назвать самому. Для «Батарея» и «Зарядка» капсула расширяется примерно на две буквы вправо, текст сдвигается внутрь плашки. Кнопка внутри перезапускает SystemUI (Интерфейс)."));
+        card.addView(title("Капсула", 20, true));
+        card.addView(body("Короткие слова капсулы сверху: звонок, вибрация, тишина и низкий заряд. Каждое можно назвать самому. Для «Батарея» и «Зарядка» капсула расширяется примерно на две буквы вправо, текст сдвигается внутрь плашки. Подпись подставляется в текст капсулы, когда Интерфейс её рисует."));
+        addPreview(card, "island");
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, IslandActivity.class)));
         card.addView(open, topGap());
@@ -2937,7 +3063,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Уведомления"));
         card.addView(title("Не смахивать", 20, true));
-        card.addView(body("Белый список уведомлений, которые нельзя смахнуть, в том числе закреплённые. Модуль предлагает то, что сейчас видит в шторке. Можно добавить пакет руками."));
+        card.addView(body("Белый список уведомлений, которые нельзя смахнуть, в том числе закреплённые. Модуль предлагает то, что сейчас видит в шторке, и можно дописать пакет руками. Жест смахивания у такого уведомления перехватывается и не уходит в удаление."));
+        addPreview(card, "sticky");
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, StickyActivity.class)));
         card.addView(open, topGap());
@@ -2948,7 +3075,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Кнопки уведомлений", 20, true));
-        card.addView(body("Кнопки под обычным уведомлением делят ширину карточки и заканчиваются выше скругления, рамка остаётся целиком. Размер — проценты от первого увеличенного шага, не от системного. «Как было» возвращает системный размер. Кнопки входящего звонка модуль не трогает. После смены нажми перезапуск Интерфейса."));
+        card.addView(body("Кнопки под обычным уведомлением делят ширину карточки и заканчиваются выше скругления, рамка остаётся целиком. Размер — проценты от первого увеличенного шага, не от системного. «Как было» оставляет системный размер. Кнопки входящего звонка не трогаются. Новый процент читается при раскладке ряда, уже открытая шторка берёт его после перезапуска Интерфейса."));
         addPreview(card, "actions");
         choiceRow(card, "Режим", "ntf_action_pace", "light",
                 new String[] {"full", "light"},
@@ -3012,7 +3139,7 @@ public class SettingsActivity extends Activity {
     private void choiceRow(LinearLayout card, String title, String key, String fallback, String[] values, String[] labels) {
         card.addView(caption(title));
         String current = TargetStore.get(this, key, fallback);
-        int per = values.length <= 2 ? values.length : 2;
+        int per = chipColumns(labels);
         LinearLayout row = null;
         for (int i = 0; i < values.length; i++) {
             if (i % per == 0) {
@@ -3027,7 +3154,7 @@ public class SettingsActivity extends Activity {
             Button item = button(labels[i], picked ? Look.onAccent : Look.text, picked ? Look.accent : Look.chip);
             item.setSingleLine(false);
             item.setMaxLines(2);
-            item.setMinHeight(dp(40));
+            item.setMinHeight(dp(per >= 4 ? 34 : 40));
             item.setTag(key);
             item.setOnClickListener(v -> {
                 TargetStore.put(this, key, value);
@@ -3062,18 +3189,38 @@ public class SettingsActivity extends Activity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, "2 строки".equals(labels[i]) ? 1.35f : 1f);
             if (i % per != 0) {
-                lp.leftMargin = dp(8);
+                lp.leftMargin = dp(per >= 4 ? 4 : 8);
             }
             lp.topMargin = dp(6);
             row.addView(item, lp);
         }
     }
 
+    /** Короткие числа и проценты стоят по четыре в ряд, длинные подписи — по две. */
+    private int chipColumns(String[] labels) {
+        if (labels == null || labels.length <= 2) {
+            return labels == null ? 1 : Math.max(1, labels.length);
+        }
+        int max = 0;
+        for (int i = 0; i < labels.length; i++) {
+            if (labels[i] != null && labels[i].length() > max) {
+                max = labels[i].length();
+            }
+        }
+        if (max <= 8 && labels.length >= 4) {
+            return 4;
+        }
+        if (max <= 14 && labels.length == 3) {
+            return 3;
+        }
+        return 2;
+    }
+
     private LinearLayout airplaneCard() {
         LinearLayout card = card();
         card.addView(label("Поведение"));
         card.addView(title("Подтверждение", 20, true));
-        card.addView(body("Спрашивать, когда в Настройках меняешь авиарежим, Wi-Fi, Bluetooth, геолокацию или NFC. По умолчанию диалог включён. Отдельных тумблеров на каждый пункт нет: один диалог на все эти переключатели. Выключенный диалог больше не спрашивает, действие проходит сразу."));
+        card.addView(body("Спрашивать, когда в Настройках меняешь авиарежим, Wi-Fi, Bluetooth, геолокацию или NFC. По умолчанию диалог включён. Отдельных тумблеров на каждый пункт нет: один диалог на все эти переключатели. Отключённый диалог не спрашивает, действие проходит сразу."));
         addPreview(card, "airplane");
         boolean on = !"0".equals(TargetStore.get(this, "airplane_confirm", "1"));
         Switch toggle = new Switch(this);
@@ -3293,7 +3440,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Оформление"));
         card.addView(title("Тема", 20, true));
-        card.addView(body("Тёмная, светлая или как в системе. Смена применяется сразу."));
+        card.addView(body("Тёмная, светлая или как в системе. Цвета карточек, текста и кнопок берутся из выбранного режима и применяются сразу, без отдельного экрана."));
+        addPreview(card, "theme");
         String current = TargetStore.get(this, "theme_mode", "dark");
         choiceRow(card, "Тема", "theme_mode", "dark",
                 new String[]{"dark", "light", "system"},
@@ -3306,7 +3454,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Меню приложений"));
         card.addView(title("Иконка модуля", 20, true));
-        card.addView(body("«Настройки 1+» в меню приложений. После обновления нажми «Лаунчер» один раз. Отключить можно здесь, из LSPosed экран откроется всё равно."));
+        card.addView(body("Значок «Настройки 1+» в меню приложений. Отключение прячет только этот вход. Экран модуля при этом остаётся. Лаунчер подхватывает смену после своего обновления списка."));
+        addPreview(card, "launcher");
         Switch toggle = launcherIconSwitch();
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -3348,7 +3497,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Шторка"));
         card.addView(title("Аватар", 20, true));
-        card.addView(body("Это не тикер. В раскрытой шторке удержание аватара пользователя ничего не делает. Включено — открывает меню питания. Обычный тап не меняется. Нужна галочка LSPosed на Интерфейс и кнопка «Интерфейс». Если аватар на этой сборке называется иначе, жест не поймается: тогда в логе не будет строки «аватар шторки»."));
+        card.addView(body("Удержание кружка пользователя в шапке раскрытой шторки открывает меню питания. Короткий тап не меняется. Жест вешается на вид аватара в шапке панели."));
         addPreview(card, "avatar");
         card.addView(devSwitch("qs_avatar_power", "Долгое нажатие на аватар: меню питания", "0"));
         return card;
@@ -3358,7 +3507,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Строка состояния"));
         card.addView(title("Мобильный трафик", 20, true));
-        card.addView(body("Правая строка на раскрытой панели быстрых настроек, не в статус-баре. «Как есть» не трогает системный текст. «День» и «Месяц» оставляют одно число. «Оба» собирает их в одну строку, «2 строки» раскладывает. «Скрыть» убирает блок. Подписи перед числами правятся ниже."));
+        card.addView(body("Правая строка на раскрытой панели быстрых настроек, не в верхней полосе. «Как есть» не трогает системный текст. «День» и «Месяц» оставляют одно число. «Оба» собирает их в одну строку, «2 строки» раскладывает. «Скрыть» убирает блок. Подписи перед числами правятся ниже."));
         addPreview(card, "traffic");
         choiceRow(card, "Что показать", "traffic_mode", "off",
                 new String[] {"off", "day", "month", "both", "lines", "hide"},
@@ -3371,6 +3520,11 @@ public class SettingsActivity extends Activity {
         EditText month = field(TargetStore.get(this, "traffic_month", "В этом месяце: "));
         remember(month, "traffic_month");
         card.addView(month, topGap());
+        card.addView(devSwitch("carrier_line", "Операторы внизу панели", "0"));
+        card.addView(body("В самый низ раскрытой панели, почти над экранными кнопками, по центру, имена активных операторов через тильду. Шрифт мелкий. Строка стоит под уведомлениями, это не верхний статус-бар."));
+        choiceRow(card, "Размер строки операторов", "carrier_sp", "11",
+                new String[]{"9", "11", "13", "15"},
+                new String[]{"9", "11", "13", "15"});
         return card;
     }
 
@@ -3394,7 +3548,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Приложения"));
         card.addView(title("Имена и значки", 20, true));
-        card.addView(body("Имя и значок для боковой панели, недавних и рабочего стола. Алфавит лаунчера берёт новое имя, для этого нажми «Лаунчер» внизу. Список в системных Настройках может остаться со старым именем: это другой процесс, его модуль не переписывает. Значок берётся из файла, из приложений или из иконопака. Файл лучше 192×192, прозрачный фон."));
+        card.addView(body("Имя и значок для боковой панели, недавних и рабочего стола. Алфавит лаунчера берёт новое имя. Список в системных Настройках может остаться со старым именем: это другой процесс, его этот пункт не переписывает. Значок берётся из файла, из приложений или из иконопака. Файл лучше 192×192, прозрачный фон."));
+        addPreview(card, "alias");
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, AppAliasActivity.class)));
         card.addView(open, topGap());
@@ -3457,7 +3612,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Настройки"));
         card.addView(title("Простой приложений", 20, true));
-        card.addView(body("Два пункта про одно и то же ограничение. Оставить лучше «Остановить работу приложения при простое» на странице «О приложении»: он виден всегда. «Приостановить работу в неактивный период» в разрешениях — тот же тумблер другими словами, и этой страницы может не быть, если приложение само такие права не просит. Поэтому по умолчанию прячется пункт в разрешениях. Второй вариант в списке ниже не удалён: если нужен он, выбери «При простое». Потом смахни Настройки. Если страница разрешений в отдельном приложении, поставь на него галочку в LSPosed."));
+        card.addView(body("Два пункта про одно и то же ограничение. «Остановить работу приложения при простое» на странице «О приложении» виден всегда. «Приостановить работу в неактивный период» в разрешениях — тот же тумблер другими словами, и этой страницы может не быть, если приложение само такие права не просит. По умолчанию прячется пункт в разрешениях. Если нужен другой, выбери «При простое»."));
         choiceRow(card, "Что спрятать", IdleDup.KEY, "1",
                 new String[] {"0", "idle", "1"},
                 new String[] {"Ничего", "При простое", "Неактивный период (рекомендуется)"});
@@ -3469,7 +3624,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Экран"));
         card.addView(title("Боковая панель", 20, true));
-        card.addView(body("Кнопка «Все» внизу умной боковой панели. По умолчанию её нет: модуль прячет её, пока тумблер не вернёт. Подписи у кнопок можно сделать мельче или чуть крупнее. Панель после смены размера открой заново. Нужна галочка LSPosed на боковую панель."));
+        card.addView(body("Кнопка «Все» внизу умной боковой панели. По умолчанию её нет: модуль прячет её, пока тумблер не вернёт. Подписи у кнопок можно сделать мельче или чуть крупнее. Размер читается, когда панель раскладывается заново."));
         addPreview(card, "side");
         boolean hide = !"0".equals(TargetStore.get(this, "side_all_hide", "1"));
         Switch toggle = new Switch(this);

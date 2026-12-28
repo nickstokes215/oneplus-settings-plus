@@ -205,6 +205,9 @@ IXposedHookZygoteInit {
                 AvatarPower.install(loadPackageParam.classLoader);
                 DevHold.install(loadPackageParam.classLoader);
                 DeskTap.installSystemUi(loadPackageParam.classLoader);
+                StatusBarPlus.install(loadPackageParam.classLoader);
+                NavKeys.install(loadPackageParam.classLoader);
+                LockFace.install(loadPackageParam.classLoader);
             }
             return;
         }
@@ -248,6 +251,11 @@ IXposedHookZygoteInit {
                 SmsWatch.install(loadPackageParam.classLoader);
                 return;
             }
+            if (mailPackage(string)) {
+                XposedBridge.log("SettingsPlus: почта в " + string);
+                MailWatch.install(loadPackageParam.classLoader);
+                return;
+            }
             if (nfcPackage(string)) {
                 XposedBridge.log((String)("SettingsPlus: nfc в " + string));
                 AirplaneGuard.watch(loadPackageParam.classLoader);
@@ -279,6 +287,9 @@ IXposedHookZygoteInit {
             AvatarPower.install(loadPackageParam.classLoader);
             DevHold.install(loadPackageParam.classLoader);
             DeskTap.installSystemUi(loadPackageParam.classLoader);
+            StatusBarPlus.install(loadPackageParam.classLoader);
+            NavKeys.install(loadPackageParam.classLoader);
+            LockFace.install(loadPackageParam.classLoader);
             return;
         }
         if (bl2) {
@@ -348,6 +359,10 @@ IXposedHookZygoteInit {
             hookOtaText(loadPackageParam.classLoader);
             hookOtaLock(loadPackageParam.classLoader);
         }
+    }
+
+    private static boolean mailPackage(String name) {
+        return "com.google.android.gm".equals(name) || "com.lonelycatgames.PM".equals(name);
     }
 
     private static boolean messagePackage(String name) {

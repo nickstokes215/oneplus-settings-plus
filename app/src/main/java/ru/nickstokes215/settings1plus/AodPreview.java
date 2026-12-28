@@ -84,10 +84,16 @@ public final class AodPreview extends View {
         float weekScale = pct("aod_week_scale", 130);
         float gridScale = pct("aod_cal_scale", 60);
         boolean center = !"0".equals(pref("aod_num_center", "1"));
-        float y = "over".equals(pref("aod_cal_anchor", "under")) || "slot".equals(pref("aod_cal_anchor", "under"))
-                ? h * 0.12f : h * 0.28f;
-        if ("low".equals(pref("aod_cal_anchor", "under"))) {
-            y = h * 0.55f;
+        String anchor = pref("aod_cal_anchor", "under");
+        float y = h * 0.28f;
+        if ("over".equals(anchor) || "slot".equals(anchor)) {
+            y = h * 0.12f;
+        }
+        if ("low".equals(anchor) || "moji".equals(anchor)) {
+            y = h * 0.5f;
+        }
+        if ("corners".equals(anchor)) {
+            y = ((System.currentTimeMillis() / 60000L) % 2L) == 0L ? h * 0.08f : h * 0.62f;
         }
         paint.setTextAlign(Paint.Align.CENTER);
         if (!"0".equals(pref("aod_part_time", "1"))) {
@@ -136,28 +142,42 @@ public final class AodPreview extends View {
                 int row = index / 7;
                 float cx = left + cell * col + cell / 2f;
                 float rowTop = y + dp(22) + row * cell;
+                float mid = rowTop + cell / 2f;
+                String text = Integer.toString(day);
                 float cy;
-                float mark;
                 if (center) {
-                    float mid = rowTop + cell * 0.5f;
                     android.graphics.Rect box = new android.graphics.Rect();
-                    paint.getTextBounds("8", 0, 1, box);
-                    cy = mid - (box.top + box.bottom) / 2f;
-                    mark = mid;
+                    paint.getTextBounds(text, 0, text.length(), box);
+                    float ink = Math.max(1f, box.bottom - box.top);
+                    cy = mid - (box.top + box.bottom) / 2f + ink * 0.08f;
                 } else {
-                    cy = rowTop + daySp * 0.7f;
-                    mark = cy - daySp * 0.3f;
+                    cy = rowTop + daySp * 0.8f;
                 }
-                if (day == today && !"none".equals(pref("aod_today", "ring"))) {
-                    paint.setColor(0xFF3DA5FF);
-                    if ("fill".equals(pref("aod_today", "ring"))) {
+                String todayMode = pref("aod_today", "ring");
+                if (day == today && !"none".equals(todayMode)) {
+                    if ("invert".equals(todayMode)) {
                         paint.setStyle(Paint.Style.FILL);
-                        canvas.drawCircle(cx, mark, dp(9), paint);
+                        paint.setColor(Color.WHITE);
+                        canvas.drawRect(cx - cell / 2f, rowTop, cx + cell / 2f, rowTop + cell, paint);
+                        paint.setColor(Color.BLACK);
+                    } else if ("square".equals(todayMode)) {
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeWidth(dp(2));
+                        paint.setColor(0xFF3DA5FF);
+                        float pad = cell * 0.12f;
+                        canvas.drawRect(cx - cell / 2f + pad, rowTop + pad, cx + cell / 2f - pad, rowTop + cell - pad, paint);
+                        paint.setStyle(Paint.Style.FILL);
+                        paint.setColor(Color.WHITE);
+                    } else if ("fill".equals(todayMode)) {
+                        paint.setStyle(Paint.Style.FILL);
+                        paint.setColor(0xFF3DA5FF);
+                        canvas.drawCircle(cx, mid, cell * 0.36f, paint);
                         paint.setColor(Color.BLACK);
                     } else {
                         paint.setStyle(Paint.Style.STROKE);
                         paint.setStrokeWidth(dp(1));
-                        canvas.drawCircle(cx, mark, dp(9), paint);
+                        paint.setColor(0xFF3DA5FF);
+                        canvas.drawCircle(cx, mid, cell * 0.36f, paint);
                         paint.setStyle(Paint.Style.FILL);
                         paint.setColor(Color.WHITE);
                     }
@@ -165,7 +185,7 @@ public final class AodPreview extends View {
                     paint.setStyle(Paint.Style.FILL);
                     paint.setColor(col >= 5 ? 0xFF9BB8DD : Color.WHITE);
                 }
-                canvas.drawText(Integer.toString(day), cx, cy, paint);
+                canvas.drawText(text, cx, cy, paint);
             }
         }
         paint.setStyle(Paint.Style.FILL);

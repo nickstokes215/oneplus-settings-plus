@@ -101,7 +101,19 @@ public final class IconPack {
             "ic_bold_cam.png",
             "ic_bold_cube.png",
             "ic_bold_pin.png",
-            "ic_bold_note.png"
+            "ic_bold_note.png",
+            "ic_pick_13.png",
+            "ic_pick_14.png",
+            "ic_pick_15.png",
+            "ic_pick_16.png",
+            "ic_pick_17.png",
+            "ic_pick_18.png",
+            "ic_pick_19.png",
+            "ic_pick_20.png",
+            "ic_pick_21.png",
+            "ic_pick_22.png",
+            "ic_pick_23.png",
+            "ic_pick_24.png"
     };
 
     private IconPack() {

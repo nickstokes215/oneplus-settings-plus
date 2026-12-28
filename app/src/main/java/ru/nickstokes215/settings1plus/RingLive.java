@@ -12,6 +12,7 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -30,11 +31,21 @@ public final class RingLive {
         root.setBackgroundColor(0xCC000000);
         Stage stage = new Stage(activity);
         root.addView(stage, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.1f));
+        ScrollView scroll = new ScrollView(activity);
+        LinearLayout bars = new LinearLayout(activity);
+        bars.setOrientation(LinearLayout.VERTICAL);
+        bars.addView(bar(activity, stage, "Отступ звонка от выреза", "aod_ring_out", 8, 0xFF3DA5FF, false));
+        bars.addView(bar(activity, stage, "Толщина звонка", "aod_ring_th", 4, 0xFF3DA5FF, true));
+        bars.addView(bar(activity, stage, "Отступ SMS от выреза", "aod_sms_out", 16, 0xFF3DDB7A, false));
+        bars.addView(bar(activity, stage, "Толщина SMS", "aod_sms_th", 4, 0xFF3DDB7A, true));
+        bars.addView(bar(activity, stage, "Отступ Gmail от выреза", "aod_gmail_out", 24, 0xFFC026D3, false));
+        bars.addView(bar(activity, stage, "Толщина Gmail", "aod_gmail_th", 4, 0xFFC026D3, true));
+        bars.addView(bar(activity, stage, "Отступ ProfiMail от выреза", "aod_profi_out", 32, 0xFFA855F7, false));
+        bars.addView(bar(activity, stage, "Толщина ProfiMail", "aod_profi_th", 4, 0xFFA855F7, true));
+        scroll.addView(bars);
+        root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        root.addView(bar(activity, stage, "Отступ звонка от выреза", "aod_ring_out", 18, 0xFF3DA5FF, false));
-        root.addView(bar(activity, stage, "Толщина звонка", "aod_ring_th", 6, 0xFF3DA5FF, true));
-        root.addView(bar(activity, stage, "Отступ SMS от выреза", "aod_sms_out", 18, 0xFF3DDB7A, false));
-        root.addView(bar(activity, stage, "Толщина SMS", "aod_sms_th", 6, 0xFF3DDB7A, true));
         TextView close = new TextView(activity);
         close.setText("Закрыть");
         close.setTextColor(Color.WHITE);
@@ -136,18 +147,25 @@ public final class RingLive {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0xFF2A2A2A);
             canvas.drawCircle(cx, cy, hole, paint);
-            float callExtra = dp(activity, read(activity, "aod_ring_out", 18));
-            float smsExtra = dp(activity, read(activity, "aod_sms_out", 18));
-            float callTh = dp(activity, read(activity, "aod_ring_th", 6));
-            float smsTh = dp(activity, read(activity, "aod_sms_th", 6));
+            int[] colors = {0xFF3DA5FF, 0xFF3DDB7A, 0xFFC026D3, 0xFFA855F7};
+            String[] outKeys = {"aod_ring_out", "aod_sms_out", "aod_gmail_out", "aod_profi_out"};
+            String[] thKeys = {"aod_ring_th", "aod_sms_th", "aod_gmail_th", "aod_profi_th"};
+            int[] outFb = {8, 16, 24, 32};
+            float prev = hole;
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(callTh);
-            paint.setColor(0xFF3DA5FF);
-            float callR = hole + callTh / 2f + callExtra;
-            canvas.drawCircle(cx, cy, callR, paint);
-            paint.setStrokeWidth(smsTh);
-            paint.setColor(0x663DDB7A);
-            canvas.drawCircle(cx, cy, hole + smsTh / 2f + smsExtra, paint);
+            for (int i = 0; i < 4; i++) {
+                float th = dp(activity, read(activity, thKeys[i], 4));
+                float extra = dp(activity, read(activity, outKeys[i], outFb[i]));
+                float radius = hole + th / 2f + extra;
+                float min = prev + th / 2f + dp(activity, 3);
+                if (i > 0 && radius < min) {
+                    radius = min;
+                }
+                paint.setStrokeWidth(th);
+                paint.setColor(colors[i]);
+                canvas.drawCircle(cx, cy, radius, paint);
+                prev = radius + th / 2f;
+            }
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(Color.WHITE);
             paint.setTextAlign(Paint.Align.CENTER);

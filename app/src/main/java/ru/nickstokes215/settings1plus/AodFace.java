@@ -65,6 +65,8 @@ public final class AodFace {
     private static boolean smsSawUnread;
     private static long smsQueryAt;
     private static boolean smsHoldOff;
+    private static boolean gmailQuiet;
+    private static boolean profiQuiet;
     /** Живое уведомление, не повторный обход уже висящих. Только оно снова зажигает кольцо. */
     private static boolean smsPosted;
     private static long smsPostedAt;
@@ -284,6 +286,20 @@ public final class AodFace {
                         poke();
                         return;
                     }
+                    if (intent != null && MailWatch.ACTION.equals(intent.getAction())) {
+                        boolean on = !"0".equals(intent.getStringExtra("on"));
+                        String pkg = intent.getStringExtra("pkg");
+                        if (pkg != null && pkg.contains("lonelycatgames")) {
+                            profiQuiet = !on;
+                        } else {
+                            gmailQuiet = !on;
+                        }
+                        if (!on) {
+                            dropMail(pkg);
+                        }
+                        poke();
+                        return;
+                    }
                     if (intent != null && SmsWatch.ACTION.equals(intent.getAction())) {
                         boolean on = !"0".equals(intent.getStringExtra("on"));
                         smsHoldOff = !on;
@@ -306,6 +322,7 @@ public final class AodFace {
             IntentFilter filter = new IntentFilter(QsLabels.REFRESH);
             filter.addAction(CallWatch.ACTION);
             filter.addAction(SmsWatch.ACTION);
+            filter.addAction(MailWatch.ACTION);
             if (Build.VERSION.SDK_INT >= 33) {
                 app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
             } else {
@@ -351,6 +368,12 @@ public final class AodFace {
         note.missed = missed(sbn);
         note.summary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
         note.sms = !note.missed && !note.summary && sms(sbn);
+        boolean ongoing = (n.flags & Notification.FLAG_ONGOING_EVENT) != 0;
+        note.gmail = "com.google.android.gm".equals(note.pkg) && !ongoing && !gmailQuiet;
+        note.profi = "com.lonelycatgames.PM".equals(note.pkg) && !ongoing && !profiQuiet;
+        if (note.gmail || note.profi) {
+            note.sms = false;
+        }
         CharSequence title = n.extras == null ? null : n.extras.getCharSequence(Notification.EXTRA_TITLE);
         note.label = title == null ? note.pkg : title.toString();
         note.icon = n.getSmallIcon();
@@ -477,11 +500,13 @@ public final class AodFace {
         }
         boolean ringOn = "1".equals(flag("aod_miss", "0"));
         boolean smsOn = "1".equals(flag("aod_sms", "0"));
+        boolean gmailOn = "1".equals(flag("aod_gmail", "0"));
+        boolean profiOn = "1".equals(flag("aod_profi", "0"));
         if (!ambient(view)) {
             undim();
             return;
         }
-        if (modeCal == 0 && modeNotes == 0 && !ringOn && !smsOn) {
+        if (modeCal == 0 && modeNotes == 0 && !ringOn && !smsOn && !gmailOn && !profiOn) {
             undim();
             return;
         }
@@ -515,7 +540,8 @@ public final class AodFace {
                 notes(view, canvas, modeNotes);
             }
             canvas.restore();
-            rings(view, canvas, ringOn && hasMissed(), smsOn && hasSms());
+            rings(view, canvas, ringOn && hasMissed(), smsOn && hasSms(),
+                    gmailOn && hasMail(true), profiOn && hasMail(false));
         } catch (Throwable ignored) {
         }
     }
@@ -706,6 +732,19 @@ public final class AodFace {
         float timeSize = sp(view, Math.max(18, Math.round(28 * timeScale)));
         float weekSize = sp(view, Math.max(12, Math.round(15 * weekScale)));
         float dateSize = sp(view, Math.max(12, Math.round(16 * dateScale)));
+        boolean corners = "corners".equals(anchor);
+        int corner = (int) ((System.currentTimeMillis() / 60000L) % 4L);
+        float span = cell * 7f + Math.max(0f, colGap) * 6f;
+        float blockCx = w / 2f;
+        if (corners) {
+            float margin = dp(view, 12);
+            if (corner == 0 || corner == 3) {
+                blockCx = margin + span / 2f;
+            } else {
+                blockCx = Math.max(margin + span / 2f, w - margin - span / 2f);
+            }
+        }
+        float gapY = rowGapPx(view);
         float block = 0f;
         if (timeOn) {
             block += timeSize + dp(view, 8);
@@ -717,14 +756,16 @@ public final class AodFace {
             block += dateSize + dp(view, 8);
         }
         if (gridOn) {
-            block += dp(view, 18) + cell * rowMul() * 6f;
+            block += dp(view, 18) + (cell + gapY) * 6f;
         }
         float top = anchorTop(view, anchor, shift, block, h);
         if (overlay && "1".equals(flag("aod_plate", "0"))) {
             PAINT.setStyle(Paint.Style.FILL);
             PAINT.setColor(0xCC000000);
             float pad = dp(view, 10);
-            canvas.drawRoundRect(pad, top - dp(view, 6), w - pad, Math.min(h - dp(view, 8), top + block + dp(view, 8)),
+            float plateLeft = corners ? blockCx - span / 2f - pad : pad;
+            float plateRight = corners ? blockCx + span / 2f + pad : w - pad;
+            canvas.drawRoundRect(plateLeft, top - dp(view, 6), plateRight, Math.min(h - dp(view, 8), top + block + dp(view, 8)),
                     dp(view, 14), dp(view, 14), PAINT);
         }
         Calendar now = Calendar.getInstance();
@@ -737,7 +778,7 @@ public final class AodFace {
             PAINT.setTextSize(timeSize);
             String time = stamp(flag("aod_time_pat", "HH:mm"), "HH:mm");
             y += PAINT.getTextSize();
-            canvas.drawText(time, w / 2f, y, PAINT);
+            canvas.drawText(time, blockCx, y, PAINT);
             y += dp(view, 8);
         }
         PAINT.setFakeBoldText(false);
@@ -746,7 +787,7 @@ public final class AodFace {
             PAINT.setTextSize(weekSize);
             String weekday = new SimpleDateFormat("EEEE", new Locale("ru")).format(now.getTime());
             y += PAINT.getTextSize();
-            canvas.drawText(weekday, w / 2f, y, PAINT);
+            canvas.drawText(weekday, blockCx, y, PAINT);
             y += dp(view, 6);
         }
         if (dateOn) {
@@ -754,21 +795,28 @@ public final class AodFace {
             PAINT.setTextSize(dateSize);
             String month = stamp(flag("aod_date_pat", "d MMMM yyyy"), "d MMMM yyyy");
             y += PAINT.getTextSize();
-            canvas.drawText(month, w / 2f, y, PAINT);
+            canvas.drawText(month, blockCx, y, PAINT);
             y += dp(view, 8);
         }
         if (!gridOn) {
             return;
         }
+        String style = flag("aod_grid_style", "full");
+        boolean weekOnly = "week".equals(style);
+        boolean dots = "dots".equals(style);
+        boolean round = "round".equals(style);
+        boolean noHead = "nohead".equals(style) || weekOnly;
         String[] heads = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
-        float left = (w - grid) / 2f;
+        float left = blockCx - span / 2f;
         int lift = liftDp();
         float headY = y + dp(view, 14) - dp(view, lift);
         PAINT.setTextSize(sp(view, Math.max(9, Math.round(11 * scale * headMul()))));
         PAINT.setFakeBoldText(false);
-        for (int i = 0; i < 7; i++) {
-            PAINT.setColor(i >= 5 ? 0xFF7EB6FF : 0xFFB0B0B0);
-            canvas.drawText(heads[i], left + (cell + colGap) * i + cell / 2f, headY, PAINT);
+        if (!noHead) {
+            for (int i = 0; i < 7; i++) {
+                PAINT.setColor(i >= 5 ? 0xFF7EB6FF : 0xFFB0B0B0);
+                canvas.drawText(heads[i], left + (cell + colGap) * i + cell / 2f, headY, PAINT);
+            }
         }
         Calendar cursor = (Calendar) now.clone();
         int today = cursor.get(Calendar.DAY_OF_MONTH);
@@ -776,47 +824,62 @@ public final class AodFace {
         int dow = cursor.get(Calendar.DAY_OF_WEEK);
         int lead = (dow + 5) % 7;
         int days = cursor.getActualMaximum(Calendar.DAY_OF_MONTH);
+        int todayRow = (lead + today - 1) / 7;
         float daySp = sp(view, Math.max(9, Math.round(13 * scale * dayMul)));
         PAINT.setTextSize(daySp);
         boolean boldDays = "bold".equals(weight);
         boolean lightDays = "light".equals(weight);
+        float box = cell;
+        float gridTop = noHead ? y + dp(view, 4) : headY + dp(view, 8);
+        String todayMode = flag("aod_today", "ring");
         for (int day = 1; day <= days; day++) {
             int index = lead + day - 1;
             int col = index % 7;
             int row = index / 7;
-            float cx = left + (cell + colGap) * col + cell / 2f;
-            float cellH = cell * rowMul();
-            float rowTop = headY + dp(view, 8) + row * cellH;
-            float cy;
-            float markY;
-            if (centerNum) {
-                float mid = rowTop + cellH * 0.5f;
-                cy = digitBaseline(mid);
-                markY = mid;
-            } else {
-                cy = rowTop + daySp * 0.8f;
-                markY = cy - daySp * 0.32f;
+            if (weekOnly && row != todayRow) {
+                continue;
             }
-            if (border) {
-                PAINT.setStyle(Paint.Style.STROKE);
+            int drawRow = weekOnly ? 0 : row;
+            float cx = left + (cell + colGap) * col + cell / 2f;
+            float rowTop = gridTop + drawRow * (box + gapY);
+            float mid = rowTop + box / 2f;
+            String text = Integer.toString(day);
+            boolean number = !dots || day == today || col >= 5;
+            if (border || round) {
+                PAINT.setStyle(round ? Paint.Style.STROKE : Paint.Style.STROKE);
                 PAINT.setStrokeWidth(Math.max(1f, dp(view, 1)));
                 PAINT.setColor(0x55FFFFFF);
-                float pad = Math.max(1f, dp(view, 1));
-                canvas.drawRect(cx - cell / 2f + pad, rowTop + pad,
-                        cx + cell / 2f - pad, rowTop + cellH - pad, PAINT);
+                if (round) {
+                    canvas.drawCircle(cx, mid, box * 0.42f, PAINT);
+                } else {
+                    float pad = Math.max(1f, dp(view, 1));
+                    canvas.drawRect(cx - box / 2f + pad, rowTop + pad, cx + box / 2f - pad, rowTop + box - pad, PAINT);
+                }
             }
-            if (day == today && !"none".equals(flag("aod_today", "ring"))) {
-                float r = Math.min(cell, dp(view, 22)) * 0.36f;
-                if ("fill".equals(flag("aod_today", "ring"))) {
+            if (day == today && !"none".equals(todayMode)) {
+                if ("invert".equals(todayMode)) {
+                    PAINT.setStyle(Paint.Style.FILL);
+                    PAINT.setColor(Color.WHITE);
+                    canvas.drawRect(cx - box / 2f, rowTop, cx + box / 2f, rowTop + box, PAINT);
+                    PAINT.setColor(Color.BLACK);
+                } else if ("square".equals(todayMode)) {
+                    PAINT.setStyle(Paint.Style.STROKE);
+                    PAINT.setStrokeWidth(Math.max(2f, dp(view, 2)));
+                    PAINT.setColor(0xFF3DA5FF);
+                    float padBox = box * 0.12f;
+                    canvas.drawRect(cx - box / 2f + padBox, rowTop + padBox, cx + box / 2f - padBox, rowTop + box - padBox, PAINT);
+                    PAINT.setStyle(Paint.Style.FILL);
+                    PAINT.setColor(Color.WHITE);
+                } else if ("fill".equals(todayMode)) {
                     PAINT.setStyle(Paint.Style.FILL);
                     PAINT.setColor(0xFF3DA5FF);
-                    canvas.drawCircle(cx, markY, r, PAINT);
+                    canvas.drawCircle(cx, mid, Math.min(box, dp(view, 22)) * 0.36f, PAINT);
                     PAINT.setColor(Color.BLACK);
                 } else {
                     PAINT.setStyle(Paint.Style.STROKE);
                     PAINT.setStrokeWidth(Math.max(1f, dp(view, 1)));
                     PAINT.setColor(0xFF3DA5FF);
-                    canvas.drawCircle(cx, markY, r, PAINT);
+                    canvas.drawCircle(cx, mid, Math.min(box, dp(view, 22)) * 0.36f, PAINT);
                     PAINT.setStyle(Paint.Style.FILL);
                     PAINT.setColor(Color.WHITE);
                 }
@@ -828,7 +891,13 @@ public final class AodFace {
             if (lightDays && day != today) {
                 PAINT.setFakeBoldText(false);
             }
-            canvas.drawText(Integer.toString(day), cx, cy, PAINT);
+            if (number) {
+                float cy = centerNum ? digitBaseline(text, mid) : rowTop + daySp * 0.8f;
+                canvas.drawText(text, cx, cy, PAINT);
+            } else {
+                PAINT.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(cx, mid, Math.max(1.5f, dp(view, 2)), PAINT);
+            }
         }
         PAINT.setFakeBoldText(false);
         PAINT.setStyle(Paint.Style.FILL);
@@ -962,15 +1031,47 @@ public final class AodFace {
         return broadcastMissed;
     }
 
-    /** Базовая линия, при которой чернила цифры, а не пустой ящик шрифта, стоят в середине клетки. */
-    private static float digitBaseline(float mid) {
+    /** Базовая линия, при которой чернила цифры стоят в середине квадрата клетки. */
+    private static float digitBaseline(String text, float mid) {
         android.graphics.Rect box = new android.graphics.Rect();
-        PAINT.getTextBounds("8", 0, 1, box);
+        String sample = text == null || text.length() == 0 ? "8" : text;
+        PAINT.getTextBounds(sample, 0, sample.length(), box);
         if (box.bottom <= box.top) {
             android.graphics.Paint.FontMetrics fm = PAINT.getFontMetrics();
             return mid - (fm.ascent + fm.descent) / 2f;
         }
-        return mid - (box.top + box.bottom) / 2f;
+        float inkH = box.bottom - box.top;
+        float inkMid = (box.top + box.bottom) / 2f;
+        // Просветы цифры зрительно поднимают её. Восемь процентов высоты опускают чернила в середину квадрата.
+        return mid - inkMid + inkH * 0.08f;
+    }
+
+    private static boolean hasMail(boolean gmail) {
+        if (gmail ? gmailQuiet : profiQuiet) {
+            return false;
+        }
+        for (Note note : NOTES.values()) {
+            if (gmail ? note.gmail : note.profi) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void dropMail(String pkg) {
+        if (pkg == null) {
+            return;
+        }
+        java.util.ArrayList<String> drop = new java.util.ArrayList<String>();
+        for (java.util.Map.Entry<String, Note> entry : NOTES.entrySet()) {
+            Note note = entry.getValue();
+            if (pkg.equals(note.pkg) || (note.gmail && pkg.contains("gm")) || (note.profi && pkg.contains("lonelycatgames"))) {
+                drop.add(entry.getKey());
+            }
+        }
+        for (int i = 0; i < drop.size(); i++) {
+            NOTES.remove(drop.get(i));
+        }
     }
 
     private static boolean hasSms() {
@@ -1086,11 +1187,11 @@ public final class AodFace {
     }
 
     /**
-     * Кольцо вокруг выреза. Одно уведомление — полный круг своего цвета.
-     * Звонок и SMS вместе — две дуги. Отступ и толщина в dp, не шаблоны.
+     * Кольца вокруг выреза, одно внутри другого. Каждое своего цвета и своего радиуса.
+     * Делить круг пополам нельзя: так не видно, какое уведомление своё.
      */
-    private static void rings(View view, Canvas canvas, boolean call, boolean sms) {
-        if (!call && !sms) {
+    private static void rings(View view, Canvas canvas, boolean call, boolean sms, boolean gmail, boolean profi) {
+        if (!call && !sms && !gmail && !profi) {
             return;
         }
         float cx = view.getWidth() / 2f;
@@ -1115,30 +1216,47 @@ public final class AodFace {
             }
         } catch (Throwable ignored) {
         }
-        float callExtra = dp(view, ringDp("aod_ring_out", 18));
-        float smsExtra = dp(view, ringDp("aod_sms_out", 18));
-        float callTh = dp(view, ringDp("aod_ring_th", 6));
-        float smsTh = dp(view, ringDp("aod_sms_th", 6));
-        float callR = hole + callTh / 2f + callExtra;
-        float smsR = hole + smsTh / 2f + smsExtra;
+        int[] colors = new int[4];
+        float[] extras = new float[4];
+        float[] thicks = new float[4];
+        int n = 0;
+        if (call) {
+            colors[n] = 0xFF3DA5FF;
+            extras[n] = dp(view, ringDp("aod_ring_out", 8));
+            thicks[n] = dp(view, ringDp("aod_ring_th", 4));
+            n++;
+        }
+        if (sms) {
+            colors[n] = 0xFF3DDB7A;
+            extras[n] = dp(view, ringDp("aod_sms_out", 16));
+            thicks[n] = dp(view, ringDp("aod_sms_th", 4));
+            n++;
+        }
+        if (gmail) {
+            colors[n] = 0xFFC026D3;
+            extras[n] = dp(view, ringDp("aod_gmail_out", 24));
+            thicks[n] = dp(view, ringDp("aod_gmail_th", 4));
+            n++;
+        }
+        if (profi) {
+            colors[n] = 0xFFA855F7;
+            extras[n] = dp(view, ringDp("aod_profi_out", 32));
+            thicks[n] = dp(view, ringDp("aod_profi_th", 4));
+            n++;
+        }
         PAINT.setStyle(Paint.Style.STROKE);
         PAINT.setAntiAlias(true);
-        if (call && sms) {
-            float r = Math.max(callR, smsR);
-            float thick = Math.max(callTh, smsTh);
-            PAINT.setStrokeWidth(thick);
-            PAINT.setColor(0xFF3DA5FF);
-            canvas.drawArc(cx - r, cy - r, cx + r, cy + r, -90f, 180f, false, PAINT);
-            PAINT.setColor(0xFF3DDB7A);
-            canvas.drawArc(cx - r, cy - r, cx + r, cy + r, 90f, 180f, false, PAINT);
-        } else if (call) {
-            PAINT.setStrokeWidth(callTh);
-            PAINT.setColor(0xFF3DA5FF);
-            canvas.drawCircle(cx, cy, callR, PAINT);
-        } else {
-            PAINT.setStrokeWidth(smsTh);
-            PAINT.setColor(0xFF3DDB7A);
-            canvas.drawCircle(cx, cy, smsR, PAINT);
+        float prev = hole;
+        for (int i = 0; i < n; i++) {
+            float radius = hole + thicks[i] / 2f + extras[i];
+            float min = prev + thicks[i] / 2f + dp(view, 3);
+            if (radius < min) {
+                radius = min;
+            }
+            PAINT.setStrokeWidth(thicks[i]);
+            PAINT.setColor(colors[i]);
+            canvas.drawCircle(cx, cy, radius, PAINT);
+            prev = radius + thicks[i] / 2f;
         }
         PAINT.setStyle(Paint.Style.FILL);
     }
@@ -1278,8 +1396,22 @@ public final class AodFace {
 
     private static float anchorTop(View view, String anchor, int shift, float block, int h) {
         float extra = dp(view, shift);
+        if ("corners".equals(anchor)) {
+            int corner = (int) ((System.currentTimeMillis() / 60000L) % 4L);
+            if (corner < 2) {
+                return dp(view, 36) + extra;
+            }
+            return Math.max(dp(view, 28), h - block - dp(view, 28));
+        }
         float top;
-        if ("slot".equals(anchor)) {
+        if ("moji".equals(anchor)) {
+            float sticker = stickerBottom(view);
+            if (sticker > 0f) {
+                top = sticker + dp(view, 10) + extra;
+            } else {
+                top = h * 0.5f + extra;
+            }
+        } else if ("slot".equals(anchor)) {
             float at = clockTop(view);
             if (at < 0f) {
                 at = h * 0.16f;
@@ -1316,6 +1448,46 @@ public final class AodFace {
             top = dp(view, 8);
         }
         return top;
+    }
+
+    /** Нижний край стикера Bitmoji, если такой вид есть на холсте. */
+    private static float stickerBottom(View view) {
+        if (!(view instanceof ViewGroup)) {
+            return 0f;
+        }
+        float[] best = new float[] {0f};
+        walkSticker((ViewGroup) view, view, best, 0);
+        return best[0];
+    }
+
+    private static void walkSticker(ViewGroup group, View host, float[] best, int depth) {
+        if (depth > 8) {
+            return;
+        }
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            String blob = child.getClass().getName().toLowerCase(Locale.ROOT);
+            try {
+                if (child.getId() != View.NO_ID) {
+                    blob = blob + " " + child.getResources().getResourceEntryName(child.getId()).toLowerCase(Locale.ROOT);
+                }
+            } catch (Throwable ignored) {
+            }
+            if ((blob.contains("bitmoji") || blob.contains("sticker")) && child.getHeight() > dp(host, 24)
+                    && child.getHeight() < host.getHeight() * 0.55f) {
+                int[] loc = new int[2];
+                int[] base = new int[2];
+                child.getLocationInWindow(loc);
+                host.getLocationInWindow(base);
+                float bottom = loc[1] - base[1] + child.getHeight();
+                if (bottom > best[0]) {
+                    best[0] = bottom;
+                }
+            }
+            if (child instanceof ViewGroup) {
+                walkSticker((ViewGroup) child, host, best, depth + 1);
+            }
+        }
     }
 
     private static float clockTop(View view) {
@@ -1644,6 +1816,8 @@ public final class AodFace {
         Bitmap bitmap;
         boolean missed;
         boolean sms;
+        boolean gmail;
+        boolean profi;
         boolean summary;
     }
 
@@ -1687,6 +1861,20 @@ public final class AodFace {
         } catch (Throwable t) {
             return 0;
         }
+    }
+
+    private static float rowGapPx(View view) {
+        String gapKey = flag("aod_row_gap", "86");
+        if ("70".equals(gapKey)) {
+            return 0f;
+        }
+        if ("100".equals(gapKey)) {
+            return dp(view, 6);
+        }
+        if ("120".equals(gapKey)) {
+            return dp(view, 10);
+        }
+        return dp(view, 2);
     }
 
     private static float rowMul() {
@@ -1767,8 +1955,12 @@ public final class AodFace {
             name = view.getClass().getName().toLowerCase(Locale.ROOT);
         } catch (Throwable ignored) {
         }
-        boolean foreign = name.contains("weather") || name.contains("customizer") || name.contains("oxygen");
-        if (view != host && (leaf || foreign) && view.getWidth() > dp(host, 20) && view.getHeight() > dp(host, 8)) {
+        boolean foreign = name.contains("weather") || name.contains("customizer")
+                || name.contains("bitmoji") || name.contains("sticker");
+        boolean sticker = name.contains("bitmoji") || name.contains("sticker");
+        int maxH = sticker ? (int) (host.getHeight() * 0.45f) : host.getHeight();
+        if (view != host && (leaf || foreign) && view.getWidth() > dp(host, 20) && view.getHeight() > dp(host, 8)
+                && view.getHeight() < maxH) {
             int[] loc = new int[2];
             int[] base = new int[2];
             view.getLocationInWindow(loc);

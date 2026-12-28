@@ -19,7 +19,19 @@ public final class UserApps {
             "assets/ic_pick_09.png",
             "assets/ic_pick_10.png",
             "assets/ic_pick_11.png",
-            "assets/ic_pick_12.png"
+            "assets/ic_pick_12.png",
+            "assets/ic_pick_13.png",
+            "assets/ic_pick_14.png",
+            "assets/ic_pick_15.png",
+            "assets/ic_pick_16.png",
+            "assets/ic_pick_17.png",
+            "assets/ic_pick_18.png",
+            "assets/ic_pick_19.png",
+            "assets/ic_pick_20.png",
+            "assets/ic_pick_21.png",
+            "assets/ic_pick_22.png",
+            "assets/ic_pick_23.png",
+            "assets/ic_pick_24.png"
     };
 
     public final String id;

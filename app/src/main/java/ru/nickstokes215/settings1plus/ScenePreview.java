@@ -85,6 +85,19 @@ public final class ScenePreview {
         if ("dark".equals(kind)) return "Принудительная тёмная тема";
         if ("avatar".equals(kind)) return "Аватар и меню питания";
         if ("restart".equals(kind)) return "Перезапуск приложения";
+        if ("system".equals(kind)) return "Системные настройки";
+        if ("icons".equals(kind)) return "Пакет значков";
+        if ("backup".equals(kind)) return "Резервная копия";
+        if ("qs".equals(kind)) return "Названия плиток";
+        if ("island".equals(kind)) return "Капсула";
+        if ("sticky".equals(kind)) return "Не смахивать";
+        if ("theme".equals(kind)) return "Тема модуля";
+        if ("launcher".equals(kind)) return "Значок в меню";
+        if ("alias".equals(kind)) return "Имена и значки";
+        if ("order".equals(kind)) return "Порядок разделов";
+        if ("status".equals(kind)) return "Статус-бар";
+        if ("nav".equals(kind)) return "Кнопки навигации";
+        if ("lock".equals(kind)) return "Экран блокировки";
         return "Как это выглядит";
     }
 
@@ -96,7 +109,7 @@ public final class ScenePreview {
             return "По очереди: цифра у края, цифра в середине, рамка клетки, зазор столбцов, шапка Пн–Вс. Это схема, не сам AOD.";
         }
         if ("rings".equals(kind)) {
-            return "Голубое — пропущенный звонок, зелёное — непрочитанное SMS. Оба сразу делят кольцо пополам. На обычном экране этого нет: только пока экран погашен и значок ещё в статус-баре.";
+            return "Голубое — звонок, зелёное — SMS, пурпурное — Gmail, фиолетовое — ProfiMail. Кольца вложены друг в друга целиком, пополам не делятся.";
         }
         if ("seconds".equals(kind)) {
             return "Крупные часы заблокированного экрана получают секунды и тикают каждую секунду. Часы AOD и часы в статус-баре остаются как были.";
@@ -144,9 +157,22 @@ public final class ScenePreview {
             return "Удержание кружка пользователя в шапке раскрытой шторки открывает меню питания. Короткий тап остаётся как был.";
         }
         if ("restart".equals(kind)) {
-            return "Идеально так: кнопка включена, связанные пакеты включены, поле связок пустое. Для Gemini уже вшито: bard равен приложению Google. Кнопка на карточке во всю ширину, со стрелкой и той же подписью, что «Открыть». Нажатие гасит приложение и спутников, ждёт 2 секунды и открывает его заново.";
+            return "Кнопка во всю ширину под рядом «Открыть». Нажатие гасит приложение и спутников, ждёт 2 секунды и открывает его заново.";
         }
-        return "";
+        if ("system".equals(kind)) return "Свой порядок главной Настроек: пункты, папки, отступы и разделители.";
+        if ("icons".equals(kind)) return "Готовые значки 192×192. Выбранный кладётся в строку пункта.";
+        if ("backup".equals(kind)) return "Экспорт пишет все настройки модуля в один файл. Импорт раскладывает их обратно.";
+        if ("qs".equals(kind)) return "Подпись плитки в шторке меняется на свою. Ищется по тексту, который уже нарисован.";
+        if ("island".equals(kind)) return "Короткие слова капсулы можно назвать самому. Плашка чуть шире у батареи и зарядки.";
+        if ("sticky".equals(kind)) return "Уведомление из белого списка не уходит по смахиванию.";
+        if ("theme".equals(kind)) return "Тёмная, светлая или как в системе. Карточки модуля перекрашиваются сразу.";
+        if ("launcher".equals(kind)) return "Значок «Настройки 1+» в меню приложений можно спрятать.";
+        if ("alias".equals(kind)) return "Чужое имя и значок на рабочем столе, в недавних и в боковой панели.";
+        if ("order".equals(kind)) return "Разделы этого экрана тянутся за ⋮⋮. Список на главной модуля меняется сразу.";
+        if ("status".equals(kind)) return "Значки полосы крупнее или мельче, в одну или две строки. Сбоку можно поставить оператора, сеть и градусы.";
+        if ("nav".equals(kind)) return "Удержание «Недавние» и двойной тап «Домой». Пока выбрано «Ничего», кнопки системные.";
+        if ("lock".equals(kind)) return "Календарь на месяц или на год внизу блокировки. Имя Wi-Fi — под оператором или под полосой.";
+        return "Схема того, что делает этот пункт. Это не скриншот системы.";
     }
 
     private static int dp(Activity activity, int value) {
@@ -191,6 +217,10 @@ public final class ScenePreview {
             else if ("dark".equals(kind)) drawDark(canvas, w, h, phase);
             else if ("avatar".equals(kind)) drawAvatar(canvas, w, h, phase);
             else if ("restart".equals(kind)) drawRestart(canvas, w, h, phase);
+            else if ("status".equals(kind)) drawStatus(canvas, w, h, phase);
+            else if ("nav".equals(kind)) drawNav(canvas, w, h, phase);
+            else if ("lock".equals(kind)) drawLock(canvas, w, h, phase);
+            else drawPlain(canvas, w, h);
             postInvalidateDelayed(40L);
         }
 
@@ -261,7 +291,7 @@ public final class ScenePreview {
                 if (step > 0) {
                     android.graphics.Rect box = new android.graphics.Rect();
                     paint.getTextBounds("8", 0, 1, box);
-                    base = mid - (box.top + box.bottom) / 2f;
+                    base = mid - (box.top + box.bottom) / 2f + (box.bottom - box.top) * 0.08f;
                 }
                 canvas.drawText(nums[i], cx, base, paint);
             }
@@ -271,23 +301,97 @@ public final class ScenePreview {
         private void drawRings(Canvas canvas, int w, int h, float phase) {
             float cx = w / 2f;
             float cy = h * 0.42f;
-            float r = Math.min(w, h) * 0.22f;
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(10));
-            boolean both = phase > 0.55f;
-            if (both) {
-                paint.setColor(0xFF3DA5FF);
-                canvas.drawArc(cx - r, cy - r, cx + r, cy + r, -90, 180, false, paint);
-                paint.setColor(0xFF3DDB7A);
-                canvas.drawArc(cx - r, cy - r, cx + r, cy + r, 90, 180, false, paint);
-            } else {
-                paint.setColor(0xFF3DA5FF);
-                canvas.drawCircle(cx, cy, r, paint);
-            }
+            float hole = Math.min(w, h) * 0.07f;
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFF202020);
-            canvas.drawCircle(cx, cy, r * 0.45f, paint);
-            label(canvas, both ? "звонок и SMS" : "только звонок", w, h);
+            paint.setColor(0xFF2A2A2A);
+            canvas.drawCircle(cx, cy, hole, paint);
+            int n = 1 + (int) (phase * 3.99f);
+            if (n > 4) {
+                n = 4;
+            }
+            int[] colors = {0xFF3DA5FF, 0xFF3DDB7A, 0xFFC026D3, 0xFFA855F7};
+            String[] names = {"звонок", "звонок и SMS", "ещё Gmail", "ещё ProfiMail"};
+            paint.setStyle(Paint.Style.STROKE);
+            float prev = hole;
+            for (int i = 0; i < n; i++) {
+                float th = dp(5);
+                float radius = prev + th / 2f + dp(5);
+                paint.setStrokeWidth(th);
+                paint.setColor(colors[i]);
+                canvas.drawCircle(cx, cy, radius, paint);
+                prev = radius + th / 2f;
+            }
+            label(canvas, names[n - 1], w, h);
+        }
+
+        private void drawStatus(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF1A1A1A);
+            canvas.drawRect(0, h * 0.18f, w, h * 0.62f, paint);
+            boolean two = phase > 0.5f;
+            paint.setColor(Color.WHITE);
+            float r = two ? dp(5) : dp(7);
+            float y1 = two ? h * 0.30f : h * 0.40f;
+            float y2 = h * 0.48f;
+            for (int i = 0; i < 5; i++) {
+                float x = w * 0.18f + i * dp(22);
+                canvas.drawCircle(x, i < 3 || !two ? y1 : y2, r, paint);
+            }
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(sp(12));
+            paint.setColor(0xFF7EB6FF);
+            canvas.drawText(phase < 0.5f ? "MTS" : "MTS ~ Yota  −3°", dp(12), h * 0.58f, paint);
+            label(canvas, two ? "две строки и подписи" : "одна строка", w, h);
+        }
+
+        private void drawNav(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF1C1C1C);
+            canvas.drawRect(0, h * 0.62f, w, h * 0.86f, paint);
+            paint.setColor(Color.WHITE);
+            canvas.drawCircle(w * 0.25f, h * 0.74f, dp(8), paint);
+            canvas.drawCircle(w * 0.5f, h * 0.74f, dp(10), paint);
+            canvas.drawRoundRect(w * 0.70f, h * 0.70f, w * 0.82f, h * 0.78f, dp(3), dp(3), paint);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(sp(13));
+            String cap = phase < 0.5f ? "удержание: уведомления" : "двойной тап: ничего, пока не выбрано";
+            label(canvas, cap, w, h);
+        }
+
+        private void drawLock(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF141414);
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setColor(0xFF9A9A9A);
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(sp(12));
+            canvas.drawText("MTS", dp(14), h * 0.16f, paint);
+            canvas.drawText(phase < 0.5f ? "Домашняя" : "", dp(14), h * 0.26f, paint);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setColor(Color.WHITE);
+            paint.setTextSize(sp(11));
+            boolean year = phase >= 0.5f;
+            int cols = year ? 4 : 1;
+            float cell = dp(year ? 10 : 16);
+            float left = w / 2f - (cell * 7f * cols) / 2f;
+            for (int m = 0; m < cols; m++) {
+                for (int i = 0; i < 12; i++) {
+                    float x = left + m * cell * 7.4f + (i % 4) * cell;
+                    float y = h * 0.48f + (i / 4) * cell;
+                    canvas.drawText("·", x, y, paint);
+                }
+            }
+            label(canvas, year ? "год, 3×4" : "месяц и сеть под оператором", w, h);
+        }
+
+        private void drawPlain(Canvas canvas, int w, int h) {
+            paint.setColor(0xFF1C1C1C);
+            canvas.drawRoundRect(w * 0.1f, h * 0.16f, w * 0.9f, h * 0.72f, dp(18), dp(18), paint);
+            paint.setColor(Color.WHITE);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(sp(16));
+            canvas.drawText(titleOf(kind), w / 2f, h * 0.4f, paint);
+            paint.setColor(0xFF3DA5FF);
+            canvas.drawCircle(w * 0.28f, h * 0.56f, dp(8), paint);
+            canvas.drawCircle(w * 0.5f, h * 0.56f, dp(8), paint);
+            canvas.drawCircle(w * 0.72f, h * 0.56f, dp(8), paint);
         }
 
         private void drawSeconds(Canvas canvas, int w, int h) {
