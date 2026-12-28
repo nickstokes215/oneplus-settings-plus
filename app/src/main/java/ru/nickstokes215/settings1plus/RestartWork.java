@@ -121,7 +121,7 @@ public final class RestartWork {
             }
             return message(false, "Не открылось. " + error);
         }
-        return message(true, "Открыто заново. Способ: " + how + ".");
+        return message(true, "Готово. Приложение закрыто и снова открыто: " + plainHow(how) + ".");
     }
 
     /** Пустая строка — норма. Иначе текст, который нужно показать, ничего не записывая. */
@@ -308,14 +308,14 @@ public final class RestartWork {
         script.append("}\n");
         script.append("case \"$COMP\" in\n");
         script.append("  [A-Za-z0-9_.]*/[A-Za-z0-9_.]*)\n");
-        script.append("    try_one \"явный экран\" am start --user 0 -n \"$COMP\" -f 0x10000000\n");
-        script.append("    try_one \"cmd activity\" cmd activity start-activity --user 0 -n \"$COMP\"\n");
+        script.append("    try_one main am start --user 0 -n \"$COMP\" -f 0x10000000\n");
+        script.append("    try_one sys cmd activity start-activity --user 0 -n \"$COMP\"\n");
         script.append("    ;;\n");
         script.append("esac\n");
-        script.append("try_one \"категория запуска\" am start --user 0 -a android.intent.action.MAIN ");
+        script.append("try_one normal am start --user 0 -a android.intent.action.MAIN ");
         script.append("-c android.intent.category.LAUNCHER -p \"$PKG\"\n");
-        script.append("try_one monkey monkey --user 0 -p \"$PKG\" -c android.intent.category.LAUNCHER 1\n");
-        script.append("case \"$OUT\" in *injected*|*finished*) ;; *) if [ \"$RESULT\" = monkey ]; then RESULT=нет; fi;; esac\n");
+        script.append("try_one spare monkey --user 0 -p \"$PKG\" -c android.intent.category.LAUNCHER 1\n");
+        script.append("case \"$OUT\" in *injected*|*finished*) ;; *) if [ \"$RESULT\" = spare ]; then RESULT=нет; fi;; esac\n");
         script.append("echo \"RESULT=$RESULT\"\n");
         return script.toString();
     }
@@ -332,6 +332,26 @@ public final class RestartWork {
             }
         }
         return null;
+    }
+
+    /** Короткие слова для тоста. В команду уходит метка, человеку — что именно произошло. */
+    private static String plainHow(String how) {
+        if (how == null) {
+            return "оно снова на экране";
+        }
+        if ("main".equals(how)) {
+            return "нашёлся главный экран и он запущен";
+        }
+        if ("sys".equals(how)) {
+            return "система сама запустила главный экран";
+        }
+        if ("normal".equals(how)) {
+            return "открыто как обычное приложение";
+        }
+        if ("spare".equals(how)) {
+            return "открыто запасным нажатием по ярлыку";
+        }
+        return "оно снова на экране";
     }
 
     private static String errorLine(String output) {
@@ -359,6 +379,27 @@ public final class RestartWork {
             this.ok = ok;
             this.output = output == null ? "" : output;
         }
+    }
+
+    private static final Pattern COMMAND = Pattern.compile("^[A-Za-z0-9_./:@= \\-]{1,240}$");
+
+    /** Одна команда от root. Без переводов строки, пайпов и подстановок. */
+    public static Bundle runCommand(ContentProvider provider, String command) {
+        if (provider.getContext() == null) {
+            return message(false, "Модуль не готов.");
+        }
+        if (!callerAllowed(provider)) {
+            return message(false, "Запрос отклонён: это не экран Настроек.");
+        }
+        String line = command == null ? "" : command.trim();
+        if (!COMMAND.matcher(line).matches() || line.indexOf(" -c ") >= 0) {
+            return message(false, "Команда не принята. Нужна одна строка вроде am start, без ; и |.");
+        }
+        Su su = run(line + "\n");
+        if (!su.ok) {
+            return message(false, su.output == null || su.output.length() == 0 ? "Root не выполнил команду." : su.output);
+        }
+        return message(true, "Команда выполнена.");
     }
 
     private static Su run(String script) {

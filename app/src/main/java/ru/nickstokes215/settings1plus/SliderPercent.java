@@ -454,6 +454,9 @@ public final class SliderPercent {
 
     private static long bubbleTimeoutMs() {
         String raw = flag("qs_pct_bubble", "4");
+        if ("panel".equals(raw)) {
+            return 30000L;
+        }
         int seconds = 4;
         try {
             seconds = Integer.parseInt(raw);
@@ -469,7 +472,7 @@ public final class SliderPercent {
     }
 
     private static boolean followPanel() {
-        return "1".equals(flag("qs_pct_follow", "1"));
+        return "panel".equals(flag("qs_pct_bubble", "4"));
     }
 
     private static boolean panelAlive() {

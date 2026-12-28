@@ -243,6 +243,11 @@ IXposedHookZygoteInit {
                 CallWatch.install(loadPackageParam.classLoader);
                 return;
             }
+            if (messagePackage(string)) {
+                XposedBridge.log("SettingsPlus: сообщения в " + string);
+                SmsWatch.install(loadPackageParam.classLoader);
+                return;
+            }
             if (nfcPackage(string)) {
                 XposedBridge.log((String)("SettingsPlus: nfc в " + string));
                 AirplaneGuard.watch(loadPackageParam.classLoader);
@@ -343,6 +348,15 @@ IXposedHookZygoteInit {
             hookOtaText(loadPackageParam.classLoader);
             hookOtaLock(loadPackageParam.classLoader);
         }
+    }
+
+    private static boolean messagePackage(String name) {
+        return "com.google.android.apps.messaging".equals(name)
+                || "com.android.mms".equals(name)
+                || "com.google.android.apps.messaging".equals(name)
+                || "com.oneplus.mms".equals(name)
+                || "com.oplus.mms".equals(name)
+                || "com.coloros.mms".equals(name);
     }
 
     private static boolean dialerPackage(String name) {
@@ -3986,6 +4000,19 @@ IXposedHookZygoteInit {
 
     private static void openApp(Context context, String string, String string2) {
         if (context == null || UserApps.isGray(string)) {
+            return;
+        }
+        if (UserApps.isCmd(string)) {
+            String command = UserApps.commandOf(string);
+            try {
+                android.os.Bundle result = context.getContentResolver().call(
+                        android.net.Uri.parse("content://ru.nickstokes215.settings1plus.prefs"),
+                        "run_cmd", command, null);
+                String text = result == null ? "Модуль не ответил." : result.getString("message");
+                Toast.makeText(context, text == null ? "Команда не выполнилась" : text, Toast.LENGTH_LONG).show();
+            } catch (Throwable t) {
+                Toast.makeText(context, "Команда не ушла в модуль", Toast.LENGTH_LONG).show();
+            }
             return;
         }
         if (UserApps.isLink(string)) {

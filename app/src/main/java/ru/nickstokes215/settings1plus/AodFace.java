@@ -60,6 +60,14 @@ public final class AodFace {
     private static boolean missedCache;
     private static boolean callMissed;
     private static boolean broadcastMissed;
+    private static int smsUnread = -1;
+    /** Ящик хотя бы раз показал непрочитанные. Ноль после этого — сообщение прочитано, а не «ящик недоступен». */
+    private static boolean smsSawUnread;
+    private static long smsQueryAt;
+    private static boolean smsHoldOff;
+    /** Живое уведомление, не повторный обход уже висящих. Только оно снова зажигает кольцо. */
+    private static boolean smsPosted;
+    private static long smsPostedAt;
     private static boolean pipeLogged;
     private static boolean callLogged;
     private static final ArrayList<Note> DRAW = new ArrayList<Note>();
@@ -99,24 +107,6 @@ public final class AodFace {
             XposedBridge.log("SettingsPlus: AOD draw " + t);
         }
         try {
-            XposedBridge.hookAllMethods(android.widget.TextView.class, "setText", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    if (mode("aod_cal") != 3 || !(param.thisObject instanceof android.widget.TextView)) {
-                        return;
-                    }
-                    android.widget.TextView tv = (android.widget.TextView) param.thisObject;
-                    if (!clockText(tv.getText())) {
-                        return;
-                    }
-                    tv.setTextColor(Color.TRANSPARENT);
-                    tv.setAlpha(0f);
-                }
-            });
-        } catch (Throwable t) {
-            XposedBridge.log("SettingsPlus: AOD часы " + t);
-        }
-        try {
             XposedBridge.hookAllMethods(View.class, "onDetachedFromWindow", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
@@ -142,7 +132,12 @@ public final class AodFace {
                         seed((NotificationListenerService) param.thisObject);
                     }
                     if (param.args.length > 0 && param.args[0] instanceof StatusBarNotification) {
-                        putNote((StatusBarNotification) param.args[0]);
+                        smsPosted = true;
+                        try {
+                            putNote((StatusBarNotification) param.args[0]);
+                        } finally {
+                            smsPosted = false;
+                        }
                         poke();
                     }
                 }
@@ -151,7 +146,11 @@ public final class AodFace {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     if (param.args.length > 0 && param.args[0] instanceof StatusBarNotification) {
-                        NOTES.remove(((StatusBarNotification) param.args[0]).getKey());
+                        StatusBarNotification sbn = (StatusBarNotification) param.args[0];
+                        Note gone = NOTES.remove(sbn.getKey());
+                        if (gone != null && gone.sms) {
+                            quietSms();
+                        }
                         syncRing();
                         poke();
                     }
@@ -190,7 +189,12 @@ public final class AodFace {
                                     (NotificationListenerService) param.thisObject);
                         }
                         if (param.args.length > 0 && param.args[0] instanceof StatusBarNotification) {
-                            putNote((StatusBarNotification) param.args[0]);
+                            smsPosted = true;
+                            try {
+                                putNote((StatusBarNotification) param.args[0]);
+                            } finally {
+                                smsPosted = false;
+                            }
                             poke();
                         }
                     }
@@ -199,7 +203,11 @@ public final class AodFace {
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
                         if (param.args.length > 0 && param.args[0] instanceof StatusBarNotification) {
-                            NOTES.remove(((StatusBarNotification) param.args[0]).getKey());
+                            StatusBarNotification sbn = (StatusBarNotification) param.args[0];
+                            Note gone = NOTES.remove(sbn.getKey());
+                            if (gone != null && gone.sms) {
+                                quietSms();
+                            }
                             syncRing();
                             poke();
                         }
@@ -276,6 +284,18 @@ public final class AodFace {
                         poke();
                         return;
                     }
+                    if (intent != null && SmsWatch.ACTION.equals(intent.getAction())) {
+                        boolean on = !"0".equals(intent.getStringExtra("on"));
+                        smsHoldOff = !on;
+                        if (!on) {
+                            dropSmsNotes();
+                            smsUnread = 0;
+                        } else {
+                            smsUnread = -1;
+                        }
+                        poke();
+                        return;
+                    }
                     PrefsBus.take(intent);
                     poke();
                 } catch (Throwable ignored) {
@@ -285,6 +305,7 @@ public final class AodFace {
         try {
             IntentFilter filter = new IntentFilter(QsLabels.REFRESH);
             filter.addAction(CallWatch.ACTION);
+            filter.addAction(SmsWatch.ACTION);
             if (Build.VERSION.SDK_INT >= 33) {
                 app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
             } else {
@@ -328,12 +349,19 @@ public final class AodFace {
         note.key = sbn.getKey();
         note.pkg = sbn.getPackageName() == null ? "" : sbn.getPackageName();
         note.missed = missed(sbn);
-        note.sms = !note.missed && sms(sbn);
         note.summary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
+        note.sms = !note.missed && !note.summary && sms(sbn);
         CharSequence title = n.extras == null ? null : n.extras.getCharSequence(Notification.EXTRA_TITLE);
         note.label = title == null ? note.pkg : title.toString();
         note.icon = n.getSmallIcon();
         NOTES.put(note.key, note);
+        if (note.sms && smsPosted) {
+            smsHoldOff = false;
+            smsPostedAt = android.os.SystemClock.uptimeMillis();
+            if (smsUnread == 0) {
+                smsUnread = -1;
+            }
+        }
         syncRing();
         if (NOTES.size() > 24) {
             String drop = null;
@@ -394,11 +422,10 @@ public final class AodFace {
             return true;
         }
         String channel = n.getChannelId() == null ? "" : n.getChannelId().toLowerCase(Locale.ROOT);
-        if (channel.contains("sms") || channel.contains("mms")) {
+        if (channel.contains("sms") || channel.contains("mms") || channel.contains("message")) {
             return true;
         }
-        String pkg = sbn.getPackageName() == null ? "" : sbn.getPackageName().toLowerCase(Locale.ROOT);
-        return pkg.contains("mms") || pkg.contains("messaging") || pkg.contains(".messages");
+        return false;
     }
 
     private static boolean skipped(String pkg) {
@@ -442,6 +469,12 @@ public final class AodFace {
         }
         int modeCal = mode("aod_cal");
         int modeNotes = mode("aod_notes");
+        if (modeCal == 3) {
+            modeCal = 1;
+        }
+        if (modeNotes == 2) {
+            modeNotes = 1;
+        }
         boolean ringOn = "1".equals(flag("aod_miss", "0"));
         boolean smsOn = "1".equals(flag("aod_sms", "0"));
         if (!ambient(view)) {
@@ -462,29 +495,16 @@ public final class AodFace {
             if (ringOn || smsOn || modeNotes != 0) {
                 harvest(view.getContext());
             }
+            if (smsOn) {
+                refreshSms(view.getContext());
+            }
             if (modeCal == 2) {
                 // Вместо всего: закрываем холст до сдвига, чтобы края не светились.
                 PAINT.setStyle(Paint.Style.FILL);
                 PAINT.setColor(Color.BLACK);
                 canvas.drawRect(0, 0, w, h, PAINT);
             }
-            if (modeCal == 3) {
-                hideClock(view, true);
-                float bandTop = clockTop(view);
-                float bandBot = clockBottom(view);
-                if (bandTop >= 0f && bandBot > bandTop) {
-                    bandBot = bandBot + dp(view, 40);
-                }
-                if (bandTop >= 0f && bandBot > bandTop && bandBot - bandTop < h * 0.35f) {
-                    // Полоса только по найденным часам и дате. Стикер выше или ниже не закрашивается.
-                    PAINT.setStyle(Paint.Style.FILL);
-                    PAINT.setColor(Color.BLACK);
-                    canvas.drawRect(0, Math.max(0f, bandTop - dp(view, 4)), w, bandBot, PAINT);
-                }
-            } else {
-                hideClock(view, false);
-            }
-            hideStock(view, modeCal == 2 || modeNotes == 2);
+            hideStock(view, modeCal == 2);
             canvas.save();
             float[] burn = burnShift(view);
             canvas.translate(burn[0], burn[1]);
@@ -632,104 +652,6 @@ public final class AodFace {
         }
     }
 
-    /** Прячет штатные часы и дату. Рисунок Bitmoji не трогает. */
-    private static void hideClock(View view, boolean hide) {
-        if (!(view instanceof ViewGroup)) {
-            return;
-        }
-        boolean withBitmoji = "1".equals(flag("aod_bitmoji", "0"));
-        walkClock((ViewGroup) view, hide, withBitmoji);
-    }
-
-    private static boolean clockLogged;
-
-    private static void walkClock(ViewGroup group, boolean hide, boolean withBitmoji) {
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View child = group.getChildAt(i);
-            String blob = viewBlob(child);
-            boolean sticker = blob.contains("bitmoji") && !(child instanceof TextView);
-            boolean timeText = child instanceof TextView && clockText(((TextView) child).getText());
-            boolean named = blob.contains("clock") || blob.contains("time") || blob.contains("date")
-                    || blob.contains("hour") || blob.contains("minute");
-            if (sticker) {
-                if (child instanceof ViewGroup) {
-                    walkClock((ViewGroup) child, hide, withBitmoji);
-                }
-                continue;
-            }
-            if (child instanceof TextView && (timeText || named || (withBitmoji && shortLine((TextView) child)))) {
-                paintClock(child, hide);
-                continue;
-            }
-            boolean clockView = named && !blob.contains("notif") && !blob.contains("bitmoji");
-            if (clockView && child instanceof ViewGroup && !containsSticker((ViewGroup) child)) {
-                paintClock(child, hide);
-                continue;
-            }
-            if (clockView && !(child instanceof ViewGroup)) {
-                paintClock(child, hide);
-                continue;
-            }
-            if (child instanceof ViewGroup && !(child instanceof TextView)) {
-                walkClock((ViewGroup) child, hide, withBitmoji);
-            }
-        }
-    }
-
-    /** Короткая строка внутри блока Bitmoji: часы там часто без двоеточия в имени класса. */
-    private static boolean shortLine(TextView view) {
-        CharSequence raw = view.getText();
-        if (raw == null) {
-            return false;
-        }
-        String text = raw.toString().trim();
-        if (text.length() < 1 || text.length() > 24) {
-            return false;
-        }
-        if (text.contains("%") || text.toLowerCase(Locale.ROOT).contains("заряд")) {
-            return false;
-        }
-        return text.matches(".*\\d.*") || clockText(text);
-    }
-
-    private static void paintClock(View child, boolean hide) {
-        if (hide) {
-            dim(child);
-            if (!clockLogged) {
-                clockLogged = true;
-                XposedBridge.log("SettingsPlus: часы AOD спрятаны");
-            }
-        } else {
-            show(child);
-        }
-    }
-
-    private static boolean containsSticker(ViewGroup group) {
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View child = group.getChildAt(i);
-            String blob = viewBlob(child);
-            if (blob.contains("bitmoji") && !(child instanceof TextView)) {
-                return true;
-            }
-            if (child instanceof ViewGroup && containsSticker((ViewGroup) child)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static String viewBlob(View child) {
-        String name = child.getClass().getName().toLowerCase(Locale.ROOT);
-        String entry = "";
-        try {
-            if (child.getId() != View.NO_ID) {
-                entry = child.getResources().getResourceEntryName(child.getId()).toLowerCase(Locale.ROOT);
-            }
-        } catch (Throwable ignored) {
-        }
-        return name + " " + entry;
-    }
-
     /** Часы HH:mm или короткая дата. Длинный текст и процент батареи не трогаем. */
     private static boolean clockText(CharSequence raw) {
         if (raw == null) {
@@ -777,6 +699,10 @@ public final class AodFace {
             grid = Math.min(w * 0.92f, dp(view, 160));
         }
         float cell = grid / 7f;
+        float colGap = dp(view, colGapDp());
+        if (colGap > 0f && colGap * 6f < grid * 0.4f) {
+            cell = (grid - colGap * 6f) / 7f;
+        }
         float timeSize = sp(view, Math.max(18, Math.round(28 * timeScale)));
         float weekSize = sp(view, Math.max(12, Math.round(15 * weekScale)));
         float dateSize = sp(view, Math.max(12, Math.round(16 * dateScale)));
@@ -838,11 +764,11 @@ public final class AodFace {
         float left = (w - grid) / 2f;
         int lift = liftDp();
         float headY = y + dp(view, 14) - dp(view, lift);
-        PAINT.setTextSize(sp(view, Math.max(9, Math.round(11 * scale))));
+        PAINT.setTextSize(sp(view, Math.max(9, Math.round(11 * scale * headMul()))));
         PAINT.setFakeBoldText(false);
         for (int i = 0; i < 7; i++) {
             PAINT.setColor(i >= 5 ? 0xFF7EB6FF : 0xFFB0B0B0);
-            canvas.drawText(heads[i], left + cell * i + cell / 2f, headY, PAINT);
+            canvas.drawText(heads[i], left + (cell + colGap) * i + cell / 2f, headY, PAINT);
         }
         Calendar cursor = (Calendar) now.clone();
         int today = cursor.get(Calendar.DAY_OF_MONTH);
@@ -858,15 +784,14 @@ public final class AodFace {
             int index = lead + day - 1;
             int col = index % 7;
             int row = index / 7;
-            float cx = left + cell * col + cell / 2f;
+            float cx = left + (cell + colGap) * col + cell / 2f;
             float cellH = cell * rowMul();
             float rowTop = headY + dp(view, 8) + row * cellH;
             float cy;
             float markY;
             if (centerNum) {
                 float mid = rowTop + cellH * 0.5f;
-                android.graphics.Paint.FontMetrics fm = PAINT.getFontMetrics();
-                cy = mid - (fm.ascent + fm.descent) / 2f;
+                cy = digitBaseline(mid);
                 markY = mid;
             } else {
                 cy = rowTop + daySp * 0.8f;
@@ -876,8 +801,9 @@ public final class AodFace {
                 PAINT.setStyle(Paint.Style.STROKE);
                 PAINT.setStrokeWidth(Math.max(1f, dp(view, 1)));
                 PAINT.setColor(0x55FFFFFF);
-                float half = cell * 0.42f;
-                canvas.drawRect(cx - half, cy - half, cx + half, cy - half + cell * 0.82f, PAINT);
+                float pad = Math.max(1f, dp(view, 1));
+                canvas.drawRect(cx - cell / 2f + pad, rowTop + pad,
+                        cx + cell / 2f - pad, rowTop + cellH - pad, PAINT);
             }
             if (day == today && !"none".equals(flag("aod_today", "ring"))) {
                 float r = Math.min(cell, dp(view, 22)) * 0.36f;
@@ -1036,13 +962,84 @@ public final class AodFace {
         return broadcastMissed;
     }
 
+    /** Базовая линия, при которой чернила цифры, а не пустой ящик шрифта, стоят в середине клетки. */
+    private static float digitBaseline(float mid) {
+        android.graphics.Rect box = new android.graphics.Rect();
+        PAINT.getTextBounds("8", 0, 1, box);
+        if (box.bottom <= box.top) {
+            android.graphics.Paint.FontMetrics fm = PAINT.getFontMetrics();
+            return mid - (fm.ascent + fm.descent) / 2f;
+        }
+        return mid - (box.top + box.bottom) / 2f;
+    }
+
     private static boolean hasSms() {
+        if (smsHoldOff) {
+            return false;
+        }
+        // Ноль после того, как ящик уже показывал непрочитанные: сообщение прочитано.
+        // Сам счётчик кольцо не зажигает. Иначе старая запись в ящике держит круг, как раньше журнал звонков.
+        if (smsUnread == 0 && smsSawUnread) {
+            return false;
+        }
         for (Note note : NOTES.values()) {
             if (note.sms && !skipped(note.pkg)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean smsLeft() {
+        for (Note note : NOTES.values()) {
+            if (note.sms && !skipped(note.pkg)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Снятие последнего SMS-уведомления гасит кольцо и не даёт обходу вернуть ту же плашку. */
+    private static void quietSms() {
+        if (!smsLeft()) {
+            smsHoldOff = true;
+        }
+    }
+
+    /** 0 непрочитанных гасит кольцо, только если ящик раньше их показывал. Пустой ответ без прав кольцо не трогает. */
+    private static void refreshSms(Context ctx) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (ctx == null || now - smsQueryAt < 1200L) {
+            return;
+        }
+        smsQueryAt = now;
+        android.database.Cursor cursor = null;
+        try {
+            cursor = ctx.getContentResolver().query(
+                    android.net.Uri.parse("content://sms/inbox"),
+                    new String[] {"_id"},
+                    "read=0",
+                    null,
+                    null);
+            if (cursor == null) {
+                smsUnread = -1;
+                return;
+            }
+            int count = cursor.getCount();
+            smsUnread = count;
+            if (count > 0) {
+                smsSawUnread = true;
+            } else if (count == 0 && smsSawUnread && now - smsPostedAt > 2500L) {
+                smsHoldOff = true;
+                dropSmsNotes();
+            }
+        } catch (Throwable t) {
+            smsUnread = -1;
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
     }
 
     private static void syncRing() {
@@ -1064,6 +1061,18 @@ public final class AodFace {
         }
     }
 
+    private static void dropSmsNotes() {
+        java.util.ArrayList<String> drop = new java.util.ArrayList<String>();
+        for (java.util.Map.Entry<String, Note> entry : NOTES.entrySet()) {
+            if (entry.getValue().sms) {
+                drop.add(entry.getKey());
+            }
+        }
+        for (int i = 0; i < drop.size(); i++) {
+            NOTES.remove(drop.get(i));
+        }
+    }
+
     private static void dropMissedNotes() {
         java.util.ArrayList<String> drop = new java.util.ArrayList<String>();
         for (java.util.Map.Entry<String, Note> entry : NOTES.entrySet()) {
@@ -1078,7 +1087,7 @@ public final class AodFace {
 
     /**
      * Кольцо вокруг выреза. Одно уведомление — полный круг своего цвета.
-     * Звонок и SMS вместе — две дуги. Диаметр и толщина в dp, сверху 48.
+     * Звонок и SMS вместе — две дуги. Отступ и толщина в dp, не шаблоны.
      */
     private static void rings(View view, Canvas canvas, boolean call, boolean sms) {
         if (!call && !sms) {
@@ -1106,50 +1115,43 @@ public final class AodFace {
             }
         } catch (Throwable ignored) {
         }
-        float callOut = hole + dp(view, ringDp("aod_ring_out", 18));
-        float smsOut = hole + dp(view, ringDp("aod_sms_out", 18));
-        float callTh = dp(view, ringDp("aod_ring_th", 7));
-        float smsTh = dp(view, ringDp("aod_sms_th", 7));
-        float cap = dp(view, 48);
-        if (callOut > cap) {
-            callOut = cap;
-        }
-        if (smsOut > cap) {
-            smsOut = cap;
-        }
+        float callExtra = dp(view, ringDp("aod_ring_out", 18));
+        float smsExtra = dp(view, ringDp("aod_sms_out", 18));
+        float callTh = dp(view, ringDp("aod_ring_th", 6));
+        float smsTh = dp(view, ringDp("aod_sms_th", 6));
+        float callR = hole + callTh / 2f + callExtra;
+        float smsR = hole + smsTh / 2f + smsExtra;
         PAINT.setStyle(Paint.Style.STROKE);
         PAINT.setAntiAlias(true);
         if (call && sms) {
-            float outer = Math.max(callOut, smsOut);
+            float r = Math.max(callR, smsR);
             float thick = Math.max(callTh, smsTh);
-            float r = Math.max(dp(view, 6), outer - thick / 2f);
             PAINT.setStrokeWidth(thick);
             PAINT.setColor(0xFF3DA5FF);
             canvas.drawArc(cx - r, cy - r, cx + r, cy + r, -90f, 180f, false, PAINT);
             PAINT.setColor(0xFF3DDB7A);
             canvas.drawArc(cx - r, cy - r, cx + r, cy + r, 90f, 180f, false, PAINT);
         } else if (call) {
-            float r = Math.max(dp(view, 6), callOut - callTh / 2f);
             PAINT.setStrokeWidth(callTh);
             PAINT.setColor(0xFF3DA5FF);
-            canvas.drawCircle(cx, cy, r, PAINT);
+            canvas.drawCircle(cx, cy, callR, PAINT);
         } else {
-            float r = Math.max(dp(view, 6), smsOut - smsTh / 2f);
             PAINT.setStrokeWidth(smsTh);
             PAINT.setColor(0xFF3DDB7A);
-            canvas.drawCircle(cx, cy, r, PAINT);
+            canvas.drawCircle(cx, cy, smsR, PAINT);
         }
         PAINT.setStyle(Paint.Style.FILL);
     }
 
     private static int ringDp(String key, int fallback) {
+        int min = key != null && key.endsWith("_th") ? 1 : 0;
         try {
             int raw = Integer.parseInt(flag(key, String.valueOf(fallback)));
-            if (raw < 2) {
-                return 2;
+            if (raw < min) {
+                return min;
             }
-            if (raw > 48) {
-                return 48;
+            if (raw > 120) {
+                return 120;
             }
             return raw;
         } catch (Throwable t) {
@@ -1277,7 +1279,7 @@ public final class AodFace {
     private static float anchorTop(View view, String anchor, int shift, float block, int h) {
         float extra = dp(view, shift);
         float top;
-        if (mode("aod_cal") == 3 || "slot".equals(anchor)) {
+        if ("slot".equals(anchor)) {
             float at = clockTop(view);
             if (at < 0f) {
                 at = h * 0.16f;
@@ -1699,6 +1701,37 @@ public final class AodFace {
             return 1.20f;
         }
         return 0.86f;
+    }
+
+    private static float headMul() {
+        String raw = flag("aod_head_scale", "100");
+        try {
+            int value = Integer.parseInt(raw);
+            if (value < 70) {
+                return 0.7f;
+            }
+            if (value > 160) {
+                return 1.6f;
+            }
+            return value / 100f;
+        } catch (Throwable t) {
+            return 1f;
+        }
+    }
+
+    private static int colGapDp() {
+        try {
+            int raw = Integer.parseInt(flag("aod_col_gap", "0"));
+            if (raw < 0) {
+                return 0;
+            }
+            if (raw > 16) {
+                return 16;
+            }
+            return raw;
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     /** Опускает блок под уже занятые виды: часы, погоду чужого модуля, значки. */

@@ -323,6 +323,14 @@ public class SettingsActivity extends Activity {
             startActivity(intent);
         });
         card.addView(addFolder, topGap());
+        Button addCmd = button("Добавить команду", Look.onAccent, Look.accent);
+        addCmd.setOnClickListener(v -> {
+            Intent intent = new Intent(this, AddEntryActivity.class);
+            intent.putExtra("kind", "cmd");
+            startActivity(intent);
+        });
+        card.addView(addCmd, topGap());
+        card.addView(body("Команда выполняется от root через модуль. Пример уже подставлен в поле: am start --user 0 -n com.oplus.aod/com.oplus.aod.activity.AodHomeActivity открывает Always on Display."));
         userHost.addView(card, cardGap());
     }
 
@@ -558,7 +566,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "dev", "desk", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "idle", "restart", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "shade", "cast", "side", "alias", "idle", "restart", "theme", "launcher", "order"
     };
 
     private String moduleName(String id) {
@@ -575,6 +583,7 @@ public class SettingsActivity extends Activity {
         if ("sticky".equals(id)) return "Не смахивать";
         if ("actions".equals(id)) return "Кнопки уведомлений";
         if ("ticker".equals(id)) return "Тикер";
+        if ("avatar".equals(id)) return "Аватар и питание";
         if ("traffic".equals(id)) return "Мобильный трафик";
         if ("shade".equals(id)) return "Дата в шторке";
         if ("cast".equals(id)) return "Трансляция экрана";
@@ -642,6 +651,9 @@ public class SettingsActivity extends Activity {
         if (rawOrder && raw.indexOf("desk") < 0) {
             placeAfter(order, "dev", "desk");
         }
+        if (rawOrder && raw.indexOf("avatar") < 0) {
+            placeAfter(order, "ticker", "avatar");
+        }
         return order;
     }
 
@@ -693,6 +705,7 @@ public class SettingsActivity extends Activity {
         if ("sticky".equals(id)) return stickyEntry();
         if ("actions".equals(id)) return actionCard();
         if ("ticker".equals(id)) return tickerCard();
+        if ("avatar".equals(id)) return avatarCard();
         if ("traffic".equals(id)) return trafficCard();
         if ("shade".equals(id)) return shadeDateCard();
         if ("cast".equals(id)) return castCard();
@@ -753,72 +766,87 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Выключенный экран"));
         card.addView(title("Экран AOD", 20, true));
-        card.addView(body("Отдельной темы в списке Oxygen добавить нельзя: прошивка этот список наружу не отдаёт. Поэтому это дополнительный рисунок в уже открытом экране AOD. Он появляется, когда экран погашен, в дремоте или на очень тусклой блокировке. На обычном ярком экране календарь не остаётся и спрятанное возвращается. «Поверх» кладёт блок поверх чужого, без закраски всего холста. «Вместо часов» прячет штатные часы и дату, рисунок Bitmoji не трогает, и ставит этот блок на их место: свои часы, дата и календарь. Если штатные часы уже выключены в настройках AOD, блок всё равно встаёт в то место, где они обычно стоят. «Вместо всего» закрашивает холст. Если календарь мигает, это не выгрузка модуля: рисунок живёт в Интерфейсе, не в этом приложении."));
+        card.addView(body("Отдельной темы в списке Oxygen добавить нельзя: прошивка этот список наружу не отдаёт. Поэтому это дополнительный рисунок в уже открытом экране AOD. Он появляется, когда экран погашен, в дремоте или на очень тусклой блокировке. На обычном ярком экране календарь не остаётся. «Поверх» кладёт блок поверх чужого, без закраски всего холста. «Вместо всего» закрашивает холст и рисует только этот блок. Если календарь мигает, это не выгрузка модуля: рисунок живёт в Интерфейсе, не в этом приложении."));
         card.addView(new AodPreview(this), topGap());
         Button fullPreview = button("Календарь на весь экран", Look.text, Look.chip);
         fullPreview.setOnClickListener(v -> AodPreview.showFull(this));
         card.addView(fullPreview, topGap());
         card.addView(body("Окно выше повторяет часы, дату, размер и сетку по текущим тумблерам. Это не сам AOD. «На весь экран» открывает то же самое без карточки вокруг, чтобы оценить место."));
         choiceRow(card, "Календарь", "aod_cal", "0",
-                new String[] {"0", "1", "3", "2"},
-                new String[] {"Выкл", "Поверх", "Вместо часов", "Вместо всего"});
-        card.addView(devSwitch("aod_bitmoji", "Вместе с Bitmoji прятать и часы", "0"));
-        card.addView(body("Только для «Вместо часов». Выключено — рисунок Bitmoji остаётся, прячутся лишь текстовые часы и дата, даже если они стоят внутри темы Bitmoji. Включено — дополнительно прячется подпись, которая сидит в том же блоке, что и стикер. Сам стикер не скрывается. Если часы и стикер нарисованы одним видом без текста, спрятать только цифры нельзя: выключи штатные часы и дату в настройках AOD, блок модуля встанет на их место."));
-        card.addView(body("Размер часов, даты и сетки настраивается отдельно. 100% у сетки — прежний крупный календарь. Часы и дата по умолчанию крупнее сетки: раньше они брали её мелкий масштаб."));
+                new String[] {"0", "1", "2"},
+                new String[] {"Выкл", "Поверх", "Вместо всего"});
+        card.addView(body("Часы, день недели и дата настраиваются рядом со своим размером. Формат — шаблон SimpleDateFormat. Пустое поле возвращает пример."));
+        card.addView(devSwitch("aod_part_time", "Часы в блоке календаря", "1"));
+        card.addView(body("Включено — модуль рисует свои часы над сеткой. Выключено — этой строки нет, штатные часы AOD, если они включены в системе, остаются."));
         choiceRow(card, "Размер часов", "aod_time_scale", "160",
                 new String[] {"100", "130", "160", "190", "220"},
                 new String[] {"100%", "130%", "160%", "190%", "220%"});
+        textPref(card, "Формат часов", "aod_time_pat", "HH:mm", "HH:mm");
+        card.addView(body("HH:mm — часы и минуты. Секунды (HH:mm:ss) на AOD не рекомендуются: этот экран не умеет обновляться каждую секунду, цифры будут прыгать или замирать."));
+        card.addView(devSwitch("aod_part_week", "День недели", "1"));
+        card.addView(body("Отдельная строка словами, например «понедельник». Это не шапка таблицы Пн–Вс."));
         choiceRow(card, "Размер дня недели", "aod_week_scale", "130",
                 new String[] {"100", "130", "160", "190"},
                 new String[] {"100%", "130%", "160%", "190%"});
+        card.addView(devSwitch("aod_part_date", "Дата", "1"));
+        card.addView(body("Число, месяц и год под днём недели. День недели сюда лучше не писать, иначе он будет дважды."));
         choiceRow(card, "Размер даты", "aod_date_scale", "140",
                 new String[] {"100", "130", "140", "170", "200"},
                 new String[] {"100%", "130%", "140%", "170%", "200%"});
+        textPref(card, "Формат даты", "aod_date_pat", "d MMMM yyyy", "d MMMM yyyy");
+        card.addView(body("Пример без дубля дня недели: d MMMM yyyy. EEEE здесь не нужен."));
+        card.addView(devSwitch("aod_part_grid", "Сетка месяца", "1"));
+        card.addView(body("Таблица чисел текущего месяца. Выключено — остаются только включённые строки выше, без клеток."));
         choiceRow(card, "Размер календаря", "aod_cal_scale", "60",
                 new String[] {"50", "60", "75", "100", "125", "150", "180"},
                 new String[] {"50%", "60%", "75%", "100%", "125%", "150%", "180%"});
         choiceRow(card, "Место календаря", "aod_cal_anchor", "under",
                 new String[] {"slot", "over", "under", "texts", "low"},
                 new String[] {"На месте часов", "Над часами", "Под часами", "Под всем текстом", "Под значками"});
-        card.addView(body("«На месте часов» ставит блок туда, где обычно штатные часы. В режиме «Вместо часов» место всегда это, даже если ниже выбрано другое: иначе замена не попадает в дырку от выключенных часов. Для «Поверх» работают остальные пункты."));
+        card.addView(body("«На месте часов» ставит блок туда, где обычно штатные часы. Остальные пункты сдвигают его относительно уже нарисованного."));
         choiceRow(card, "Дополнительный сдвиг вниз", "aod_cal_shift", "0",
                 new String[] {"0", "16", "32", "48", "72", "110", "160", "220"},
                 new String[] {"0", "16", "32", "48", "72", "110", "160", "220"});
         card.addView(devSwitch("aod_dodge", "Обходить занятое место", "1"));
-        card.addView(body("Если включено, календарь опускается ниже уже занятых видов. «Под всем текстом» начинает ниже самой нижней подписи. Oxygen Customizer, который пишет прямо в холст и не создаёт вид, этим обходом не сдвигается: тогда только ручной сдвиг. Другого честного способа нет: чужой пиксель на холсте модуль не видит как строку."));
+        card.addView(body("Если включено, календарь опускается ниже уже занятых видов. «Под всем текстом» начинает ниже самой нижней подписи. Чужой модуль, который пишет прямо в холст и не создаёт вид, этим обходом не сдвигается: тогда только ручной сдвиг."));
         card.addView(devSwitch("aod_plate", "Тёмная подложка", "0"));
-        card.addView(body("Подложка закрашивает прямоугольник под календарём. С Oxygen Customizer её лучше не включать: она и накрывает чужой текст."));
-        card.addView(devSwitch("aod_part_time", "Часы в блоке календаря", "1"));
-        card.addView(devSwitch("aod_part_week", "День недели", "1"));
-        card.addView(devSwitch("aod_part_date", "Дата", "1"));
-        card.addView(devSwitch("aod_part_grid", "Сетка месяца", "1"));
-        textPref(card, "Формат часов", "aod_time_pat", "HH:mm", "HH:mm");
-        card.addView(body("Шаблон SimpleDateFormat. HH:mm — часы и минуты. Секунды (HH:mm:ss) на AOD не рекомендуются: этот экран не умеет обновляться каждую секунду, цифры будут прыгать или замирать. Пустое поле возвращает HH:mm."));
-        textPref(card, "Формат даты", "aod_date_pat", "d MMMM yyyy", "d MMMM yyyy");
-        card.addView(body("День недели в эту строку лучше не писать. Он уже стоит отдельной строкой выше, получится два одинаковых дня. Пример без дубля: d MMMM yyyy."));
+        card.addView(body("Прямоугольник под календарём, чтобы цифры читались на пёстром фоне. На чужой текст она тоже ляжет, поэтому по умолчанию выключена."));
+        card.addView(title("Сетка", 18, true));
+        card.addView(body("Клетки — это таблица месяца. Числа стоят в оптическом центре клетки, не у верхней кромки. Шапка Пн–Вс — это не строка «понедельник» над часами."));
         card.addView(devSwitch("aod_grid_border", "Границы клеток", "0"));
+        card.addView(body("Тонкая рамка вокруг каждой клетки. Нужна, чтобы видеть, где середина. На сам AOD её можно выключить, когда место уже понятно."));
+        card.addView(devSwitch("aod_num_center", "Числа по центру клетки", "1"));
+        card.addView(body("Включено — цифра в середине клетки. Выключено — ближе к верхнему краю, как было в ранних сборках."));
         choiceRow(card, "Отступ сетки от краёв", "aod_cal_inset", "0",
                 new String[] {"0", "12", "24", "40"},
                 new String[] {"Плотно", "12", "24", "40"});
+        card.addView(body("Пустое поле слева и справа от всей таблицы. «Плотно» — таблица шире."));
         choiceRow(card, "Зазор строк сетки", "aod_row_gap", "86",
                 new String[] {"70", "86", "100", "120"},
                 new String[] {"Плотнее", "Как сейчас", "Свободнее", "Широко"});
-        choiceRow(card, "Подъём дней недели", "aod_week_lift", "6",
+        card.addView(body("Расстояние между рядами чисел. «Как сейчас» — прежняя плотность."));
+        choiceRow(card, "Зазор столбцов", "aod_col_gap", "0",
+                new String[] {"0", "2", "4", "8"},
+                new String[] {"Нет", "2", "4", "8"});
+        card.addView(body("Дополнительный промежуток между столбцами Пн–Вс, в dp. Ноль — клетки вплотную."));
+        choiceRow(card, "Подъём шапки Пн–Вс", "aod_week_lift", "6",
                 new String[] {"0", "6", "12", "18"},
                 new String[] {"Нет", "Чуть выше", "Выше", "Ещё выше"});
-        card.addView(body("«Чуть выше» поднимает Пн–Вс над числами на несколько dp. Это не день недели словами над часами, а шапка таблицы."));
+        card.addView(body("Поднимает буквы Пн–Вс над первым рядом чисел. Это шапка таблицы, не день недели словами."));
+        choiceRow(card, "Размер шапки Пн–Вс", "aod_head_scale", "100",
+                new String[] {"80", "100", "120", "140"},
+                new String[] {"Мельче", "Как есть", "Крупнее", "Крупно"});
         choiceRow(card, "Начертание чисел", "aod_day_weight", "normal",
                 new String[] {"light", "normal", "bold"},
                 new String[] {"Тонкие", "Обычные", "Жирные"});
         choiceRow(card, "Размер чисел", "aod_day_size", "100",
                 new String[] {"70", "80", "100", "130", "160"},
                 new String[] {"Мелко", "Мельче", "Как есть", "Крупнее", "Крупно"});
-        card.addView(devSwitch("aod_num_center", "Числа по центру клетки", "1"));
-        card.addView(body("Включено — цифра стоит в середине клетки. Выключено — как раньше, ближе к верхнему краю."));
         choiceRow(card, "Сегодня", "aod_today", "ring",
                 new String[] {"ring", "fill", "none"},
                 new String[] {"Кольцо", "Заливка", "Без метки"});
-        card.addView(body("Раз в минуту блок чуть сдвигается, чтобы не выжигать один пиксель. Кольцо камеры не сдвигается. Холст перерисовывается каждые несколько секунд, чтобы календарь не пропадал после одного неудачного кадра."));
+        card.addView(body("Метка только у сегодняшнего числа. Кольцо — обводка, заливка — голубой кружок. Раз в минуту блок чуть сдвигается, чтобы не выжигать один пиксель. Кольцо камеры не сдвигается."));
+        addPreview(card, "grid");
         View noteSplit = new View(this);
         noteSplit.setBackgroundColor(Look.line);
         LinearLayout.LayoutParams noteSplitLp = new LinearLayout.LayoutParams(
@@ -827,38 +855,28 @@ public class SettingsActivity extends Activity {
         noteSplitLp.bottomMargin = dp(8);
         card.addView(noteSplit, noteSplitLp);
         card.addView(title("Уведомления на AOD", 18, true));
-        card.addView(body("Это отдельно от календаря. Значки, кольцо пропущенного и кольцо SMS живут здесь. Календарь выше их не включает и не выключает."));
+        card.addView(body("Значки всё равно накладываются на то, что уже рисует система. Вариант «вместо» убран: штатную полосу проще отключить в настройках AOD, а не через модуль. Здесь остаётся только дополнительный слой поверх. Если значки мешают, этот кусок лучше отключить."));
         choiceRow(card, "Значки уведомлений", "aod_notes", "0",
-                new String[] {"0", "1", "2"},
-                new String[] {"Выкл", "Поверх", "Вместо"});
+                new String[] {"0", "1"},
+                new String[] {"Выкл", "Поверх"});
         choiceRow(card, "Ряды значков", "aod_notes_rows", "3",
                 new String[] {"2", "3"},
                 new String[] {"2 ряда", "3 ряда"});
         choiceRow(card, "Место значков", "aod_notes_at", "bottom",
                 new String[] {"bottom", "clock", "free"},
                 new String[] {"Внизу", "Под часами", "В свободном месте"});
-        card.addView(body("Значки берутся у слушателя уведомлений Интерфейса, а если его нет — из очереди. «Вместо» прячет штатную полосу мелких картинок и рисует свои. Если штатные всё ещё видны, их класс на этой прошивке не похож на значок: пришли строку из лога «AOD холст»."));
+        card.addView(body("Значки берутся у слушателя уведомлений Интерфейса. «Поверх» рисует их дополнительно, штатные при этом не прячутся. Пустые пакеты ниже можно исключить."));
         textPref(card, "Не рисовать пакеты", "aod_note_skip", "", "com.android.mms, com.whatsapp");
-        card.addView(body("Имена пакетов через запятую. Эти уведомления на AOD не рисуются вообще, ни штатные в режиме «Вместо», ни наши. Пусто — рисуем все, что висят в статус-баре."));
+        card.addView(body("Имена пакетов через запятую. Эти уведомления модуль на AOD не рисует. Пусто — рисуем все, что висят."));
         card.addView(devSwitch("aod_miss", "Кольцо пропущенного", "0"));
-        choiceRow(card, "Диаметр кольца звонка", "aod_ring_out", "18",
-                new String[] {"14", "18", "24", "32", "40"},
-                new String[] {"14", "18", "24", "32", "40"});
-        choiceRow(card, "Толщина кольца звонка", "aod_ring_th", "7",
-                new String[] {"3", "5", "7", "10", "14"},
-                new String[] {"3", "5", "7", "10", "14"});
-        card.addView(body("Голубое кольцо вокруг выреза камеры. Живёт только пока пропущенный висит в статус-баре. Просмотрел или смахнул уведомление — гаснет. Журнал звонков кольцо не держит: запись там остаётся и после просмотра. Цифры — dp, сверху 48. Нужны галочки LSPosed на Телефон и Интерфейс."));
+        card.addView(body("Голубое кольцо вокруг выреза камеры, не вокруг середины экрана. Полоса «отступ» — это не диаметр экрана: столько dp линия отходит от стекла выреза. «Толщина» — ширина самой линии. Ноль отступа кладёт линию на край выреза. Кольцо живёт, только пока пропущенный висит в статус-баре."));
         card.addView(devSwitch("aod_sms", "Кольцо пропущенного SMS", "0"));
-        choiceRow(card, "Диаметр кольца SMS", "aod_sms_out", "18",
-                new String[] {"14", "18", "24", "32", "40"},
-                new String[] {"14", "18", "24", "32", "40"});
-        choiceRow(card, "Толщина кольца SMS", "aod_sms_th", "7",
-                new String[] {"3", "5", "7", "10", "14"},
-                new String[] {"3", "5", "7", "10", "14"});
-        card.addView(body("Зелёное кольцо, пока в статус-баре есть непрочитанное SMS. Если одновременно висят и звонок, и SMS, кольцо делится пополам: голубая половина и зелёная. Берётся больший из двух диаметров и большая толщина."));
+        card.addView(body("Зелёное кольцо. Гаснет, когда уведомление SMS снято, как у пропущенного звонка. Если ящик SMS доступен и непрочитанных больше нет, кольцо гаснет даже при ещё висящей плашке. Старая запись в ящике сама по себе круг не держит. Чтобы снятие ловилось сразу из приложения сообщений, в LSPosed отметь его. Если одновременно висят звонок и SMS, кольцо делится пополам."));
+        Button rings = button("Проверить кольца на экране", Look.text, Look.chip);
+        rings.setOnClickListener(v -> RingLive.show(this));
+        card.addView(rings, topGap());
+        card.addView(body("Проверка рисует кольца вокруг выреза прямо на этом экране. Полосы внизу окна меняют отступ и толщину сразу, ждать AOD не нужно."));
         addPreview(card, "rings");
-        card.addView(devSwitch("aod_en_title", "Пункт AOD назвать Always on Display", "0"));
-        card.addView(body("Карту «Обои и стиль» собрать нельзя: это карусель, не список. Этот тумблер меняет только подпись «Всегда включенный дисплей», если текст совпал. Нужны галочки LSPosed на com.oplus.wallpapers и com.oplus.aod. Открой раздел заново."));
         Button batt = button("Не ограничивать батарею модуля", Look.text, Look.chip);
         batt.setOnClickListener(v -> SelfPower.ask(this));
         card.addView(batt, topGap());
@@ -872,11 +890,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Для разработчиков"));
         card.addView(title("Параметры разработчика", 20, true));
-        TextView devBan = body("Персонализация данного раздела невозможна");
-        devBan.setGravity(android.view.Gravity.CENTER);
-        devBan.setTextColor(Look.text);
-        card.addView(devBan);
-        card.addView(body("Экран открывается, но список его пунктов модуль не читает: Oxygen роняет его, как только карта касается строк. Скрыть и переименовать там нельзя. Ниже только то, что прошивка гасит после перезагрузки. Через 8 секунд после загрузки команда уходит, если тумблер здесь включён. Выключенный при загрузке ничего не пишет. Если выключить тумблер здесь, обратное действие уходит сразу. 120 Гц здесь нет. Отладка по USB и заводская разблокировка не включаются."));
+        card.addView(body("Ниже только то, что прошивка гасит после перезагрузки. Через 8 секунд после загрузки команда уходит, если тумблер здесь включён. Выключенный при загрузке ничего не пишет. Если выключить тумблер здесь, обратное действие уходит сразу. 120 Гц здесь нет. Отладка по USB и заводская разблокировка не включаются. Сам список на телефоне этот модуль не прячет и не переименовывает."));
         card.addView(devSwitch("dev_wifi", "Подробный журнал Wi-Fi", "0"));
         card.addView(body("В списке сетей у строки виден уровень сигнала в дБм и иногда частота. Это подробный журнал Wi-Fi, не выключатель сети и не пароль. Уже открытый список подхватит после выхода и входа."));
         addPreview(card, "wifi");
@@ -912,7 +926,7 @@ public class SettingsActivity extends Activity {
         toggle.setChecked(on);
         toggle.setText(on ? title + ": включено" : title + ": отключено");
         toggle.setTextColor(titleColor);
-        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         toggle.setPadding(0, dp(8), 0, 0);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, key, checked ? "1" : "0");
@@ -1433,7 +1447,7 @@ public class SettingsActivity extends Activity {
             LinearLayout.LayoutParams banLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             banLp.topMargin = dp(12);
-            row.addView(mobileBan(), banLp);
+            row.addView("developer".equals(id) ? developerBan() : mobileBan(), banLp);
         } else if (SectionMap.has(id) || HomeOrder.isFolder(id)) {
             LinearLayout door = new LinearLayout(this);
             door.setOrientation(LinearLayout.VERTICAL);
@@ -1643,11 +1657,22 @@ public class SettingsActivity extends Activity {
         card.setBackground(bg);
         TextView line = body("Персонализация данного раздела невозможна");
         line.setTextColor(Look.text);
-        line.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        line.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         line.setGravity(android.view.Gravity.CENTER);
         card.setGravity(android.view.Gravity.CENTER);
         card.addView(line, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return card;
+    }
+
+    private LinearLayout developerBan() {
+        LinearLayout card = mobileBan();
+        TextView note = body("Экран открывается, но список его пунктов модуль не читает: Oxygen роняет его, как только карта касается строк. Скрыть и переименовать там нельзя.");
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        note.setTextColor(Look.muted);
+        note.setGravity(android.view.Gravity.CENTER);
+        note.setPadding(0, dp(8), 0, 0);
+        card.addView(note);
         return card;
     }
 
@@ -1659,6 +1684,9 @@ public class SettingsActivity extends Activity {
             UserApps app = UserApps.find(UserApps.parse(TargetStore.get(this, UserApps.KEY, "")), id);
             if (app == null || app.pkg.length() == 0) {
                 return "";
+            }
+            if (UserApps.isCmd(app.pkg)) {
+                return "Команда: " + UserApps.commandOf(app.pkg);
             }
             return "Пакет: " + app.pkg;
         }
@@ -2952,8 +2980,9 @@ public class SettingsActivity extends Activity {
         card.addView(pctSwitch("qs_pct_drag", "Только пока двигаешь"));
         choiceRow(card, "Размер цифр", "qs_pct_scale", "100", new String[]{"100", "75", "50"}, new String[]{"100%", "75%", "50%"});
         card.addView(body("Окошко узкой полоски громкости. Интервал — сколько оно висит. «Только с панелью» гасит окошко сразу, как только узкая полоска ушла с экрана."));
-        choiceRow(card, "Интервал окошка", "qs_pct_bubble", "4", new String[]{"1", "2", "4", "6", "8"}, new String[]{"1 с", "2 с", "4 с", "6 с", "8 с"});
-        card.addView(pctSwitch("qs_pct_follow", "Только с панелью"));
+        choiceRow(card, "Интервал окошка", "qs_pct_bubble", "4",
+                new String[]{"1", "2", "4", "6", "8", "panel"},
+                new String[]{"1 с", "2 с", "4 с", "6 с", "8 с", "Только с панелью"});
         card.addView(pctSwitch("qs_word_on", "Слова Яркость и Громкость"));
         choiceRow(card, "Место слова", "qs_word_pos", "top", new String[]{"top", "mid", "bot"}, new String[]{"Сверху", "Середина", "Снизу"});
         choiceRow(card, "Размер слова", "qs_word_scale", "100", new String[]{"100", "75", "50"}, new String[]{"100%", "75%", "50%"});
@@ -2967,7 +2996,7 @@ public class SettingsActivity extends Activity {
         toggle.setChecked(on);
         toggle.setText(on ? title + ": включено" : title + ": отключено");
         toggle.setTextColor(titleColor);
-        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         toggle.setPadding(0, dp(8), 0, 0);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, key, checked ? "1" : "0");
@@ -3052,7 +3081,7 @@ public class SettingsActivity extends Activity {
         toggle.setChecked(on);
         toggle.setText(on ? "Диалог включён" : "Диалог отключён");
         toggle.setTextColor(titleColor);
-        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         toggle.setPadding(0, dp(8), 0, 0);
         toggle.setOnCheckedChangeListener((button, checked) -> saveAirplaneConfirm(checked));
         card.addView(toggle, topGap());
@@ -3076,7 +3105,7 @@ public class SettingsActivity extends Activity {
         pass.setChecked(passOn);
         pass.setText(passOn ? "Строка включена" : "Строка отключена");
         pass.setTextColor(titleColor);
-        pass.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        pass.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         pass.setPadding(0, dp(8), 0, 0);
         pass.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, "wifi_pass_show", checked ? "1" : "0");
@@ -3092,7 +3121,7 @@ public class SettingsActivity extends Activity {
         toggle.setChecked(on);
         toggle.setText(title);
         toggle.setTextColor(titleColor);
-        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         toggle.setPadding(0, dp(8), 0, 0);
         toggle.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, key, checked ? "1" : "0"));
         return toggle;
@@ -3120,7 +3149,7 @@ public class SettingsActivity extends Activity {
     private TextView label(String text) {
         TextView view = body(text.toUpperCase());
         view.setTextColor(Look.accent);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         view.setLetterSpacing(0.08f);
         return view;
     }
@@ -3136,7 +3165,7 @@ public class SettingsActivity extends Activity {
         TextView view = new TextView(this);
         view.setText(text);
         view.setTextColor(titleColor);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp + 2);
         if (bold) {
             view.setTypeface(Typeface.DEFAULT_BOLD);
         }
@@ -3182,7 +3211,7 @@ public class SettingsActivity extends Activity {
         TextView view = new TextView(this);
         view.setText(text);
         view.setTextColor(bodyColor);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         return view;
     }
 
@@ -3239,7 +3268,7 @@ public class SettingsActivity extends Activity {
         button.setText(text);
         button.setAllCaps(false);
         button.setTextColor(textColor);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         button.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(fill);
@@ -3312,9 +3341,16 @@ public class SettingsActivity extends Activity {
         card.addView(flagSwitch("ticker_app", "Тикер"), topGap());
         card.addView(flagSwitch("ticker_note", "Уведомление под именем"), topGap());
         card.addView(flagSwitch("ticker_music", "Музыка под именем"), topGap());
-        card.addView(devSwitch("qs_avatar_power", "Долгое нажатие на аватар: меню питания", "0"));
-        card.addView(body("В раскрытой шторке удержание аватара пользователя ничего не делает. Включено — открывает меню питания. Обычный тап не меняется. Нужна галочка LSPosed на Интерфейс и кнопка «Интерфейс». Если аватар на этой сборке называется иначе, жест не поймается: тогда в логе не будет строки «аватар шторки»."));
+        return card;
+    }
+
+    private LinearLayout avatarCard() {
+        LinearLayout card = card();
+        card.addView(label("Шторка"));
+        card.addView(title("Аватар", 20, true));
+        card.addView(body("Это не тикер. В раскрытой шторке удержание аватара пользователя ничего не делает. Включено — открывает меню питания. Обычный тап не меняется. Нужна галочка LSPosed на Интерфейс и кнопка «Интерфейс». Если аватар на этой сборке называется иначе, жест не поймается: тогда в логе не будет строки «аватар шторки»."));
         addPreview(card, "avatar");
+        card.addView(devSwitch("qs_avatar_power", "Долгое нажатие на аватар: меню питания", "0"));
         return card;
     }
 
@@ -3378,7 +3414,9 @@ public class SettingsActivity extends Activity {
         ideal.setTextColor(titleColor);
         ideal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         card.addView(ideal, topGap());
-        card.addView(body("Это значит: на карточке Gemini гасятся сам Gemini и приложение Google, пауза 2 секунды, затем открывается только Gemini. Свою строку пиши, если нужно другое приложение: слева пакет с карточки, справа через знак равенства пакеты через запятую. Своя строка заменяет встроенную только для этого пакета. com.google.android.gms не пиши, он всё равно пропускается. Для android, Интерфейса, самих Настроек и телефона кнопки нет."));
+        TextView how = body("Это значит: на карточке Gemini гасятся сам Gemini и приложение Google, пауза 2 секунды, затем открывается только Gemini. Свою строку пиши, если нужно другое приложение: слева пакет с карточки, справа через знак равенства пакеты через запятую. Своя строка заменяет встроенную только для этого пакета. com.google.android.gms не пиши, он всё равно пропускается. Для android, Интерфейса, самих Настроек и телефона кнопки нет.");
+        how.setTypeface(Typeface.defaultFromStyle(Typeface.ITALIC));
+        card.addView(how);
         card.addView(devSwitch(RestartWork.KEY_ON, "Кнопка на экране «О приложении»", "1"));
         card.addView(body("Отключить кнопку можно здесь. Уже открытую страницу приложения нужно закрыть и открыть снова."));
         card.addView(devSwitch(RestartWork.KEY_TOAST, "Тосты при перезапуске", "1"));
@@ -3423,6 +3461,7 @@ public class SettingsActivity extends Activity {
         choiceRow(card, "Что спрятать", IdleDup.KEY, "1",
                 new String[] {"0", "idle", "1"},
                 new String[] {"Ничего", "При простое", "Неактивный период (рекомендуется)"});
+        addPreview(card, "idle");
         return card;
     }
 
@@ -3437,7 +3476,7 @@ public class SettingsActivity extends Activity {
         toggle.setChecked(hide);
         toggle.setText(hide ? "Кнопка убрана" : "Кнопка на месте");
         toggle.setTextColor(titleColor);
-        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         toggle.setPadding(0, dp(8), 0, 0);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, "side_all_hide", checked ? "1" : "0");

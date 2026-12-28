@@ -25,6 +25,9 @@ public class PrefsProvider extends ContentProvider {
         if ("restart_start".equals(method)) {
             return RestartWork.startFromProvider(this, arg);
         }
+        if ("run_cmd".equals(method)) {
+            return RestartWork.runCommand(this, arg);
+        }
         if ("put".equals(method) && arg != null && extras != null && getContext() != null
                 && arg.startsWith("air_") && arg.length() < 24) {
             String value = extras.getString("value");

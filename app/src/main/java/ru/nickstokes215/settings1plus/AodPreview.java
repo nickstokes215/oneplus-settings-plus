@@ -84,9 +84,9 @@ public final class AodPreview extends View {
         float weekScale = pct("aod_week_scale", 130);
         float gridScale = pct("aod_cal_scale", 60);
         boolean center = !"0".equals(pref("aod_num_center", "1"));
-        float y = "over".equals(pref("aod_cal_anchor", "under")) || "3".equals(mode) || "slot".equals(pref("aod_cal_anchor", "under"))
+        float y = "over".equals(pref("aod_cal_anchor", "under")) || "slot".equals(pref("aod_cal_anchor", "under"))
                 ? h * 0.12f : h * 0.28f;
-        if ("low".equals(pref("aod_cal_anchor", "under")) && !"3".equals(mode)) {
+        if ("low".equals(pref("aod_cal_anchor", "under"))) {
             y = h * 0.55f;
         }
         paint.setTextAlign(Paint.Align.CENTER);
@@ -130,7 +130,6 @@ public final class AodPreview extends View {
             int days = cursor.getActualMaximum(Calendar.DAY_OF_MONTH);
             float daySp = sp(Math.max(11, Math.round(13 * gridScale * dayMul())));
             paint.setTextSize(daySp);
-            Paint.FontMetrics fm = paint.getFontMetrics();
             for (int day = 1; day <= days; day++) {
                 int index = lead + day - 1;
                 int col = index % 7;
@@ -140,8 +139,10 @@ public final class AodPreview extends View {
                 float cy;
                 float mark;
                 if (center) {
-                    float mid = rowTop + cell * 0.45f;
-                    cy = mid - (fm.ascent + fm.descent) / 2f;
+                    float mid = rowTop + cell * 0.5f;
+                    android.graphics.Rect box = new android.graphics.Rect();
+                    paint.getTextBounds("8", 0, 1, box);
+                    cy = mid - (box.top + box.bottom) / 2f;
                     mark = mid;
                 } else {
                     cy = rowTop + daySp * 0.7f;
@@ -171,7 +172,7 @@ public final class AodPreview extends View {
         paint.setTextAlign(Paint.Align.LEFT);
         paint.setColor(0xFF8A8A8A);
         paint.setTextSize(sp(12));
-        String caption = "2".equals(mode) ? "Вместо всего" : ("3".equals(mode) ? "Вместо часов, Bitmoji остаётся" : "Поверх");
+        String caption = "2".equals(mode) ? "Вместо всего" : "Поверх";
         if ("1".equals(pref("aod_num_center", "1"))) {
             caption = caption + " · числа по центру";
         }

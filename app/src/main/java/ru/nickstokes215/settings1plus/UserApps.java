@@ -78,6 +78,17 @@ public final class UserApps {
         return null;
     }
 
+    public static boolean isCmd(String pkg) {
+        return pkg != null && pkg.startsWith("cmd:");
+    }
+
+    public static String commandOf(String pkg) {
+        if (!isCmd(pkg) || pkg.length() < 5) {
+            return "";
+        }
+        return pkg.substring(4).trim();
+    }
+
     public static boolean isLink(String pkg) {
         if (pkg == null) {
             return false;

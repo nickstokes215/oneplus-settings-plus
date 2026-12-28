@@ -241,7 +241,8 @@ public final class AppRestart {
                     return;
                 }
                 String name = appName(activity, target);
-                toast(activity, "Гашу «" + name + "» и связанные пакеты.");
+                boolean show = toastWanted(activity);
+                toast(activity, show, "Закрываю «" + name + "». Если у него есть связанные приложения, они тоже погаснут.");
                 String stopped;
                 boolean stopOk;
                 try {
@@ -257,7 +258,7 @@ public final class AppRestart {
                             + (t.getMessage() == null ? "" : ": " + t.getMessage()), true);
                     return;
                 }
-                toast(activity, (stopped == null ? "Погашено." : stopped) + " Пауза 2 секунды.");
+                toast(activity, show, "«" + name + "» закрыто. Жду 2 секунды и открываю его заново.");
                 try {
                     Thread.sleep(2000L);
                 } catch (InterruptedException ignored) {
@@ -284,14 +285,14 @@ public final class AppRestart {
             }
             view.setAlpha(1f);
             view.setClickable(true);
-            if (error || toasts()) {
+            if (error || toastWanted(activity)) {
                 Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
             }
         });
     }
 
-    private static void toast(Activity activity, String text) {
-        if (!toasts()) {
+    private static void toast(Activity activity, boolean show, String text) {
+        if (!show) {
             return;
         }
         activity.runOnUiThread(() -> {
@@ -301,8 +302,16 @@ public final class AppRestart {
         });
     }
 
-    private static boolean toasts() {
-        return !"0".equals(pref(RestartWork.KEY_TOAST));
+    /** Читает тумблер в процессе модуля. Из Настроек файл настроек напрямую часто не виден, поэтому выключатель молча не срабатывал. */
+    private static boolean toastWanted(Activity activity) {
+        try {
+            Bundle flags = activity.getContentResolver().call(PREFS, "get", RestartWork.KEY_TOAST, null);
+            if (flags != null && "0".equals(flags.getString(RestartWork.KEY_TOAST))) {
+                return false;
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
     }
 
     private static String appName(Activity activity, String packageName) {

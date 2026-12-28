@@ -17,7 +17,7 @@ public final class ModuleOrderActivity extends Activity {
 
     private static final String KEY = "module_card_order";
     private static final String[] IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "dev", "desk", "pct", "sticky", "actions", "ticker", "traffic", "shade", "cast", "side", "alias", "idle", "restart", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "shade", "cast", "side", "alias", "idle", "restart", "theme", "launcher", "order"
     };
 
     private ScrollView scroll;
@@ -291,6 +291,9 @@ public final class ModuleOrderActivity extends Activity {
         if (raw.length() > 0 && raw.indexOf("restart") < 0) {
             placeAfter(order, "idle", "restart");
         }
+        if (raw.length() > 0 && raw.indexOf("avatar") < 0) {
+            placeAfter(order, "ticker", "avatar");
+        }
         return order;
     }
 
@@ -327,6 +330,7 @@ public final class ModuleOrderActivity extends Activity {
         if ("sticky".equals(id)) return "Не смахивать";
         if ("actions".equals(id)) return "Кнопки уведомлений";
         if ("ticker".equals(id)) return "Тикер";
+        if ("avatar".equals(id)) return "Аватар и питание";
         if ("traffic".equals(id)) return "Мобильный трафик";
         if ("shade".equals(id)) return "Дата в шторке";
         if ("cast".equals(id)) return "Трансляция экрана";

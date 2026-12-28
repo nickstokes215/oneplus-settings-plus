@@ -66,6 +66,8 @@ public final class ScenePreview {
     }
 
     private static String titleOf(String kind) {
+        if ("idle".equals(kind)) return "Простой приложений";
+        if ("grid".equals(kind)) return "Сетка календаря";
         if ("rings".equals(kind)) return "Кольца вокруг выреза";
         if ("seconds".equals(kind)) return "Секунды на блокировке";
         if ("desk".equals(kind)) return "Двойное нажатие";
@@ -87,6 +89,12 @@ public final class ScenePreview {
     }
 
     private static String leadOf(String kind) {
+        if ("idle".equals(kind)) {
+            return "На странице «О приложении» остаётся «Остановить работу приложения при простое». В разрешениях прячется повтор того же тумблера: «Приостановить работу в неактивный период».";
+        }
+        if ("grid".equals(kind)) {
+            return "По очереди: цифра у края, цифра в середине, рамка клетки, зазор столбцов, шапка Пн–Вс. Это схема, не сам AOD.";
+        }
         if ("rings".equals(kind)) {
             return "Голубое — пропущенный звонок, зелёное — непрочитанное SMS. Оба сразу делят кольцо пополам. На обычном экране этого нет: только пока экран погашен и значок ещё в статус-баре.";
         }
@@ -165,6 +173,8 @@ public final class ScenePreview {
             paint.setColor(0xFF101010);
             canvas.drawRect(0, 0, w, h, paint);
             if ("rings".equals(kind)) drawRings(canvas, w, h, phase);
+            else if ("idle".equals(kind)) drawIdle(canvas, w, h);
+            else if ("grid".equals(kind)) drawGrid(canvas, w, h, phase);
             else if ("seconds".equals(kind)) drawSeconds(canvas, w, h);
             else if ("desk".equals(kind)) drawDesk(canvas, w, h, phase);
             else if ("shade".equals(kind)) drawShade(canvas, w, h, phase);
@@ -182,6 +192,80 @@ public final class ScenePreview {
             else if ("avatar".equals(kind)) drawAvatar(canvas, w, h, phase);
             else if ("restart".equals(kind)) drawRestart(canvas, w, h, phase);
             postInvalidateDelayed(40L);
+        }
+
+        private void drawIdle(Canvas canvas, int w, int h) {
+            paint.setColor(0xFF1C1C1C);
+            canvas.drawRoundRect(w * 0.08f, h * 0.18f, w * 0.92f, h * 0.78f, 28, 28, paint);
+            paint.setColor(Color.WHITE);
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(h * 0.07f);
+            canvas.drawText("О приложении", w * 0.14f, h * 0.32f, paint);
+            paint.setTextSize(h * 0.055f);
+            canvas.drawText("Остановить при простое", w * 0.14f, h * 0.48f, paint);
+            paint.setColor(0xFF9A9A9A);
+            paint.setTextSize(h * 0.045f);
+            canvas.drawText("Разрешения", w * 0.14f, h * 0.62f, paint);
+            paint.setStrikeThruText(true);
+            canvas.drawText("Неактивный период", w * 0.14f, h * 0.70f, paint);
+            paint.setStrikeThruText(false);
+        }
+
+        private void drawGrid(Canvas canvas, int w, int h, float phase) {
+            int step = (int) (phase * 5f);
+            if (step > 4) {
+                step = 4;
+            }
+            String[] captions = {
+                    "цифра у верхнего края",
+                    "цифра в середине клетки",
+                    "рамка вокруг клетки",
+                    "зазор между столбцами",
+                    "шапка Пн–Вс выше и крупнее"
+            };
+            float cell = Math.min(w, h) * 0.16f;
+            float gap = step == 3 ? cell * 0.28f : 0f;
+            float left = w / 2f - (cell * 3f + gap * 2f) / 2f;
+            float headSize = step == 4 ? cell * 0.32f : cell * 0.18f;
+            float headLift = step == 4 ? cell * 0.16f : 0f;
+            float headY = h * 0.28f - headLift;
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextSize(headSize);
+            paint.setColor(0xFFB0B0B0);
+            String[] heads = {"Пн", "Вт", "Ср"};
+            for (int i = 0; i < 3; i++) {
+                canvas.drawText(heads[i], left + i * (cell + gap) + cell / 2f, headY, paint);
+            }
+            float boxTop = h * 0.34f;
+            String[] nums = {"11", "12", "13"};
+            paint.setTextSize(cell * 0.36f);
+            for (int i = 0; i < 3; i++) {
+                float cx = left + i * (cell + gap) + cell / 2f;
+                if (step >= 2 && step != 3) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(2f);
+                    paint.setColor(0x55FFFFFF);
+                    canvas.drawRect(cx - cell / 2f, boxTop, cx + cell / 2f, boxTop + cell, paint);
+                }
+                if (i == 1) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(3f);
+                    paint.setColor(0xFF3DA5FF);
+                    canvas.drawCircle(cx, boxTop + cell / 2f, cell * 0.26f, paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Color.WHITE);
+                float mid = boxTop + cell / 2f;
+                float base = boxTop + cell * 0.32f;
+                if (step > 0) {
+                    android.graphics.Rect box = new android.graphics.Rect();
+                    paint.getTextBounds("8", 0, 1, box);
+                    base = mid - (box.top + box.bottom) / 2f;
+                }
+                canvas.drawText(nums[i], cx, base, paint);
+            }
+            label(canvas, captions[step], w, h);
         }
 
         private void drawRings(Canvas canvas, int w, int h, float phase) {

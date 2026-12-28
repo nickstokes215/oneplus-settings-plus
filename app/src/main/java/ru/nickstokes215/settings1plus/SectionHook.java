@@ -1512,6 +1512,20 @@ public final class SectionHook {
         if (context == null || pkg == null || pkg.length() == 0 || UserApps.isGray(pkg)) {
             return;
         }
+        if (UserApps.isCmd(pkg)) {
+            String command = UserApps.commandOf(pkg);
+            try {
+                Bundle result = context.getContentResolver().call(
+                        Uri.parse("content://ru.nickstokes215.settings1plus.prefs"), "run_cmd", command, null);
+                String text = result == null ? "Модуль не ответил." : result.getString("message");
+                boolean ok = result != null && "1".equals(result.getString("ok"));
+                Toast.makeText(context, ok ? title + ": " + text : (text == null ? "Команда не выполнилась" : text),
+                        Toast.LENGTH_LONG).show();
+            } catch (Throwable t) {
+                Toast.makeText(context, "Команда не ушла в модуль", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
         if (UserApps.isLink(pkg)) {
             try {
                 Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(pkg.trim()));

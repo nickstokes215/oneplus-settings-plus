@@ -28,11 +28,14 @@ public class AddEntryActivity extends Activity {
     private static final String DRAFT = "draft_user_pkg";
     private EditText nameField;
     private EditText linkField;
+    private EditText cmdField;
+    private TextView cmdHint;
     private TextView pkgView;
     private Button pick;
     private Button appMode;
     private Button linkMode;
     private Button grayMode;
+    private Button cmdMode;
     private String icon;
     private String mode = "app";
 
@@ -44,6 +47,9 @@ public class AddEntryActivity extends Activity {
         String kind = getIntent().getStringExtra("kind");
         boolean folderMode = "folder".equals(kind);
         icon = IconPack.asset(folderMode ? "ic_neon_sys_folder.png" : "ic_neon_sys_apps.png");
+        if ("cmd".equals(kind)) {
+            mode = "cmd";
+        }
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Look.bg);
@@ -60,8 +66,8 @@ public class AddEntryActivity extends Activity {
         lead.setText(folderMode
                 ? "Имя и значок папки на главной Настроек. Внутри пункты добавляются через «Персонализация». После сохранения перезапусти Настройки."
                 : forSection
-                ? "Имя пункта в этом разделе. Можно открыть приложение, ссылку или оставить серую строку, которая не нажимается. После сохранения перезапусти Настройки."
-                : "Имя на главной Настроек. Можно открыть приложение, ссылку или оставить серую строку. Значок — у приложения и у ссылки. После сохранения перезапусти Настройки.");
+                ? "Имя пункта в этом разделе. Можно открыть приложение, ссылку, команду root или оставить серую строку. После сохранения перезапусти Настройки."
+                : "Имя на главной Настроек. Можно открыть приложение, ссылку, команду root или оставить серую строку. Значок — у приложения, ссылки и команды. После сохранения перезапусти Настройки.");
         lead.setTextColor(Look.body);
         lead.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         lead.setPadding(0, dp(8), 0, dp(16));
@@ -83,9 +89,11 @@ public class AddEntryActivity extends Activity {
         Button appMode = modeButton("Приложение");
         Button linkMode = modeButton("Ссылка");
         Button grayMode = modeButton("Серый");
+        Button cmdMode = modeButton("Команда");
         this.appMode = appMode;
         this.linkMode = linkMode;
         this.grayMode = grayMode;
+        this.cmdMode = cmdMode;
         appMode.setOnClickListener(v -> {
             mode = "app";
             paintMode();
@@ -98,6 +106,10 @@ public class AddEntryActivity extends Activity {
             mode = "gray";
             paintMode();
         });
+        cmdMode.setOnClickListener(v -> {
+            mode = "cmd";
+            paintMode();
+        });
         modes.addView(appMode, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         LinearLayout.LayoutParams mid = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         mid.leftMargin = dp(8);
@@ -105,6 +117,9 @@ public class AddEntryActivity extends Activity {
         LinearLayout.LayoutParams end = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         end.leftMargin = dp(8);
         modes.addView(grayMode, end);
+        LinearLayout.LayoutParams cmdLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        cmdLp.leftMargin = dp(8);
+        modes.addView(cmdMode, cmdLp);
         root.addView(modes);
 
         pick = new Button(this);
@@ -134,6 +149,25 @@ public class AddEntryActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         linkLp.topMargin = dp(12);
         root.addView(linkField, linkLp);
+
+        cmdField = new EditText(this);
+        cmdField.setHint("am start --user 0 -n пакет/активити");
+        cmdField.setHintTextColor(Look.muted);
+        cmdField.setTextColor(Look.text);
+        cmdField.setSingleLine(true);
+        cmdField.setText("am start --user 0 -n com.oplus.aod/com.oplus.aod.activity.AodHomeActivity");
+        cmdField.setPadding(dp(12), dp(10), dp(12), dp(10));
+        cmdField.setBackgroundColor(Look.card);
+        LinearLayout.LayoutParams cmdFieldLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cmdFieldLp.topMargin = dp(12);
+        root.addView(cmdField, cmdFieldLp);
+        cmdHint = new TextView(this);
+        cmdHint.setText("Пример, он уже в поле: открывает Always on Display от root. Одна строка, без ; и |. Команда уходит в модуль, Настройки сами root не получают.");
+        cmdHint.setTextColor(Look.muted);
+        cmdHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        cmdHint.setPadding(0, dp(8), 0, dp(8));
+        root.addView(cmdHint);
 
         pkgView = new TextView(this);
         pkgView.setText("Пакет не выбран");
@@ -309,9 +343,16 @@ public class AddEntryActivity extends Activity {
         if (linkField != null) {
             linkField.setVisibility("link".equals(mode) ? View.VISIBLE : View.GONE);
         }
+        if (cmdField != null) {
+            cmdField.setVisibility("cmd".equals(mode) ? View.VISIBLE : View.GONE);
+        }
+        if (cmdHint != null) {
+            cmdHint.setVisibility("cmd".equals(mode) ? View.VISIBLE : View.GONE);
+        }
         paintModeButton(appMode, "app");
         paintModeButton(linkMode, "link");
         paintModeButton(grayMode, "gray");
+        paintModeButton(cmdMode, "cmd");
     }
 
     private void paintModeButton(Button button, String value) {
@@ -324,6 +365,13 @@ public class AddEntryActivity extends Activity {
     }
 
     private String targetOf() {
+        if ("cmd".equals(mode)) {
+            String raw = cmdField == null || cmdField.getText() == null ? "" : cmdField.getText().toString().trim();
+            if (!raw.matches("^[A-Za-z0-9_./:@= \\-]{1,220}$")) {
+                return null;
+            }
+            return "cmd:" + raw;
+        }
         if ("gray".equals(mode)) {
             return "gray";
         }
@@ -339,6 +387,9 @@ public class AddEntryActivity extends Activity {
     }
 
     private String modeHint() {
+        if ("cmd".equals(mode)) {
+            return "Нужны название и одна команда без ; и |";
+        }
         if ("link".equals(mode)) {
             return "Нужны название и ссылка http или https";
         }

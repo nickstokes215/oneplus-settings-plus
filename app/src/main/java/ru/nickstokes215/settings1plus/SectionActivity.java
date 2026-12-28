@@ -498,6 +498,9 @@ public class SectionActivity extends Activity {
     }
 
     private String userKind(UserApps app) {
+        if (app != null && UserApps.isCmd(app.pkg)) {
+            return "Команда root";
+        }
         if (app != null && UserApps.isGray(app.pkg)) {
             return "Серый пункт";
         }
@@ -508,6 +511,9 @@ public class SectionActivity extends Activity {
     }
 
     private String userTarget(UserApps app) {
+        if (UserApps.isCmd(app.pkg)) {
+            return UserApps.commandOf(app.pkg);
+        }
         if (UserApps.isGray(app.pkg)) {
             return "Не нажимается. На телефоне строка серая.";
         }
