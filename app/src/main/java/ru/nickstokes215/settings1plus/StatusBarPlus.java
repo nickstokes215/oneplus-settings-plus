@@ -188,102 +188,301 @@ public final class StatusBarPlus {
     }
 
     private static void layoutIcons(ViewGroup group) {
-        String scaleKey = group.getClass().getName().toLowerCase(java.util.Locale.ROOT).contains("notif")
-                ? "sb_note_scale" : "sb_sys_scale";
-        float scale = pct(flag(scaleKey, "100"));
-        String twoWhat = flag("sb_two_what", "both");
-        boolean twoMaster = "1".equals(flag("sb_two", "0"));
-        boolean notif = scaleKey.equals("sb_note_scale");
-        boolean two = twoMaster && (notif ? !"icons".equals(twoWhat) : !"notes".equals(twoWhat));
-        int gap = gapOf(notif ? "sb_note_gap" : "sb_sys_gap");
-        boolean keep = !"0".equals(flag("sb_keep_ends", "1"));
+        boolean notif = group.getClass().getName().toLowerCase(java.util.Locale.ROOT).contains("notif");
+        if (notif) {
+            layoutNotes(group);
+        } else {
+            layoutSys(group);
+        }
+    }
+
+    /** Уведомления рисуются целиком. Точка остаётся только когда ряд уже некуда растить. */
+    private static void layoutNotes(ViewGroup group) {
+        openLimit(group);
         silence(group);
+        unclip(group);
+        boolean two = "1".equals(flag("sb_two", "0")) && !"icons".equals(flag("sb_two_what", "both"));
+        float scale = pct(flag("sb_note_scale", "100"));
+        int gap = gapOf("sb_note_gap");
+        int extraX = num(flag("sb_note_dx", "0"), 0, -220, 160);
+        int extraY = num(flag("sb_note_dy", "0"), 0, -80, 80);
+        int vgap = num(flag("sb_note_vgap", "8"), 8, -24, 72);
         shiftBar(group, num(flag("sb_shift_y", "0"), 0, -60, 60));
-        group.setClipChildren(false);
-        group.setClipToPadding(false);
-        java.util.ArrayList<View> top = new java.util.ArrayList<View>();
-        java.util.ArrayList<View> bottom = new java.util.ArrayList<View>();
-        int shown = 0;
+        java.util.ArrayList<View> icons = new java.util.ArrayList<View>();
+        View dot = null;
         for (int i = 0; i < group.getChildCount(); i++) {
-            if (group.getChildAt(i).getVisibility() == View.VISIBLE) {
-                shown++;
+            View child = group.getChildAt(i);
+            if (child.getVisibility() == View.GONE && !isIcon(child)) {
+                continue;
+            }
+            String slot = slotOf(child);
+            if (slot.contains("clock") || slot.contains("battery")) {
+                continue;
+            }
+            if (isOverflow(slot)) {
+                dot = child;
+                continue;
+            }
+            if (!isIcon(child) && child.getWidth() < 2 && child.getHeight() < 2) {
+                continue;
+            }
+            icons.add(child);
+        }
+        int natural = 0;
+        for (int i = 0; i < icons.size(); i++) {
+            View child = icons.get(i);
+            natural = Math.max(natural, Math.max(child.getWidth(), child.getHeight()));
+        }
+        if (natural < dp(group, 8)) {
+            natural = dp(group, 16);
+        }
+        int icon = Math.max(dp(group, 10), Math.round(natural * scale));
+        int step = Math.max(dp(group, 8), icon + dp(group, gap));
+        int room = roomWidth(group);
+        int per = Math.max(1, room / step);
+        int rows = two ? 2 : 1;
+        int capacity = per * rows;
+        int show = Math.min(icons.size(), capacity);
+        boolean needDot = icons.size() > capacity;
+        for (int i = 0; i < icons.size(); i++) {
+            if (i < show) {
+                showState(icons.get(i), 0);
+            } else if (needDot && dot == null && i == show) {
+                showState(icons.get(i), 1);
+            } else {
+                showState(icons.get(i), 2);
             }
         }
-        int half = Math.max(1, (shown + 1) / 2);
+        if (dot != null) {
+            dot.setVisibility(needDot ? View.VISIBLE : View.GONE);
+        }
+        boolean odd = "odd".equals(flag("sb_note_order", "seq"));
+        float rowH = Math.max(icon, dp(group, 12));
+        float split = two ? Math.max(0, dp(group, vgap)) : 0f;
+        if (two) {
+            fitBar(group, Math.round(rowH * 2f + split + dp(group, 4)));
+        }
+        float start = dp(group, extraX);
+        if ("left".equals(flag("sb_pin_note", ""))) {
+            View bar = statusBarOf(group);
+            int fix = num(flag("sb_fix_note_x", "0"), 0, -180, 220);
+            if (bar != null) {
+                int[] groupAt = new int[2];
+                int[] barAt = new int[2];
+                group.getLocationOnScreen(groupAt);
+                bar.getLocationOnScreen(barAt);
+                start = barAt[0] - groupAt[0] + dp(group, fix);
+            }
+        }
+        int colCount = two && !odd ? Math.max(1, (show + 1) / 2) : per;
+        for (int i = 0; i < show; i++) {
+            int row;
+            int col;
+            if (!two) {
+                row = 0;
+                col = i;
+            } else if (odd) {
+                row = i % 2;
+                col = i / 2;
+            } else if ("2".equals(flag("sb_row_note", ""))) {
+                row = 1;
+                col = i;
+            } else if ("1".equals(flag("sb_row_note", ""))) {
+                row = 0;
+                col = i;
+            } else {
+                row = i < colCount ? 0 : 1;
+                col = row == 0 ? i : i - colCount;
+            }
+            float x = start + col * step;
+            float y = dp(group, extraY) + (row == 0 ? 0f : rowH + split);
+            lay(icons.get(i), scale, x - icons.get(i).getLeft(), y - icons.get(i).getTop());
+        }
+        if (needDot && dot != null) {
+            int col = two ? Math.min(per - 1, show) : show;
+            float x = start + col * step;
+            float y = dp(group, extraY) + (two ? rowH + split : 0f);
+            dot.setTranslationX(x - dot.getLeft());
+            dot.setTranslationY(y - dot.getTop());
+        }
+    }
+
+    /** Индикаторы не трогаем, пока пользователь сам не сдвинул шкалу или не включил две строки. */
+    private static void layoutSys(ViewGroup group) {
+        boolean two = "1".equals(flag("sb_two", "0")) && !"notes".equals(flag("sb_two_what", "both"));
+        float scale = pct(flag("sb_sys_scale", "100"));
+        int gap = gapOf("sb_sys_gap");
+        int dx = num(flag("sb_sys_dx", "0"), 0, -160, 160);
+        int dy = num(flag("sb_sys_dy", "0"), 0, -80, 80);
+        int shift = num(flag("sb_shift_y", "0"), 0, -60, 60);
+        if (!two && Math.abs(scale - 1f) < 0.01f && gap == 0 && dx == 0 && dy == 0 && shift == 0) {
+            return;
+        }
+        silence(group);
+        unclip(group);
+        if (shift != 0 || two) {
+            shiftBar(group, shift);
+        }
+        if (!two && Math.abs(scale - 1f) < 0.01f && gap == 0 && dx == 0 && dy == 0) {
+            return;
+        }
         int seen = 0;
+        float rowH = Math.max(dp(group, 12), group.getHeight() / (two ? 2f : 1f));
+        if (two) {
+            int vgap = num(flag("sb_sys_vgap", "8"), 8, -24, 72);
+            fitBar(group, Math.round(rowH * 2f + Math.max(0, dp(group, vgap)) + dp(group, 4)));
+            rowH = Math.max(dp(group, 12), (group.getHeight() - Math.max(0, dp(group, vgap))) / 2f);
+        }
+        int vgap = num(flag("sb_sys_vgap", "8"), 8, -24, 72);
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
             if (child.getVisibility() != View.VISIBLE) {
                 continue;
             }
             String slot = slotOf(child);
-            if (keep && (slot.contains("clock") || slot.contains("battery"))) {
+            if (!"0".equals(flag("sb_keep_ends", "1")) && (slot.contains("clock") || slot.contains("battery"))) {
                 child.setScaleX(1f);
                 child.setScaleY(1f);
-                seen++;
                 continue;
             }
-            if (!two || group.getHeight() < 8 || group.getWidth() < 8) {
-                child.setScaleX(scale);
-                child.setScaleY(scale);
-                int nudge = num(flag(notif ? "sb_note_dx" : "sb_sys_dx", "0"), 0, -220, 160);
-                int lift = num(flag(notif ? "sb_note_dy" : "sb_sys_dy", "0"), 0, -80, 80);
-                child.setTranslationX(child.getTranslationX() + dp(group, nudge) + seen * dp(group, gap));
-                child.setTranslationY(child.getTranslationY() + dp(group, lift));
-                if (child instanceof ImageView) {
-                    gps((ImageView) child);
-                }
-                seen++;
-                continue;
-            }
-            String forced = flag("sb_row_note", "");
-            boolean noteFree = !("1".equals(forced) || "2".equals(forced) || "x".equals(forced));
-            String row;
-            if (notif && noteFree) {
-                boolean upper = "odd".equals(flag("sb_note_order", "seq")) ? seen % 2 == 0 : seen < half;
-                row = upper ? "1" : "2";
-            } else {
-                row = rowOf(slot, seen < half);
-            }
+            float systemX = child.getTranslationX();
+            String row = two ? rowOf(slot, seen % 2 == 0) : "";
             if ("x".equals(row)) {
                 spanOne(child, group, rowKey(slot));
                 seen++;
                 continue;
             }
-            if ("2".equals(row)) {
-                bottom.add(child);
+            float y = child.getTranslationY();
+            if (two) {
+                boolean lower = "2".equals(row) || (!"1".equals(row) && !"2".equals(row) && seen % 2 == 1);
+                y = (lower ? rowH + Math.max(0, dp(group, vgap)) : 0f) - child.getTop() + dp(group, dy);
             } else {
-                top.add(child);
+                y = y + dp(group, dy);
+            }
+            child.setScaleX(scale);
+            child.setScaleY(scale);
+            child.setTranslationX(systemX + dp(group, dx) + seen * dp(group, gap));
+            child.setTranslationY(y);
+            child.setTag(0x51a71071, "1");
+            if (child instanceof ImageView) {
+                gps((ImageView) child);
             }
             seen++;
         }
-        if (!two || group.getHeight() < 8 || group.getWidth() < 8) {
-            if (!two) {
-                fitBar(group, 0);
+    }
+
+    private static void openLimit(ViewGroup group) {
+        String[] ints = {"mMaxIcons", "mMaxStaticIcons", "mMaxIconsOnLockscreen", "mMaxIconsOnAod"};
+        Class<?> type = group.getClass();
+        while (type != null && type != Object.class) {
+            java.lang.reflect.Field[] fields = type.getDeclaredFields();
+            for (int i = 0; i < fields.length; i++) {
+                String name = fields[i].getName();
+                try {
+                    fields[i].setAccessible(true);
+                    if (fields[i].getType() == boolean.class && (name.contains("ShowAll") || name.contains("showAll"))) {
+                        fields[i].setBoolean(group, true);
+                    }
+                    if (fields[i].getType() == int.class) {
+                        for (int j = 0; j < ints.length; j++) {
+                            if (ints[j].equals(name) && fields[i].getInt(group) < 24) {
+                                fields[i].setInt(group, 24);
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            type = type.getSuperclass();
+        }
+    }
+
+    private static boolean isIcon(View child) {
+        String name = child.getClass().getName();
+        return name.contains("StatusBarIcon") || name.contains("NotificationIcon");
+    }
+
+    private static boolean isOverflow(String slot) {
+        return slot.contains("overflow") || slot.contains("moreicon") || slot.contains("more_icon");
+    }
+
+    private static void showState(View child, int state) {
+        Object mark = child.getTag(0x51a71074);
+        if (mark instanceof Integer && ((Integer) mark).intValue() == state) {
+            if (state == 0) {
+                child.setVisibility(View.VISIBLE);
+                child.setAlpha(1f);
             }
             return;
         }
-        float natural = 0f;
-        for (int i = 0; i < top.size(); i++) {
-            natural = Math.max(natural, Math.max(top.get(i).getWidth(), top.get(i).getHeight()));
+        child.setTag(0x51a71074, Integer.valueOf(state));
+        try {
+            try {
+                XposedHelpers.callMethod(child, "setVisibleState", Integer.valueOf(state), Boolean.FALSE);
+            } catch (Throwable second) {
+                XposedHelpers.callMethod(child, "setVisibleState", Integer.valueOf(state));
+            }
+        } catch (Throwable ignored) {
         }
-        for (int i = 0; i < bottom.size(); i++) {
-            natural = Math.max(natural, Math.max(bottom.get(i).getWidth(), bottom.get(i).getHeight()));
+        if (state == 0) {
+            child.setVisibility(View.VISIBLE);
+            child.setAlpha(1f);
+        } else if (state == 2) {
+            child.setVisibility(View.INVISIBLE);
         }
-        if (natural < 1f) {
-            natural = dp(group, 16);
+    }
+
+    private static int roomWidth(ViewGroup group) {
+        View bar = statusBarOf(group);
+        if (bar == null) {
+            return Math.max(group.getWidth(), dp(group, 160));
         }
-        float icon = natural * scale;
-        float rowH = Math.max(icon, dp(group, 12));
-        int vgap = num(flag(notif ? "sb_note_vgap" : "sb_sys_vgap", "8"), 8, -24, 72);
-        float split = dp(group, vgap);
-        fitBar(group, Math.round(rowH * 2f + Math.max(0f, split) + dp(group, 4)));
-        int extraX = num(flag(notif ? "sb_note_dx" : "sb_sys_dx", "0"), 0, -220, 160);
-        int extraY = num(flag(notif ? "sb_note_dy" : "sb_sys_dy", "0"), 0, -80, 80);
-        sortIcons(top);
-        sortIcons(bottom);
-        placeRow(top, group, 0f, rowH, scale, icon, notif, gap, extraX, extraY - vgap / 2);
-        placeRow(bottom, group, rowH + Math.max(0f, split), rowH, scale, icon, notif, gap, extraX, extraY + vgap / 2);
+        int[] groupAt = new int[2];
+        int[] barAt = new int[2];
+        group.getLocationOnScreen(groupAt);
+        bar.getLocationOnScreen(barAt);
+        int limit = barAt[0] + bar.getWidth() - groupAt[0] - dp(group, 8);
+        View sys = findSys(bar, 0);
+        if (sys != null && sys != group) {
+            int[] sysAt = new int[2];
+            sys.getLocationOnScreen(sysAt);
+            if (sysAt[0] > groupAt[0] + dp(group, 24)) {
+                limit = sysAt[0] - groupAt[0] - dp(group, 6);
+            }
+        }
+        return Math.max(group.getWidth(), limit);
+    }
+
+    private static View findSys(View view, int depth) {
+        if (view == null || depth > 8) {
+            return null;
+        }
+        String name = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        if (name.contains("statusicon") && !name.contains("notif")) {
+            return view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup parent = (ViewGroup) view;
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                View found = findSys(parent.getChildAt(i), depth + 1);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void unclip(View from) {
+        View cur = from;
+        for (int i = 0; i < 6 && cur != null; i++) {
+            if (cur instanceof ViewGroup) {
+                ((ViewGroup) cur).setClipChildren(false);
+                ((ViewGroup) cur).setClipToPadding(false);
+            }
+            Object parent = cur.getParent();
+            cur = parent instanceof View ? (View) parent : null;
+        }
     }
 
     /** Исключение: знак на всю высоту полосы, со своими сдвигами и размером. */

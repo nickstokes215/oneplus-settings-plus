@@ -973,6 +973,10 @@ public class SettingsActivity extends Activity {
         Button wipe = button("Сбросить все шкалы", Look.text, Look.chip);
         wipe.setOnClickListener(v -> confirmScales());
         card.addView(wipe, topGap());
+        Button stock = button("Вернуть полосу как в системе", Look.text, Look.chip);
+        stock.setOnClickListener(v -> confirmStock());
+        card.addView(stock, topGap());
+        card.addView(body("«Как в системе» выключает две строки, забывает ряды и закреп и больше не двигает индикаторы. Пока шкалы индикаторов на нуле и две строки выключены, модуль их не трогает. Уведомления при этом всё равно рисуются значками, а не точкой. Точка появляется только когда они уже не входят даже во второй ряд."));
         card.addView(devSwitch("sb_two", "Две строки", "0"));
         choiceRow(card, "Что в две строки", "sb_two_what", "both",
                 new String[]{"both", "notes", "icons"},
@@ -1320,6 +1324,46 @@ public class SettingsActivity extends Activity {
                     };
                     for (int i = 0; i < back.length; i++) {
                         TargetStore.put(this, back[i][0], back[i][1]);
+                    }
+                    try {
+                        PrefsBus.send(this);
+                    } catch (Throwable ignored) {
+                    }
+                    recreate();
+                })
+                .show();
+    }
+
+    private void confirmStock() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Вернуть полосу как в системе?")
+                .setMessage("Две строки выключатся. Ряды, закреп и сдвиги индикаторов сотрутся. Индикаторы снова встанут так, как их ставит прошивка.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Вернуть", (dialog, which) -> {
+                    String[] keys = {
+                            "sb_two", "sb_note_scale", "sb_note_gap", "sb_note_dx", "sb_note_dy", "sb_note_vgap",
+                            "sb_sys_scale", "sb_sys_gap", "sb_sys_dx", "sb_sys_dy", "sb_sys_vgap", "sb_shift_y",
+                            "sb_icon_order", "sb_row_note", "sb_pin_note", "sb_fix_note_x"
+                    };
+                    String[] values = {
+                            "0", "100", "0", "0", "0", "8",
+                            "100", "0", "0", "0", "8", "0",
+                            "", "", "", "0"
+                    };
+                    for (int i = 0; i < keys.length; i++) {
+                        TargetStore.put(this, keys[i], values[i]);
+                    }
+                    String[] ids = {
+                            "wifi", "mobile", "gps", "bt", "alarm", "plane", "volte", "vowifi", "mute",
+                            "nfc", "headset", "saver", "perf", "dnd", "vpn", "speed", "other"
+                    };
+                    for (int i = 0; i < ids.length; i++) {
+                        TargetStore.put(this, "sb_row_" + ids[i], "");
+                        TargetStore.put(this, "sb_pin_" + ids[i], "");
+                        TargetStore.put(this, "sb_fix_" + ids[i] + "_x", "0");
+                        TargetStore.put(this, "sb_ex_" + ids[i] + "_x", "0");
+                        TargetStore.put(this, "sb_ex_" + ids[i] + "_y", "0");
+                        TargetStore.put(this, "sb_ex_" + ids[i] + "_s", "100");
                     }
                     try {
                         PrefsBus.send(this);
