@@ -280,6 +280,7 @@ public final class NavKeys {
         homeLast = now;
         homeVia = via;
         homeTaps++;
+        buzzHome();
         final int token = ++homeToken;
         MAIN.postDelayed(new Runnable() {
             @Override
@@ -296,6 +297,21 @@ public final class NavKeys {
                 replayHome();
             }
         }, 320L);
+    }
+
+    /** Обычное нажатие «Домой», пока для двойного тапа выбрано своё действие. Системный щелчок мы в этот момент съедаем. */
+    private static void buzzHome() {
+        Context ctx = homeView != null ? homeView.getContext() : null;
+        if (ctx == null) {
+            try {
+                ctx = (Context) Class.forName("android.app.ActivityThread")
+                        .getMethod("currentApplication").invoke(null);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (ctx != null) {
+            buzz(ctx);
+        }
     }
 
     private static void replayHome() {

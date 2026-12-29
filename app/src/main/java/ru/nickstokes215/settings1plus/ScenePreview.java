@@ -172,7 +172,7 @@ public final class ScenePreview {
         if ("aodnotes".equals(kind)) return "На погашенном экране модуль рисует свой ряд значков поверх системного. Это дополнительный слой, не замена штатной полосы.";
         if ("status".equals(kind)) return "Значки полосы крупнее или мельче, в одну или две строки. Сбоку можно поставить оператора, сеть и градусы.";
         if ("nav".equals(kind)) return "Удержание «Недавние» и двойной тап «Домой». Пока выбрано «Ничего», кнопки системные.";
-        if ("lock".equals(kind)) return "Календарь месяца: название, дни недели, числа, сегодняшний день. Место можно задать или менять каждый показ.";
+        if ("lock".equals(kind)) return "Календарь месяца на выбранном месте. Сам по экрану не ездит.";
         return "Схема того, что делает этот пункт. Это не скриншот системы.";
     }
 
@@ -400,7 +400,7 @@ public final class ScenePreview {
                 }
                 canvas.drawText(Integer.toString(day), cx, cy + cell * 0.14f, paint);
             }
-            label(canvas, wander ? "каждый показ в новом месте" : "календарь месяца", w, h);
+            label(canvas, wander ? "сдвиг места" : "календарь на месте", w, h);
         }
 
         private void drawSystem(Canvas canvas, int w, int h, float phase) {

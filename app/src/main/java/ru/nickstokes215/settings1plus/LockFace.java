@@ -131,8 +131,6 @@ public final class LockFace {
         }
     }
 
-    private static long wanderAt;
-
     private static void ensureWifi(ViewGroup group, String place) {
         ViewGroup host = group;
         if ("under".equals(place) || "top".equals(place)) {
@@ -229,82 +227,61 @@ public final class LockFace {
             lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
             lp.bottomMargin = dp(host, 72);
             host.addView(view, lp);
-            view.setOnTouchListener(new View.OnTouchListener() {
-                float dx;
-                float dy;
-                @Override
-                public boolean onTouch(View v, android.view.MotionEvent event) {
-                    if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
-                        dx = event.getRawX() - v.getX();
-                        dy = event.getRawY() - v.getY();
-                        return true;
-                    }
-                    if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
-                        v.setX(event.getRawX() - dx);
-                        v.setY(event.getRawY() - dy);
-                        return true;
-                    }
-                    if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
-                        v.getContext().getSharedPreferences("settings_plus_lock", 0)
-                                .edit()
-                                .putFloat("x", v.getX())
-                                .putFloat("y", v.getY())
-                                .apply();
-                        return true;
-                    }
-                    return false;
-                }
-            });
         }
-        try {
-            android.content.SharedPreferences sp = view.getContext().getSharedPreferences("settings_plus_lock", 0);
-            boolean wander = "1".equals(flag("lock_cal_wander", "0"));
-            if (wander) {
-                long now = android.os.SystemClock.elapsedRealtime();
-                if (now - wanderAt > 50000L) {
-                    wanderAt = now;
-                    int sw = host.getWidth() > 0 ? host.getWidth() : host.getResources().getDisplayMetrics().widthPixels;
-                    int sh = host.getHeight() > 0 ? host.getHeight() : host.getResources().getDisplayMetrics().heightPixels;
-                    int vw = Math.max(view.getWidth(), dp(host, 120));
-                    int vh = Math.max(view.getHeight(), dp(host, 110));
-                    float maxX = Math.max(dp(host, 8), sw - vw - dp(host, 8));
-                    float minY = dp(host, 56);
-                    float maxY = Math.max(minY + dp(host, 8), sh - vh - dp(host, 72));
-                    view.setX(dp(host, 8) + (float) (Math.random() * (maxX - dp(host, 8))));
-                    view.setY(minY + (float) (Math.random() * (maxY - minY)));
-                }
-            } else if (sp.contains("x")) {
-                view.setX(sp.getFloat("x", view.getX()));
-                view.setY(sp.getFloat("y", view.getY()));
-            } else {
-                placeCal(host, view);
-            }
-        } catch (Throwable ignored) {
-        }
+        view.setOnTouchListener(null);
+        view.setTranslationX(0f);
+        view.setTranslationY(0f);
+        pinCal(view);
         view.invalidate();
     }
 
-    private static void placeCal(View host, View view) {
+    /** Место задаётся гравитацией и отступами. Пальцем блок не ездит и сам никуда не прыгает. */
+    private static void pinCal(View view) {
         String anchor = flag("lock_cal_anchor", "bottom");
         int dx = num(flag("lock_cal_dx", "0"), 0, -80, 80);
         int dy = num(flag("lock_cal_dy", "0"), 0, -80, 80);
-        int sw = host.getWidth() > 0 ? host.getWidth() : host.getResources().getDisplayMetrics().widthPixels;
-        int sh = host.getHeight() > 0 ? host.getHeight() : host.getResources().getDisplayMetrics().heightPixels;
-        int vw = Math.max(view.getWidth(), dp(host, 120));
-        int vh = Math.max(view.getHeight(), dp(host, 110));
-        float x = (sw - vw) / 2f + dp(host, dx);
-        float y = sh - vh - dp(host, 72) + dp(host, dy);
+        int gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        int top = 0;
+        int bottom = dp(view, 72);
+        int start = dp(view, 16);
+        int end = dp(view, 16);
         if ("top".equals(anchor)) {
-            y = dp(host, 64) + dp(host, dy);
+            gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            top = dp(view, 64);
+            bottom = 0;
         } else if ("middle".equals(anchor)) {
-            y = (sh - vh) / 2f + dp(host, dy);
+            gravity = Gravity.CENTER;
+            top = 0;
+            bottom = 0;
         } else if ("left".equals(anchor)) {
-            x = dp(host, 16) + dp(host, dx);
+            gravity = Gravity.CENTER_VERTICAL | Gravity.START;
+            top = 0;
+            bottom = 0;
         } else if ("right".equals(anchor)) {
-            x = sw - vw - dp(host, 16) + dp(host, dx);
+            gravity = Gravity.CENTER_VERTICAL | Gravity.END;
+            top = 0;
+            bottom = 0;
         }
-        view.setX(Math.max(0f, x));
-        view.setY(Math.max(0f, y));
+        if (dx > 0) {
+            start += dp(view, dx);
+        } else if (dx < 0) {
+            end += dp(view, -dx);
+        }
+        if (dy > 0) {
+            bottom += dp(view, dy);
+            top = Math.max(0, top - dp(view, dy));
+        } else if (dy < 0) {
+            top += dp(view, -dy);
+            bottom = Math.max(0, bottom - dp(view, -dy));
+        }
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = gravity;
+        lp.topMargin = top;
+        lp.bottomMargin = bottom;
+        lp.leftMargin = start;
+        lp.rightMargin = end;
+        view.setLayoutParams(lp);
     }
 
     private static View findCarrier(ViewGroup group) {
