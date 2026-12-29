@@ -73,6 +73,30 @@ public final class StatusBarPlus {
         }
         hookIconState(loader, "com.android.systemui.statusbar.StatusBarIconView");
         hookIconState(loader, "com.oplus.systemui.statusbar.phone.OplusStatusBarIconView");
+        XposedBridge.hookAllMethods(ViewGroup.class, "onLayout", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (laying || !(param.thisObject instanceof ViewGroup)) {
+                    return;
+                }
+                String name = param.thisObject.getClass().getName();
+                if (!name.contains("NotificationIcon")) {
+                    return;
+                }
+                String low = name.toLowerCase(java.util.Locale.ROOT);
+                if (low.contains("shade") || low.contains("aod") || low.contains("stack")) {
+                    return;
+                }
+                laying = true;
+                try {
+                    layoutNotes((ViewGroup) param.thisObject);
+                } catch (Throwable ignored) {
+                } finally {
+                    laying = false;
+                }
+            }
+        });
+        hookMaxCount();
         String[] shades = {
                 "com.android.systemui.shade.NotificationsQuickSettingsContainer",
                 "com.oplus.systemui.qs.OplusQSContainerImpl",
@@ -124,6 +148,13 @@ public final class StatusBarPlus {
             MAIN.postDelayed(this, 400L);
             try {
                 VpnToast.tick(frontContext());
+            } catch (Throwable ignored) {
+            }
+            try {
+                View bar = lastBar == null ? null : lastBar.get();
+                if (bar != null) {
+                    ringer(bar);
+                }
             } catch (Throwable ignored) {
             }
         }
@@ -213,8 +244,13 @@ public final class StatusBarPlus {
         }
     }
 
+    private static java.lang.ref.WeakReference<View> lastBar;
+
     /** Уведомления рисуются целиком. Точка остаётся только когда ряд уже некуда растить. */
     private static void layoutNotes(ViewGroup group) {
+        if (!"1".equals(flag("sb_notes_all", "1"))) {
+            return;
+        }
         openLimit(group);
         silence(group);
         unclip(group);
@@ -241,6 +277,15 @@ public final class StatusBarPlus {
                 continue;
             }
             icons.add(child);
+        }
+        java.util.ArrayList<View> aside = new java.util.ArrayList<View>();
+        for (int i = icons.size() - 1; i >= 0; i--) {
+            View child = icons.get(i);
+            String pin = flag("sb_pin_" + iconId(child), "");
+            if ("left".equals(pin) || "right".equals(pin) || "center".equals(pin)) {
+                aside.add(child);
+                icons.remove(i);
+            }
         }
         int natural = 0;
         for (int i = 0; i < icons.size(); i++) {
@@ -331,6 +376,9 @@ public final class StatusBarPlus {
             dot.setTranslationX(x - dot.getLeft());
             dot.setTranslationY(y - dot.getTop());
         }
+        if (!aside.isEmpty()) {
+            placeHeld(group, aside, scale);
+        }
     }
 
     /** Индикаторы в две строки встают столбцами: нижний ровно под верхним, а не сбоку. */
@@ -341,7 +389,10 @@ public final class StatusBarPlus {
         int dx = num(flag("sb_sys_dx", "0"), 0, -160, 160);
         int dy = num(flag("sb_sys_dy", "0"), 0, -80, 80);
         int shift = num(flag("sb_shift_y", "0"), 0, -60, 60);
+        trimSims(group);
+        java.util.ArrayList<View> pinned = collectHeld(group);
         if (!two && Math.abs(scale - 1f) < 0.01f && gap == 0 && dx == 0 && dy == 0 && shift == 0) {
+            placeHeld(group, pinned, 1f);
             return;
         }
         silence(group);
@@ -350,25 +401,25 @@ public final class StatusBarPlus {
             shiftBar(group, shift);
         }
         if (!two) {
-            if (Math.abs(scale - 1f) < 0.01f && gap == 0 && dx == 0 && dy == 0) {
-                return;
-            }
-            int seen = 0;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                View child = group.getChildAt(i);
-                if (child.getVisibility() != View.VISIBLE) {
-                    continue;
+            if (!(Math.abs(scale - 1f) < 0.01f && gap == 0 && dx == 0 && dy == 0)) {
+                int seen = 0;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View child = group.getChildAt(i);
+                    if (child.getVisibility() != View.VISIBLE || held(child)) {
+                        continue;
+                    }
+                    String slot = slotOf(child);
+                    if (!"0".equals(flag("sb_keep_ends", "1")) && (slot.contains("clock") || slot.contains("battery"))) {
+                        continue;
+                    }
+                    child.setScaleX(scale);
+                    child.setScaleY(scale);
+                    child.setTranslationX(dp(group, dx) + seen * dp(group, gap));
+                    child.setTranslationY(dp(group, dy));
+                    seen++;
                 }
-                String slot = slotOf(child);
-                if (!"0".equals(flag("sb_keep_ends", "1")) && (slot.contains("clock") || slot.contains("battery"))) {
-                    continue;
-                }
-                child.setScaleX(scale);
-                child.setScaleY(scale);
-                child.setTranslationX(child.getTranslationX() + dp(group, dx) + seen * dp(group, gap));
-                child.setTranslationY(child.getTranslationY() + dp(group, dy));
-                seen++;
             }
+            placeHeld(group, pinned, scale);
             return;
         }
         java.util.ArrayList<View> top = new java.util.ArrayList<View>();
@@ -376,7 +427,7 @@ public final class StatusBarPlus {
         int natural = 0;
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
-            if (child.getVisibility() != View.VISIBLE) {
+            if (child.getVisibility() != View.VISIBLE || held(child)) {
                 continue;
             }
             String slot = slotOf(child);
@@ -408,6 +459,12 @@ public final class StatusBarPlus {
         float step = Math.max(dp(group, 8), icon + dp(group, gap));
         int cols = Math.max(top.size(), bottom.size());
         float right = group.getWidth() - dp(group, 1) + dp(group, dx);
+        int rightPins = 0;
+        for (int i = 0; i < pinned.size(); i++) {
+            if ("right".equals(flag("sb_pin_" + iconId(pinned.get(i)), ""))) {
+                rightPins++;
+            }
+        }
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
             if (slotOf(child).contains("battery")) {
@@ -417,6 +474,7 @@ public final class StatusBarPlus {
                 }
             }
         }
+        right -= rightPins * step;
         float yTop = dp(group, dy);
         float yBot = rowH + split + dp(group, dy);
         for (int col = 0; col < cols; col++) {
@@ -430,6 +488,7 @@ public final class StatusBarPlus {
                 lay(child, scale, x - child.getLeft(), yBot - child.getTop());
             }
         }
+        placeHeld(group, pinned, scale);
     }
 
     private static void openLimit(ViewGroup group) {
@@ -591,7 +650,10 @@ public final class StatusBarPlus {
         child.setPivotY(child.getHeight() / 2f);
         child.setScaleX(fit);
         child.setScaleY(fit);
-        float baseX = child.getTranslationX();
+        if (!(child.getTag(0x51a71073) instanceof Float)) {
+            child.setTag(0x51a71073, Float.valueOf(child.getTranslationX()));
+        }
+        float baseX = ((Float) child.getTag(0x51a71073)).floatValue();
         float y = (group.getHeight() - child.getHeight()) / 2f - child.getTop();
         child.setTranslationX(baseX + dp(group, dx));
         child.setTranslationY(y + dp(group, dy));
@@ -887,10 +949,11 @@ public final class StatusBarPlus {
         String name = child.getClass().getName();
         CharSequence described = child.getContentDescription();
         String desc = described == null ? "" : described.toString();
-        return (slot + " " + name + " " + desc).toLowerCase(java.util.Locale.ROOT);
+        return (slot + " " + name + " " + desc + " " + pkgOf(child)).toLowerCase(java.util.Locale.ROOT);
     }
 
     private static void labels(View bar) {
+        lastBar = new java.lang.ref.WeakReference<View>(bar);
         if (!(bar instanceof ViewGroup)) {
             return;
         }
@@ -905,19 +968,11 @@ public final class StatusBarPlus {
         }
         lockClock(group, false);
         String op = "";
-        String opMode = flag("sb_op", "off");
-        if (!"off".equals(opMode)) {
-            op = operators(bar.getContext(), opMode);
-        }
         String wifi = "";
-        String wifiMode = flag("sb_wifi", "off");
-        if (!"off".equals(wifiMode)) {
-            wifi = ssid(bar.getContext());
-        }
-        String opSide = "right".equals(flag("sb_op_side", "left")) ? "right" : "left";
-        String wifiSide = "right".equals(wifiMode) ? "right" : "left";
-        String opRow = flag("sb_op_row", flag("sb_text_row", "1"));
-        String wifiRow = flag("sb_wifi_row", flag("sb_text_row", "1"));
+        String opSide = "left";
+        String wifiSide = "left";
+        String opRow = "1";
+        String wifiRow = "1";
         boolean same = opSide.equals(wifiSide) && opRow.equals(wifiRow) && op.length() > 0 && wifi.length() > 0;
         String left = "";
         String right = "";
@@ -950,6 +1005,7 @@ public final class StatusBarPlus {
         placeLine(group, WEATHER, right, "right", "1", "sb_wifi");
         placeLine(group, 0x51a71054, left2, "left", "2", "sb_op");
         placeLine(group, 0x51a71055, right2, "right", "2", "sb_wifi");
+        ringer(bar);
     }
 
     private static String pieceRow(String text, String side, String wantSide, String row, String wantRow) {
@@ -1389,5 +1445,336 @@ public final class StatusBarPlus {
 
     private static String flag(String key, String fallback) {
         return LiveFlag.get(key, fallback);
+    }
+
+    private static void hookMaxCount() {
+        try {
+            XposedBridge.hookAllMethods(android.content.res.Resources.class, "getInteger", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (!"1".equals(flag("sb_notes_all", "1"))) {
+                        return;
+                    }
+                    if (!(param.getResult() instanceof Integer) || param.args == null || param.args.length == 0) {
+                        return;
+                    }
+                    int value = ((Integer) param.getResult()).intValue();
+                    if (value <= 0 || value >= 12 || !(param.args[0] instanceof Integer)) {
+                        return;
+                    }
+                    try {
+                        String entry = ((android.content.res.Resources) param.thisObject)
+                                .getResourceEntryName(((Integer) param.args[0]).intValue());
+                        if (entry == null) {
+                            return;
+                        }
+                        String low = entry.toLowerCase(java.util.Locale.ROOT);
+                        if (low.contains("max") && (low.contains("icon") || low.contains("notif"))) {
+                            param.setResult(Integer.valueOf(16));
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        try {
+            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (!(param.getResult() instanceof Class)) {
+                        return;
+                    }
+                    Class<?> clazz = (Class<?>) param.getResult();
+                    String name = clazz.getName();
+                    if (name == null) {
+                        return;
+                    }
+                    String low = name.toLowerCase(java.util.Locale.ROOT);
+                    if (low.contains("shade") || low.contains("aod")) {
+                        return;
+                    }
+                    if (low.contains("iconmanager") || low.contains("notificationicon")) {
+                        raiseMax(clazz);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static final java.util.Set<String> MAXED = java.util.Collections.synchronizedSet(
+            new java.util.HashSet<String>());
+
+    private static void raiseMax(Class<?> clazz) {
+        if (clazz == null || !MAXED.add(clazz.getName())) {
+            return;
+        }
+        java.lang.reflect.Method[] methods;
+        try {
+            methods = clazz.getDeclaredMethods();
+        } catch (Throwable t) {
+            return;
+        }
+        for (int i = 0; i < methods.length; i++) {
+            java.lang.reflect.Method method = methods[i];
+            if (method.getReturnType() != int.class || method.getParameterTypes().length > 1) {
+                continue;
+            }
+            String low = method.getName().toLowerCase(java.util.Locale.ROOT);
+            if (!(low.contains("max") && (low.contains("icon") || low.contains("static")))) {
+                continue;
+            }
+            try {
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        if (!"1".equals(flag("sb_notes_all", "1"))) {
+                            return;
+                        }
+                        if (param.getResult() instanceof Integer) {
+                            int value = ((Integer) param.getResult()).intValue();
+                            if (value > 0 && value < 16) {
+                                param.setResult(Integer.valueOf(16));
+                            }
+                        }
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static boolean held(View child) {
+        String pin = flag("sb_pin_" + iconId(child), "");
+        return "left".equals(pin) || "right".equals(pin) || "center".equals(pin);
+    }
+
+    private static java.util.ArrayList<View> collectHeld(ViewGroup group) {
+        java.util.ArrayList<View> pinned = new java.util.ArrayList<View>();
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getVisibility() == View.VISIBLE && held(child) && isIcon(child)) {
+                pinned.add(child);
+            }
+        }
+        return pinned;
+    }
+
+    private static void placeHeld(ViewGroup group, java.util.ArrayList<View> pinned, float scale) {
+        if (pinned == null || pinned.isEmpty()) {
+            return;
+        }
+        View bar = statusBarOf(group);
+        int[] groupAt = new int[2];
+        int[] barAt = new int[2];
+        group.getLocationOnScreen(groupAt);
+        float origin = 0f;
+        float barW = group.getWidth();
+        if (bar != null && bar.getWidth() > 0) {
+            bar.getLocationOnScreen(barAt);
+            origin = barAt[0] - groupAt[0];
+            barW = bar.getWidth();
+        }
+        float rightEdge = origin + barW;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (slotOf(child).contains("battery") && child.getWidth() > 0) {
+                float edge = child.getLeft() + child.getTranslationX();
+                if (edge > origin + dp(group, 40)) {
+                    rightEdge = Math.min(rightEdge, edge);
+                }
+            }
+        }
+        int rights = 0;
+        int lefts = 0;
+        for (int i = 0; i < pinned.size(); i++) {
+            View child = pinned.get(i);
+            String id = iconId(child);
+            String pin = flag("sb_pin_" + id, "");
+            float sc = scale;
+            String custom = flag("sb_ex_" + id + "_s", "");
+            if (custom.length() > 0) {
+                sc = pct(custom);
+            }
+            int dx = num(flag("sb_ex_" + id + "_x", "0"), 0, -180, 180);
+            int dy = num(flag("sb_ex_" + id + "_y", "0"), 0, -80, 80);
+            float w = Math.max(dp(group, 12), Math.max(child.getWidth(), child.getHeight()) * sc);
+            float x;
+            if ("left".equals(pin)) {
+                lefts++;
+                x = origin + dp(group, dx) + (lefts - 1) * (w + dp(group, 2));
+            } else if ("center".equals(pin)) {
+                x = origin + (barW - w) / 2f + dp(group, dx);
+            } else {
+                rights++;
+                x = rightEdge - rights * (w + dp(group, 2)) + dp(group, dx);
+            }
+            showState(child, 0);
+            lay(child, sc, x - child.getLeft(), dp(group, dy) - child.getTop());
+        }
+    }
+
+    private static void trimSims(ViewGroup group) {
+        String mode = flag("sb_sim", "both");
+        java.util.ArrayList<View> sims = new java.util.ArrayList<View>();
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            String slot = slotOf(child);
+            boolean mobile = (slot.contains("mobile") || slot.contains("signal")) && !slot.contains("wifi");
+            if (!mobile) {
+                continue;
+            }
+            if ("1".equals(String.valueOf(child.getTag(0x51a71084))) && ("both".equals(mode) || mode.length() == 0)) {
+                child.setVisibility(View.VISIBLE);
+                child.setTag(0x51a71084, null);
+            }
+            if (child.getVisibility() == View.VISIBLE || "1".equals(String.valueOf(child.getTag(0x51a71084)))) {
+                sims.add(child);
+            }
+        }
+        if (sims.size() < 2 || "both".equals(mode) || mode.length() == 0) {
+            return;
+        }
+        for (int i = 0; i < sims.size(); i++) {
+            boolean hide = ("1".equals(mode) && i > 0) || ("2".equals(mode) && i == 0);
+            View child = sims.get(i);
+            if (hide) {
+                child.setTag(0x51a71084, "1");
+                child.setVisibility(View.INVISIBLE);
+            } else if ("1".equals(String.valueOf(child.getTag(0x51a71084)))) {
+                child.setVisibility(View.VISIBLE);
+                child.setTag(0x51a71084, null);
+            }
+        }
+    }
+
+    private static String pkgOf(View child) {
+        try {
+            Object icon = XposedHelpers.callMethod(child, "getStatusBarIcon");
+            if (icon != null) {
+                Object pkg = XposedHelpers.getObjectField(icon, "pkg");
+                if (pkg != null) {
+                    return pkg.toString().toLowerCase(java.util.Locale.ROOT);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private static void ringer(View bar) {
+        if (!(bar instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup group = (ViewGroup) bar;
+        ImageView mark = null;
+        View found = group.findViewById(0x51a71081);
+        if (found instanceof ImageView) {
+            mark = (ImageView) found;
+        }
+        boolean on = "1".equals(flag("sb_ringer", "0"));
+        int mode = 2;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) bar.getContext()
+                    .getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                mode = am.getRingerMode();
+            }
+        } catch (Throwable ignored) {
+        }
+        boolean bell = "1".equals(flag("sb_ringer_bell", "0"));
+        boolean show = on && (mode != 2 || bell);
+        muteSystem(group, show);
+        if (!show) {
+            if (mark != null) {
+                mark.setVisibility(View.GONE);
+            }
+            return;
+        }
+        if (mark == null) {
+            mark = new ImageView(bar.getContext());
+            mark.setId(0x51a71081);
+            group.addView(mark, new ViewGroup.LayoutParams(dp(bar, 18), dp(bar, 18)));
+        }
+        mark.setVisibility(View.VISIBLE);
+        mark.setImageDrawable(new BitmapDrawable(bar.getResources(), ringerBitmap(dp(bar, 18), mode)));
+        View battery = null;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child != mark && slotOf(child).contains("battery") && child.getWidth() > 0) {
+                battery = child;
+                break;
+            }
+        }
+        int dx = num(flag("sb_ringer_dx", "0"), 0, -160, 80);
+        int dy = num(flag("sb_ringer_dy", "0"), 0, -40, 40);
+        float x = battery == null ? group.getWidth() - dp(bar, 78) : battery.getX() - dp(bar, 22);
+        float y = battery == null ? dp(bar, 4) : battery.getY();
+        mark.setX(x + dp(bar, dx));
+        mark.setY(y + dp(bar, dy));
+    }
+
+    private static void muteSystem(View view, boolean hide, int depth) {
+        if (view == null || depth > 8 || view.getId() == 0x51a71081) {
+            return;
+        }
+        String slot = "";
+        try {
+            slot = slotOf(view);
+        } catch (Throwable ignored) {
+        }
+        if (slot.contains("mute") || slot.contains("silent") || slot.contains("volume") || slot.contains("ringer")) {
+            if (hide) {
+                if (!"1".equals(String.valueOf(view.getTag(0x51a71085)))) {
+                    view.setTag(0x51a71086, Float.valueOf(view.getAlpha()));
+                    view.setTag(0x51a71085, "1");
+                }
+                view.setAlpha(0f);
+            } else if ("1".equals(String.valueOf(view.getTag(0x51a71085)))) {
+                float alpha = view.getTag(0x51a71086) instanceof Float
+                        ? ((Float) view.getTag(0x51a71086)).floatValue() : 1f;
+                view.setAlpha(alpha);
+                view.setTag(0x51a71085, null);
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                muteSystem(group.getChildAt(i), hide, depth + 1);
+            }
+        }
+    }
+
+    private static void muteSystem(View view, boolean hide) {
+        muteSystem(view, hide, 0);
+    }
+
+    private static Bitmap ringerBitmap(int size, int mode) {
+        Bitmap bitmap = Bitmap.createBitmap(Math.max(8, size), Math.max(8, size), Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(Color.WHITE);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1.5f, size * 0.08f));
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        float s = size;
+        if (mode == 1) {
+            canvas.drawLine(s * 0.28f, s * 0.35f, s * 0.28f, s * 0.65f, paint);
+            canvas.drawLine(s * 0.48f, s * 0.22f, s * 0.48f, s * 0.78f, paint);
+            canvas.drawLine(s * 0.68f, s * 0.12f, s * 0.68f, s * 0.88f, paint);
+            return bitmap;
+        }
+        canvas.drawArc(s * 0.32f, s * 0.12f, s * 0.68f, s * 0.48f, 200f, 140f, false, paint);
+        canvas.drawLine(s * 0.34f, s * 0.42f, s * 0.28f, s * 0.72f, paint);
+        canvas.drawLine(s * 0.66f, s * 0.42f, s * 0.72f, s * 0.72f, paint);
+        canvas.drawLine(s * 0.28f, s * 0.72f, s * 0.72f, s * 0.72f, paint);
+        canvas.drawLine(s * 0.42f, s * 0.72f, s * 0.42f, s * 0.84f, paint);
+        canvas.drawLine(s * 0.58f, s * 0.72f, s * 0.58f, s * 0.84f, paint);
+        canvas.drawLine(s * 0.42f, s * 0.84f, s * 0.58f, s * 0.84f, paint);
+        if (mode == 0) {
+            canvas.drawLine(s * 0.18f, s * 0.18f, s * 0.82f, s * 0.82f, paint);
+        }
+        return bitmap;
     }
 }

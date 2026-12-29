@@ -9,7 +9,13 @@ import android.util.TypedValue;
 import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.View;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.Bitmap;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -29,7 +35,7 @@ public final class StatusIconsActivity extends Activity {
     };
     private static final String[] NAMES = {
             "Уведомления", "Wi-Fi", "Сотовая сеть", "GPS", "Bluetooth", "Будильник", "Авиарежим",
-            "Голос HD", "VoWiFi", "Беззвучный", "NFC", "Наушники", "Экономия трафика",
+            "Голос HD", "VoWiFi", "Звонок / вибрация / без звука", "NFC", "Наушники", "Экономия трафика",
             "Высокая производительность", "Не беспокоить", "VPN", "Скорость сети"
     };
 
@@ -56,6 +62,7 @@ public final class StatusIconsActivity extends Activity {
         TextView lead = text("Зажми ⋮⋮ и перетащи пункт. Список остаётся на месте. «Верх» и «Низ» — два независимых ряда: нижний встаёт ровно под верхним. «Само» остаётся в верхнем ряду.", 15, Look.body);
         lead.setPadding(0, dp(8), 0, dp(8));
         root.addView(lead);
+        root.addView(text("Пункт «Уведомления» — это вся левая группа значков приложений, не одно уведомление. Отдельное приложение добавляется кнопкой внизу: поставь ему «Справа», и его значок уйдёт к индикаторам, со своими сдвигом и сбросом. Исчезнувший индикатор освобождает клетку: следующий в том же ряду встаёт на его место. «Звонок / вибрация / без звука» — одна клетка, рисунок меняется вместе с режимом, если в карточке полосы включён свой значок.", 14, Look.body));
         ArrayList<String> order = order();
         for (int i = 0; i < order.size(); i++) {
             root.addView(block(order.get(i), nameOf(order.get(i)), i, order.size()));
@@ -129,6 +136,12 @@ public final class StatusIconsActivity extends Activity {
             return true;
         });
         head.addView(handle);
+        ImageView mark = new ImageView(this);
+        mark.setImageDrawable(markOf(id));
+        int side = dp(22);
+        LinearLayout.LayoutParams markLp = new LinearLayout.LayoutParams(side, side);
+        markLp.rightMargin = dp(8);
+        head.addView(mark, markLp);
         TextView title = text(name, 17, Look.text);
         head.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         box.addView(head);
@@ -158,13 +171,29 @@ public final class StatusIconsActivity extends Activity {
         pins.addView(chip(pins, box, pinKey, "center", "Центр", pin));
         pins.addView(chip(pins, box, pinKey, "right", "Справа", pin));
         box.addView(pins);
-        if ("left".equals(pin)) {
-            box.addView(scale("Где слева, к часам и вырезу", "sb_fix_" + id + "_x", -180, 80, 0));
-        }
-        if ("x".equals(now)) {
-            box.addView(scale("Сдвиг по горизонтали", "sb_ex_" + id + "_x", -120, 120, 0));
-            box.addView(scale("Сдвиг по вертикали", "sb_ex_" + id + "_y", -60, 60, 0));
+        if ("left".equals(pin) || "right".equals(pin) || "center".equals(pin) || "x".equals(now)) {
+            box.addView(scale("Сдвиг по горизонтали", "sb_ex_" + id + "_x", -180, 180, 0));
+            box.addView(scale("Сдвиг по вертикали", "sb_ex_" + id + "_y", -80, 80, 0));
             box.addView(scale("Размер", "sb_ex_" + id + "_s", 40, 220, 100));
+            Button reset = new Button(this);
+            reset.setText("Сбросить сдвиг этого значка");
+            reset.setAllCaps(false);
+            reset.setTextColor(Look.text);
+            reset.setBackground(chipBg(Look.chip));
+            reset.setOnClickListener(v -> {
+                TargetStore.put(this, "sb_ex_" + id + "_x", "0");
+                TargetStore.put(this, "sb_ex_" + id + "_y", "0");
+                TargetStore.put(this, "sb_ex_" + id + "_s", "100");
+                TargetStore.put(this, "sb_pin_" + id, "");
+                TargetStore.put(this, "sb_row_" + id, "");
+                try {
+                    PrefsBus.send(this);
+                } catch (Throwable ignored) {
+                }
+                keepY = scroll == null ? 0 : scroll.getScrollY();
+                onResume();
+            });
+            box.addView(reset);
         }
         if (id.indexOf('_') > 0 && !builtin(id)) {
             Button drop = new Button(this);
@@ -456,10 +485,28 @@ public final class StatusIconsActivity extends Activity {
             now = max;
         }
         TextView label = text(title + ": " + now, 14, Look.body);
-        box.addView(label);
         SeekBar bar = new SeekBar(this);
         bar.setMax(Math.max(1, max - min));
         bar.setProgress(now - min);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.addView(label, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button reset = new Button(this);
+        reset.setText("Сброс");
+        reset.setAllCaps(false);
+        reset.setTextColor(Look.text);
+        reset.setBackground(chipBg(Look.chip));
+        reset.setOnClickListener(v -> {
+            TargetStore.put(this, key, String.valueOf(fallback));
+            try {
+                PrefsBus.send(this);
+            } catch (Throwable ignored) {
+            }
+            bar.setProgress(fallback - min);
+            label.setText(title + ": " + fallback);
+        });
+        head.addView(reset);
+        box.addView(head);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
@@ -491,6 +538,53 @@ public final class StatusIconsActivity extends Activity {
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         view.setTypeface(Look.face);
         return view;
+    }
+
+    private BitmapDrawable markOf(String id) {
+        int size = dp(22);
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(Color.WHITE);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1.6f, size * 0.08f));
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        float s = size;
+        String key = id == null ? "" : id;
+        if ("wifi".equals(key)) {
+            canvas.drawArc(s * 0.18f, s * 0.28f, s * 0.82f, s * 0.92f, 200f, 140f, false, paint);
+            canvas.drawArc(s * 0.32f, s * 0.46f, s * 0.68f, s * 0.82f, 200f, 140f, false, paint);
+            canvas.drawCircle(s * 0.5f, s * 0.72f, s * 0.05f, paint);
+        } else if ("mobile".equals(key)) {
+            for (int i = 0; i < 4; i++) {
+                float h = s * (0.28f + i * 0.16f);
+                canvas.drawLine(s * (0.18f + i * 0.18f), s * 0.82f, s * (0.18f + i * 0.18f), s * 0.82f - h, paint);
+            }
+        } else if ("note".equals(key) || "alarm".equals(key) || "mute".equals(key)) {
+            canvas.drawArc(s * 0.32f, s * 0.12f, s * 0.68f, s * 0.46f, 200f, 140f, false, paint);
+            canvas.drawLine(s * 0.34f, s * 0.42f, s * 0.28f, s * 0.7f, paint);
+            canvas.drawLine(s * 0.66f, s * 0.42f, s * 0.72f, s * 0.7f, paint);
+            canvas.drawLine(s * 0.28f, s * 0.7f, s * 0.72f, s * 0.7f, paint);
+        } else if ("vpn".equals(key)) {
+            canvas.drawCircle(s * 0.38f, s * 0.42f, s * 0.16f, paint);
+            canvas.drawLine(s * 0.5f, s * 0.5f, s * 0.78f, s * 0.78f, paint);
+        } else if ("bt".equals(key)) {
+            canvas.drawLine(s * 0.42f, s * 0.16f, s * 0.42f, s * 0.84f, paint);
+            canvas.drawLine(s * 0.42f, s * 0.16f, s * 0.68f, s * 0.38f, paint);
+            canvas.drawLine(s * 0.68f, s * 0.38f, s * 0.42f, s * 0.58f, paint);
+            canvas.drawLine(s * 0.42f, s * 0.42f, s * 0.68f, s * 0.62f, paint);
+            canvas.drawLine(s * 0.68f, s * 0.62f, s * 0.42f, s * 0.84f, paint);
+        } else if ("gps".equals(key)) {
+            canvas.drawCircle(s * 0.5f, s * 0.42f, s * 0.16f, paint);
+            canvas.drawLine(s * 0.5f, s * 0.58f, s * 0.5f, s * 0.84f, paint);
+        } else {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextSize(s * 0.62f);
+            paint.setTextAlign(Paint.Align.CENTER);
+            String letter = key.length() == 0 ? "?" : key.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+            canvas.drawText(letter, s * 0.5f, s * 0.72f, paint);
+        }
+        return new BitmapDrawable(getResources(), bitmap);
     }
 
     private GradientDrawable chipBg(int color) {

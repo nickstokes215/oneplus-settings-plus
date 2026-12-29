@@ -1,0 +1,91 @@
+package ru.nickstokes215.settings1plus;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+/**
+ * Маскировка VPN: Интерфейс просит, этот процесс гасит приложение и открывает клиент.
+ * Root есть у модуля, не у SystemUI.
+ */
+public final class VpnMask extends BroadcastReceiver {
+
+    public static final String ACTION = "ru.nickstokes215.settings1plus.VPN_MASK";
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (intent == null || !ACTION.equals(intent.getAction())) {
+            return;
+        }
+        final String kill = clean(intent.getStringExtra("kill"));
+        final String open = clean(intent.getStringExtra("open"));
+        if (kill.length() == 0 && open.length() == 0) {
+            return;
+        }
+        final PendingResult pending = goAsync();
+        new Thread(() -> {
+            try {
+                run(script(kill, open));
+            } finally {
+                pending.finish();
+            }
+        }, "vpn-mask").start();
+    }
+
+    private static String script(String kill, String open) {
+        StringBuilder out = new StringBuilder("set +e\n");
+        if (kill.length() > 0) {
+            out.append("am force-stop ").append(kill).append('\n');
+        }
+        if (open.length() > 0) {
+            out.append("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ")
+                    .append(open).append('\n');
+            out.append("monkey -p ").append(open)
+                    .append(" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1\n");
+        }
+        out.append("echo MASK_DONE\n");
+        return out.toString();
+    }
+
+    private static void run(String script) {
+        String[] bins = {
+                "su",
+                "/system/bin/su",
+                "/debug_ramdisk/su",
+                "/data/adb/ksu/bin/su",
+                "/data/adb/magisk/su"
+        };
+        byte[] body = (script + "exit\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        for (int i = 0; i < bins.length; i++) {
+            try {
+                Process process = new ProcessBuilder(bins[i]).redirectErrorStream(true).start();
+                process.getOutputStream().write(body);
+                process.getOutputStream().flush();
+                process.getOutputStream().close();
+                if (process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS) && process.exitValue() == 0) {
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static String clean(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String pkg = raw.trim();
+        if (pkg.length() < 3 || pkg.length() > 120 || pkg.indexOf('.') < 1) {
+            return "";
+        }
+        for (int i = 0; i < pkg.length(); i++) {
+            char c = pkg.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '.' || c == '_';
+            if (!ok) {
+                return "";
+            }
+        }
+        return pkg;
+    }
+}

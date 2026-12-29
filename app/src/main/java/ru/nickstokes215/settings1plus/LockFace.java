@@ -337,12 +337,72 @@ public final class LockFace {
                 y += oy * d;
             }
         }
+        float[] free = avoidWidget(host, view, x, y, vw, vh);
+        x = free[0];
+        y = free[1];
         int sw = host.getWidth() > 0 ? host.getWidth() : host.getResources().getDisplayMetrics().widthPixels;
         int sh = host.getHeight() > 0 ? host.getHeight() : host.getResources().getDisplayMetrics().heightPixels;
         float maxX = Math.max(0, sw - vw);
         float maxY = Math.max(0, sh - vh);
         view.setX(Math.max(0f, Math.min(maxX, x)));
         view.setY(Math.max(0f, Math.min(maxY, y)));
+    }
+
+    /** Виджет блокировки вроде погоды не должен накрываться календарём. Календарь поднимается над ним. */
+    private static float[] avoidWidget(View host, View cal, float x, float y, int vw, int vh) {
+        View widget = findWidget(host, cal);
+        if (widget == null || widget.getWidth() < dp(host, 80) || widget.getHeight() < dp(host, 48)) {
+            return new float[] {x, y};
+        }
+        int[] hostAt = new int[2];
+        int[] boxAt = new int[2];
+        host.getLocationOnScreen(hostAt);
+        widget.getLocationOnScreen(boxAt);
+        float left = boxAt[0] - hostAt[0];
+        float top = boxAt[1] - hostAt[1];
+        float right = left + widget.getWidth();
+        float bottom = top + widget.getHeight();
+        boolean hit = x < right && x + vw > left && y < bottom && y + vh > top;
+        if (!hit) {
+            return new float[] {x, y};
+        }
+        float above = top - vh - dp(host, 8);
+        if (above >= dp(host, 8)) {
+            return new float[] {x, above};
+        }
+        float side = right + dp(host, 8);
+        return new float[] {side, y};
+    }
+
+    private static View findWidget(View root, View cal) {
+        View[] best = new View[1];
+        int[] area = new int[1];
+        walkWidget(root, cal, best, area, 0);
+        return best[0];
+    }
+
+    private static void walkWidget(View view, View cal, View[] best, int[] area, int depth) {
+        if (view == null || view == cal || depth > 12) {
+            return;
+        }
+        int w = view.getWidth();
+        int h = view.getHeight();
+        int box = w * h;
+        int screenW = view.getResources().getDisplayMetrics().widthPixels;
+        int screenH = view.getResources().getDisplayMetrics().heightPixels;
+        String name = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        boolean widget = name.contains("widget") || name.contains("keyguardslice") || name.contains("smartspace");
+        boolean sized = w > screenW * 0.35f && h > dp(view, 64) && h < screenH * 0.45f && view.getY() > screenH * 0.25f;
+        if (box > area[0] && (widget || sized) && !name.contains("clock") && view.getId() != CAL) {
+            best[0] = view;
+            area[0] = box;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                walkWidget(group.getChildAt(i), cal, best, area, depth + 1);
+            }
+        }
     }
 
     private static View findLockClock(View root) {

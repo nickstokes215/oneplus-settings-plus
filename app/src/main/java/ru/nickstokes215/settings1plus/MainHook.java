@@ -209,6 +209,10 @@ IXposedHookZygoteInit {
                 NavKeys.install(loadPackageParam.classLoader);
                 LockFace.install(loadPackageParam.classLoader);
                 try {
+                    TaskReboot.install(loadPackageParam.classLoader);
+                } catch (Throwable ignored) {
+                }
+                try {
                     KillBack.installBars(loadPackageParam.classLoader);
                 } catch (Throwable ignored) {
                 }
@@ -289,6 +293,10 @@ IXposedHookZygoteInit {
                     KillBack.installBars(loadPackageParam.classLoader);
                 } catch (Throwable ignored) {
                 }
+                try {
+                    TaskReboot.install(loadPackageParam.classLoader);
+                } catch (Throwable ignored) {
+                }
             }
             if ("com.oplus.uxdesign".equals(string)) {
                 WallPaint.install(loadPackageParam.classLoader);
@@ -309,6 +317,10 @@ IXposedHookZygoteInit {
             StatusBarPlus.install(loadPackageParam.classLoader);
             NavKeys.install(loadPackageParam.classLoader);
             LockFace.install(loadPackageParam.classLoader);
+            try {
+                TaskReboot.install(loadPackageParam.classLoader);
+            } catch (Throwable ignored) {
+            }
             try {
                 KillBack.installBars(loadPackageParam.classLoader);
             } catch (Throwable ignored) {

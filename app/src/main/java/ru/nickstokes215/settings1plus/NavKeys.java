@@ -2,12 +2,16 @@ package ru.nickstokes215.settings1plus;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -43,6 +47,9 @@ public final class NavKeys {
     private static boolean recentAte;
     private static long recentLast;
     private static boolean replaying;
+    private static boolean homeDown;
+    private static boolean homeHeld;
+    private static int homeHoldToken;
 
     private static final java.util.HashSet<Class<?>> HOOKED = new java.util.HashSet<Class<?>>();
 
@@ -94,6 +101,7 @@ public final class NavKeys {
         }
         hookInject("android.hardware.input.InputManager");
         hookInject("android.hardware.input.InputManagerGlobal");
+        hookNavBars(loader);
         XposedBridge.log("SettingsPlus: кнопки навигации слушаются");
     }
 
@@ -194,6 +202,11 @@ public final class NavKeys {
         if (!(param.args[0] instanceof MotionEvent)) {
             return;
         }
+        MotionEvent event = (MotionEvent) param.args[0];
+        if (name.indexOf("NavigationBar") >= 0 && name.indexOf("Button") < 0 && samsungSwipe(view, event)) {
+            param.setResult(Boolean.TRUE);
+            return;
+        }
         int code = codeOf(view);
         if (code != RECENTS) {
             if (code == HOME) {
@@ -262,13 +275,38 @@ public final class NavKeys {
             return;
         }
         String act = flag("nav_home2", "none");
-        if ("none".equals(act) || longPress) {
+        String hold = flag("nav_home_hold", "none");
+        if ("none".equals(act) && "none".equals(hold)) {
+            return;
+        }
+        if (longPress) {
             return;
         }
         rememberInject(param);
         block(param);
+        if (action == KeyEvent.ACTION_DOWN) {
+            homeDown = true;
+            homeHeld = false;
+            final int token = ++homeHoldToken;
+            MAIN.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (token != homeHoldToken || !homeDown || "none".equals(flag("nav_home_hold", "none"))) {
+                        return;
+                    }
+                    homeHeld = true;
+                    homeTaps = 0;
+                    NavKeys.run(flag("nav_home_hold", "none"), homeView);
+                }
+            }, 450L);
+            return;
+        }
         if (action == KeyEvent.ACTION_UP) {
-            countHome("key");
+            homeDown = false;
+            homeHoldToken++;
+            if (!homeHeld && !"none".equals(act)) {
+                countHome("key");
+            }
         }
     }
 
@@ -467,6 +505,26 @@ public final class NavKeys {
         return 0;
     }
 
+    private static void circle(Context ctx) {
+        try {
+            Intent intent = new Intent();
+            intent.setComponent(new android.content.ComponentName(
+                    "com.google.android.googlequicksearchbox",
+                    "com.google.android.apps.search.omnient.OmnientActivity"));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+            return;
+        } catch (Throwable ignored) {
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_ASSIST);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: обведи и найди " + t.getClass().getSimpleName());
+        }
+    }
+
     private static void recents(Context ctx) {
         try {
             Object bar = ctx.getSystemService("statusbar");
@@ -529,6 +587,8 @@ public final class NavKeys {
                 }
             } else if ("recents".equals(act)) {
                 recents(ctx);
+            } else if ("circle".equals(act)) {
+                circle(ctx);
             } else {
                 return;
             }
@@ -610,5 +670,154 @@ public final class NavKeys {
             }
         }
         panel(ctx, true);
+    }
+
+    private static void hookNavBars(ClassLoader loader) {
+        try {
+            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    Object result = param.getResult();
+                    if (!(result instanceof Class)) {
+                        return;
+                    }
+                    Class<?> clazz = (Class<?>) result;
+                    if (!barClass(clazz.getName()) || !View.class.isAssignableFrom(clazz)) {
+                        return;
+                    }
+                    try {
+                        XposedBridge.hookAllMethods(clazz, "onLayout", new XC_MethodHook() {
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam hook) {
+                                if (hook.thisObject instanceof View) {
+                                    syncDot((View) hook.thisObject);
+                                }
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean barClass(String name) {
+        if (name == null || name.contains("Button") || name.contains("Inflater") || name.contains("Fragment")) {
+            return false;
+        }
+        return name.endsWith("NavigationBarView") || name.endsWith("NavigationBar");
+    }
+
+    /** Точка слева снизу, как на Samsung: двойной тап прячет кнопки, свайп вверх возвращает. */
+    private static void syncDot(View bar) {
+        if (!(bar instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup group = (ViewGroup) bar;
+        View dot = null;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            if ("s1p-dot".equals(group.getChildAt(i).getTag())) {
+                dot = group.getChildAt(i);
+                break;
+            }
+        }
+        boolean on = "1".equals(flag("nav_samsung", "0"));
+        if (!on) {
+            if (dot != null) {
+                group.removeView(dot);
+            }
+            if ("1".equals(String.valueOf(bar.getTag(0x51a71091)))) {
+                restoreNav(group);
+            }
+            return;
+        }
+        if (dot == null) {
+            dot = new View(bar.getContext());
+            dot.setTag("s1p-dot");
+            GradientDrawable oval = new GradientDrawable();
+            oval.setShape(GradientDrawable.OVAL);
+            oval.setColor(0xBFFFFFFF);
+            dot.setBackground(oval);
+            int size = dp(bar, 16);
+            ViewGroup.LayoutParams lp = new FrameLayout.LayoutParams(size, size, Gravity.BOTTOM | Gravity.START);
+            group.addView(dot, lp);
+            dot.setOnTouchListener(new View.OnTouchListener() {
+                private long last;
+
+                @Override
+                public boolean onTouch(View v, MotionEvent e) {
+                    if (e.getActionMasked() != MotionEvent.ACTION_UP) {
+                        return true;
+                    }
+                    long now = SystemClock.uptimeMillis();
+                    if (now - last < 280L) {
+                        last = 0L;
+                        if ("1".equals(String.valueOf(bar.getTag(0x51a71091)))) {
+                            restoreNav(group);
+                        } else {
+                            hideNav(group);
+                        }
+                    } else {
+                        last = now;
+                    }
+                    return true;
+                }
+            });
+        }
+        int size = dp(bar, 16);
+        dot.setX(dp(bar, 8));
+        float y = bar.getHeight() - size - dp(bar, 6);
+        dot.setY(y < 0f ? 0f : y);
+    }
+
+    private static boolean samsungSwipe(View bar, MotionEvent event) {
+        if (!"1".equals(flag("nav_samsung", "0")) || !(bar instanceof ViewGroup)) {
+            return false;
+        }
+        if (!"1".equals(String.valueOf(bar.getTag(0x51a71091)))) {
+            return false;
+        }
+        Object start = bar.getTag(0x51a71094);
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            bar.setTag(0x51a71094, Float.valueOf(event.getRawY()));
+            return false;
+        }
+        if (event.getActionMasked() == MotionEvent.ACTION_UP && start instanceof Float) {
+            if (((Float) start).floatValue() - event.getRawY() > dp(bar, 28)) {
+                restoreNav((ViewGroup) bar);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void hideNav(ViewGroup bar) {
+        bar.setTag(0x51a71091, "1");
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            View child = bar.getChildAt(i);
+            if ("s1p-dot".equals(child.getTag())) {
+                continue;
+            }
+            if (!(child.getTag(0x51a71092) instanceof Float)) {
+                child.setTag(0x51a71092, Float.valueOf(child.getTranslationY()));
+            }
+            child.setTranslationY(Math.max(child.getHeight(), dp(bar, 24)) + dp(bar, 8));
+        }
+    }
+
+    private static void restoreNav(ViewGroup bar) {
+        bar.setTag(0x51a71091, null);
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            View child = bar.getChildAt(i);
+            if (child.getTag(0x51a71092) instanceof Float) {
+                child.setTranslationY(((Float) child.getTag(0x51a71092)).floatValue());
+                child.setTag(0x51a71092, null);
+            }
+        }
+    }
+
+    private static int dp(View view, int value) {
+        return Math.round(value * view.getResources().getDisplayMetrics().density);
     }
 }

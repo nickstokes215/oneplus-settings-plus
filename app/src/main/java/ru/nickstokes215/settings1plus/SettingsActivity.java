@@ -197,7 +197,24 @@ public class SettingsActivity extends Activity {
         restarts.addView(systemui, third3);
         root.addView(restarts);
 
-        TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.oplus.notificationmanager. «Лаунчер» гасит лаунчер и открывает домашний экран. «Интерфейс» перезапускает SystemUI (Интерфейс): шторку и капсулу. Это нужно один раз после обновления модуля. Тумблеры процентов после этого применяются без нового перезапуска.");
+        Button reboot = button("Перезагрузка", 0xFFFFF1F2, 0xFF9F1239);
+        reboot.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Перезагрузить телефон?")
+                .setMessage("Та же команда, что пункт «Перезагрузка» в меню трёх точек недавних приложений. Там первое нажатие спрашивает подписью, второе перезагружает.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Перезагрузить", (dialog, which) -> {
+                    String error = execRoot("svc power reboot || reboot || /system/bin/reboot\n");
+                    if (error != null) {
+                        Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show());
+        LinearLayout.LayoutParams rebootLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rebootLp.topMargin = dp(8);
+        root.addView(reboot, rebootLp);
+
+        TextView hint = body("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.oplus.notificationmanager. «Лаунчер» гасит лаунчер и открывает домашний экран. «Интерфейс» перезапускает SystemUI (Интерфейс): шторку и капсулу. «Перезагрузка» перезагружает телефон. Это нужно один раз после обновления модуля. Тумблеры процентов после этого применяются без нового перезапуска.");
         hint.setPadding(0, dp(10), 0, dp(8));
         root.addView(hint);
 
@@ -976,46 +993,33 @@ public class SettingsActivity extends Activity {
         Button stock = button("Вернуть полосу как в системе", Look.text, Look.chip);
         stock.setOnClickListener(v -> confirmStock());
         card.addView(stock, topGap());
-        card.addView(body("«Как в системе» выключает две строки, забывает ряды и закреп и больше не двигает индикаторы. Пока шкалы индикаторов на нуле и две строки выключены, модуль их не трогает. Уведомления при этом всё равно рисуются значками, а не точкой. Точка появляется только когда они уже не входят даже во второй ряд."));
+        card.addView(body("«Как в системе» выключает две строки, забывает ряды и закреп и больше не двигает индикаторы. Пока шкалы индикаторов на нуле и две строки выключены, модуль их не трогает, кроме значков, которые закреплены слева, справа или по центру: они всё равно встают на выбранное место, а сосед сдвигается. Уведомления при включённом тумблере ниже рисуются значками, а не точкой. Точка появляется только когда они уже не входят даже во второй ряд. Если значков по-прежнему три, нажми «Перезапустить строку состояния»: предел прошивки читается заново."));
         card.addView(devSwitch("sb_two", "Две строки", "0"));
+        card.addView(devSwitch("sb_notes_all", "Все уведомления, без точки", "1"));
         choiceRow(card, "Что в две строки", "sb_two_what", "both",
                 new String[]{"both", "notes", "icons"},
                 new String[]{"Всё", "Только уведомления", "Только индикаторы"});
         choiceRow(card, "Порядок уведомлений", "sb_note_order", "seq",
                 new String[]{"seq", "odd"},
                 new String[]{"Подряд", "Через один"});
+        choiceRow(card, "Сотовые значки", "sb_sim", "both",
+                new String[]{"both", "1", "2"},
+                new String[]{"Обе SIM", "Только первая", "Только вторая"});
         card.addView(devSwitch("sb_keep_ends", "Часы и батарею не трогать", "1"));
-        card.addView(body("Индикатор без своего ряда сам выбирает верх или низ и держит этот выбор, не прыгает каждый кадр. «Обе клетки» вынимает его из двойной полосы: знак стоит на всю высоту, как обычная иконка, и настраивается отдельно."));
+        card.addView(body("Индикатор без своего ряда остаётся сверху. «Обе клетки» вынимает его из двойной полосы. Пункт «Уведомления» в списке рядов — это вся левая группа. Отдельное приложение, например CF.lumen, добавляется там же кнопкой снизу: поставь ему «Справа», и значок уйдёт к индикаторам. Ключ VPN — это пункт VPN, ему тоже можно поставить «Справа». Сброс сдвига есть у каждой такой шкалы."));
         Button rows = button("Ряды и исключения индикаторов", Look.onAccent, Look.accent);
         rows.setOnClickListener(v -> startActivity(new Intent(this, StatusIconsActivity.class)));
         card.addView(rows, topGap());
-        card.addView(title("Подписи", 18, true));
-        card.addView(body("Оператор и имя Wi-Fi настраиваются отдельно: размер, толщина, сдвиг. Градусов в полосе больше нет."));
-        choiceRow(card, "Оператор", "sb_op", "off",
-                new String[]{"off", "sim1", "sim2", "both"},
-                new String[]{"Нет", "Сим 1", "Сим 2", "Обе"});
-        choiceRow(card, "Сторона оператора", "sb_op_side", "left",
-                new String[]{"left", "right"},
-                new String[]{"Слева", "Справа"});
-        choiceRow(card, "Строка оператора", "sb_op_row", "1",
-                new String[]{"1", "2"},
-                new String[]{"1", "2"});
-        scale(card, "Размер оператора", "sb_op_sp", 6, 22, 11, " sp");
-        scale(card, "Толщина оператора", "sb_op_w", 200, 900, 400, "");
-        scale(card, "Оператор влево или вправо", "sb_op_dx", -80, 80, 0, " dp");
-        scale(card, "Оператор вверх или вниз", "sb_op_dy", -40, 40, 0, " dp");
-        choiceRow(card, "Имя Wi-Fi", "sb_wifi", "off",
-                new String[]{"off", "left", "right"},
-                new String[]{"Нет", "Слева", "Справа"});
-        choiceRow(card, "Строка Wi-Fi", "sb_wifi_row", "1",
-                new String[]{"1", "2"},
-                new String[]{"1", "2"});
-        scale(card, "Размер Wi-Fi", "sb_wifi_sp", 6, 22, 11, " sp");
-        scale(card, "Толщина Wi-Fi", "sb_wifi_w", 200, 900, 400, "");
-        scale(card, "Wi-Fi влево или вправо", "sb_wifi_dx", -80, 80, 0, " dp");
-        scale(card, "Wi-Fi вверх или вниз", "sb_wifi_dy", -40, 40, 0, " dp");
+        Button restartBar = button("Перезапустить строку состояния", Look.onAccent, Look.accent);
+        restartBar.setOnClickListener(v -> restartSystemUi());
+        card.addView(restartBar, topGap());
         card.addView(devSwitch("sb_gps_old", "Старая иконка GPS", "0"));
         card.addView(body("Мишень из Android 4 вместо системного значка геолокации. Пока приёмник ищет, мишень без точки и моргает. Когда координаты есть, в центре горит точка и моргание прекращается."));
+        card.addView(devSwitch("sb_ringer", "Свой значок звука", "0"));
+        card.addView(devSwitch("sb_ringer_bell", "Колокольчик, когда звук включён", "0"));
+        card.addView(body("Одна клетка на три режима: колокольчик, волны вибрации и перечёркнутый колокольчик. Штатный значок без звука при этом прячется, чтобы не было двух. Колокольчик при обычном звонке по умолчанию не рисуется: в системе его тоже нет."));
+        scale(card, "Значок звука влево или вправо", "sb_ringer_dx", -160, 80, 0, " dp");
+        scale(card, "Значок звука вверх или вниз", "sb_ringer_dy", -40, 40, 0, " dp");
         return card;
     }
 
@@ -1031,9 +1035,14 @@ public class SettingsActivity extends Activity {
         choiceRow(card, "Двойной тап «Домой»", "nav_home2", "none",
                 new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep", "recents"},
                 new String[]{"Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние"});
-        card.addView(body("Уведомления раскрывают шторку. Быстрые — панель переключателей. Питание — меню выключения, если Интерфейс его отдаёт, иначе панель переключателей. Настройки и камера открывают свой экран. Сон гасит экран. Недавние доступны на двойном тапе «Домой». Шкалы ниже сами задают силу, без готовых ступеней. Ноль выключает отклик. Обычное «Домой» — один удар. Своё действие — три удара подряд, заметно сильнее."));
+        choiceRow(card, "Удержание «Домой»", "nav_home_hold", "none",
+                new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep", "recents", "circle"},
+                new String[]{"Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние", "Обведи и найди"});
+        card.addView(body("Уведомления раскрывают шторку. Быстрые — панель переключателей. Питание — меню выключения, если Интерфейс его отдаёт, иначе панель переключателей. Настройки и камера открывают свой экран. Сон гасит экран. Недавние доступны на двойном тапе «Домой». «Обведи и найди» открывает жест Google. Шкалы ниже сами задают силу, без готовых ступеней. Ноль выключает отклик. Обычное «Домой» — один удар. Своё действие — три удара подряд, заметно сильнее."));
         slider(card, "Вибрация обычного «Домой»", "nav_buzz_home", 60);
         slider(card, "Вибрация своего действия", "nav_buzz_act", 80);
+        card.addView(devSwitch("nav_samsung", "Точка слева снизу, как на Samsung", "0"));
+        card.addView(body("Точка в левом нижнем углу. Двойной тап прячет экранные кнопки, свайп вверх от нижнего края или ещё один двойной тап возвращает их. Пока тумблер выключен, панель не трогается."));
         return card;
     }
 
@@ -1068,7 +1077,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Блокировка"));
         card.addView(title("Экран блокировки", 20, true));
-        card.addView(body("Календарь месяца встаёт над часами блокировки и больше не лежит поперёк экрана. Пальцем его можно сдвинуть, место запоминается. Рамка включает контур, чтобы блок было видно. На AOD он сам шагает внутри заданного предела вокруг этого места и не уезжает на весь экран."));
+        card.addView(body("Календарь месяца встаёт над часами блокировки. Если он пересекается с виджетом внизу, модуль поднимает его выше виджета. Пальцем его можно сдвинуть, место запоминается. Рамка включает контур. На AOD он шагает внутри заданного предела и обходит тот же виджет."));
         addPreview(card, "lock");
         choiceRow(card, "Календарь", "lock_cal", "off",
                 new String[]{"off", "month"},
@@ -3972,14 +3981,26 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Сеть"));
         card.addView(title("Без VPN", 20, true));
-        card.addView(body("Если на экране приложение из списка, а VPN не включён, всплывает тост: «Без VPN это приложение не заработает. Включи VPN и открой его снова.» Пустой список ничего не проверяет. Пакеты пишутся по одному в строке или через запятую. Сами приложения в область модуля добавлять не нужно: смотрит Интерфейс."));
+        card.addView(body("Если на экране приложение из списка, а VPN не включён, всплывает тост. Текст ниже заменяет фразу по умолчанию. Пустой список ничего не проверяет. Пакеты пишутся по одному в строке или через запятую. Сами приложения в область модуля добавлять не нужно: смотрит Интерфейс."));
         card.addView(body("Примеры. Gemini — com.google.android.apps.bard. Если Grok стоит отдельным приложением, его пакет часто ai.x.grok. Стоит внутри X — бери пакет X. Чужое имя пиши так, как оно у приложения."));
+        EditText toastText = field(TargetStore.get(this, "vpn_toast", ""));
+        toastText.setSingleLine(false);
+        toastText.setMinLines(2);
+        toastText.setHint("Без VPN это приложение не заработает. Включи VPN и открой его снова.");
+        remember(toastText, "vpn_toast");
+        card.addView(toastText, topGap());
         EditText pkgs = field(TargetStore.get(this, "vpn_pkgs", ""));
         pkgs.setSingleLine(false);
         pkgs.setMinLines(4);
         pkgs.setHint("com.google.android.apps.bard\nai.x.grok");
         remember(pkgs, "vpn_pkgs");
         card.addView(pkgs, topGap());
+        card.addView(flagSwitch("vpn_mask", "Маскировка"));
+        card.addView(body("Маскировка вместо тоста. Приложение из списка принудительно закрывается, открывается VPN-клиент. Когда туннель поднялся, то же приложение открывается снова. По умолчанию клиент — AdGuard VPN, com.adguard.vpn. Happ — su.happ.proxyutility. Свой пакет пишется одним именем."));
+        EditText client = field(TargetStore.get(this, "vpn_client", "com.adguard.vpn"));
+        client.setHint("com.adguard.vpn");
+        remember(client, "vpn_client");
+        card.addView(client, topGap());
         return card;
     }
 
