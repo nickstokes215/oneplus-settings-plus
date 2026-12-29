@@ -310,7 +310,7 @@ public final class NavKeys {
             }
         }
         if (ctx != null) {
-            buzz(ctx);
+            buzz(ctx, false);
         }
     }
 
@@ -532,24 +532,46 @@ public final class NavKeys {
             } else {
                 return;
             }
-            buzz(ctx);
+            buzz(ctx, true);
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: кнопка навигации " + t.getClass().getSimpleName());
         }
     }
 
-    /** Короткий отклик, когда жест уже запустил действие. Обычное нажатие сюда не попадает. */
-    private static void buzz(Context ctx) {
+    /** Обычное нажатие слабее кастомного, но оба читают свою шкалу 0–100. */
+    private static void buzz(Context ctx, boolean custom) {
         try {
             android.os.Vibrator vibrator = (android.os.Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrator == null) {
                 return;
             }
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                vibrator.vibrate(android.os.VibrationEffect.createOneShot(22, 96));
-            } else {
-                vibrator.vibrate(22);
+            int level = 0;
+            try {
+                level = Integer.parseInt(flag(custom ? "nav_buzz_act" : "nav_buzz_home", custom ? "80" : "60"));
+            } catch (Throwable ignored) {
             }
+            if (level < 0) {
+                level = 0;
+            }
+            if (level > 100) {
+                level = 100;
+            }
+            if (level == 0) {
+                return;
+            }
+            int amp = Math.min(255, custom ? 160 + level : 100 + level * 3 / 2);
+            int ms = custom ? 30 + level * 2 : 20 + level;
+            if (android.os.Build.VERSION.SDK_INT < 26) {
+                vibrator.vibrate(ms);
+                return;
+            }
+            if (!custom) {
+                vibrator.vibrate(android.os.VibrationEffect.createOneShot(ms, amp));
+                return;
+            }
+            long[] times = new long[] {0L, ms, 35L, ms, 35L, ms};
+            int[] amps = new int[] {0, amp, 0, amp, 0, Math.min(255, amp)};
+            vibrator.vibrate(android.os.VibrationEffect.createWaveform(times, amps, -1));
         } catch (Throwable ignored) {
         }
     }

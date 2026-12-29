@@ -977,7 +977,7 @@ public class SettingsActivity extends Activity {
                 new String[]{"seq", "odd"},
                 new String[]{"1 2 3 / 4 5 6", "1 3 5 / 2 4 6"});
         card.addView(devSwitch("sb_keep_ends", "Часы и батарею не трогать", "1"));
-        card.addView(body("Две строки раскладывают значки внутри их собственного ряда и не выпускают за край экрана. Если ряд не влезает, значки ужимаются, пока не поместятся. Новое уведомление встаёт в ту же схему. Часы и батарея остаются на своих местах. «1 2 3 / 4 5 6» кладёт первые подряд сверху, остальные снизу. «1 3 5 / 2 4 6» чередует: нечётные сверху, чётные снизу. Ряды ниже имеют смысл, когда две строки включены."));
+        card.addView(body("Две строки раскладывают значки в два ряда и берут размер и отступ прямо со шкал ниже. Ряд больше не ужимается до минимума. Полоса подрастает на вторую строку, но не больше чем вдвое. Новое уведомление встаёт в ту же схему. Часы и батарея остаются на своих местах. «1 2 3 / 4 5 6» кладёт первые подряд сверху, остальные снизу. «1 3 5 / 2 4 6» чередует."));
         choiceRow(card, "Wi-Fi", "sb_row_wifi", "",
                 new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
         choiceRow(card, "Сотовая сеть", "sb_row_mobile", "",
@@ -1035,7 +1035,9 @@ public class SettingsActivity extends Activity {
         choiceRow(card, "Двойной тап «Домой»", "nav_home2", "none",
                 new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep", "recents"},
                 new String[]{"Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние"});
-        card.addView(body("Уведомления раскрывают шторку. Быстрые — панель переключателей. Питание — меню выключения, если Интерфейс его отдаёт, иначе панель переключателей. Настройки и камера открывают свой экран. Сон гасит экран. Недавние доступны на двойном тапе «Домой»."));
+        card.addView(body("Уведомления раскрывают шторку. Быстрые — панель переключателей. Питание — меню выключения, если Интерфейс его отдаёт, иначе панель переключателей. Настройки и камера открывают свой экран. Сон гасит экран. Недавние доступны на двойном тапе «Домой». Шкалы ниже сами задают силу, без готовых ступеней. Ноль выключает отклик. Обычное «Домой» — один удар. Своё действие — три удара подряд, заметно сильнее."));
+        slider(card, "Вибрация обычного «Домой»", "nav_buzz_home", 60);
+        slider(card, "Вибрация своего действия", "nav_buzz_act", 80);
         return card;
     }
 
@@ -1070,7 +1072,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Блокировка"));
         card.addView(title("Экран блокировки", 20, true));
-        card.addView(body("Календарь текущего месяца стоит на выбранном месте: снизу, сверху, в середине, слева или справа. Сдвиги двигают его на несколько dp и оставляют там. Пальцем он не перетаскивается и сам по экрану не ездит. В демонстрации выше он рисуется месяцем: название, дни недели, числа и сегодняшний день."));
+        card.addView(body("Календарь месяца встаёт над часами блокировки и больше не лежит поперёк экрана. Пальцем его можно сдвинуть, место запоминается. Рамка включает контур, чтобы блок было видно. На AOD он сам шагает внутри заданного предела вокруг этого места и не уезжает на весь экран."));
         addPreview(card, "lock");
         choiceRow(card, "Календарь", "lock_cal", "off",
                 new String[]{"off", "month"},
@@ -1078,19 +1080,12 @@ public class SettingsActivity extends Activity {
         card.addView(devSwitch("lock_cal_head", "Название месяца", "1"));
         card.addView(devSwitch("lock_cal_week", "Дни недели", "1"));
         card.addView(devSwitch("lock_cal_mark", "Выделить сегодня", "1"));
+        card.addView(devSwitch("lock_cal_frame", "Рамка вокруг календаря", "1"));
         card.addView(devSwitch("lock_cal_aod", "Показывать этот календарь на AOD", "0"));
         choiceRow(card, "Размер", "lock_cal_scale", "100",
                 new String[]{"70", "85", "100", "120", "150"},
                 new String[]{"70%", "85%", "100%", "120%", "150%"});
-        choiceRow(card, "Место, если не двигали", "lock_cal_anchor", "bottom",
-                new String[]{"bottom", "middle", "top", "left", "right"},
-                new String[]{"Снизу", "Середина", "Сверху", "Слева", "Справа"});
-        choiceRow(card, "Сдвиг по горизонтали", "lock_cal_dx", "0",
-                new String[]{"-24", "-12", "0", "12", "24"},
-                new String[]{"−24", "−12", "0", "+12", "+24"});
-        choiceRow(card, "Сдвиг по вертикали", "lock_cal_dy", "0",
-                new String[]{"-24", "-12", "0", "12", "24"},
-                new String[]{"−24", "−12", "0", "+12", "+24"});
+        slider(card, "Предел хода на AOD, dp", "lock_cal_roam", 16);
         card.addView(devSwitch("lock_hide_clock", "Скрыть часы в полосе на блокировке", "0"));
         card.addView(body("Часы в статус-баре на заблокированном экране иногда всплывают поверх своих. Тумблер прячет именно их и только пока экран заблокирован. На открытом экране часы остаются."));
         card.addView(body("Имя сети текущего Wi-Fi на обычной блокировке. На AOD оно не пишется. «Рядом» ставит его правее оператора. «Под оператором» и «Под полосой» пишут имя уже ниже полосы, не внутри неё. «Правее» отодвигает текст от оператора. «Размер» и «Выше» поджимают строку, если она всё ещё наползает."));
@@ -1180,6 +1175,73 @@ public class SettingsActivity extends Activity {
             }
         });
         return toggle;
+    }
+
+    /** Своя шкала 0–100, не набор готовых значений. */
+    private void slider(LinearLayout card, String title, String key, int fallback) {
+        int now = fallback;
+        try {
+            now = Integer.parseInt(TargetStore.get(this, key, String.valueOf(fallback)));
+        } catch (Throwable ignored) {
+        }
+        if (now < 0) {
+            now = 0;
+        }
+        if (now > 100) {
+            now = 100;
+        }
+        TextView label = body(title + ": " + now);
+        card.addView(label);
+        android.widget.SeekBar bar = new android.widget.SeekBar(this);
+        bar.setMax(100);
+        bar.setProgress(now);
+        bar.setPadding(0, dp(8), 0, dp(8));
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
+                label.setText(title + ": " + progress);
+                TargetStore.put(SettingsActivity.this, key, String.valueOf(progress));
+                try {
+                    PrefsBus.send(SettingsActivity.this);
+                } catch (Throwable ignored) {
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(android.widget.SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(android.widget.SeekBar seekBar) {
+                if (!key.startsWith("nav_buzz")) {
+                    return;
+                }
+                try {
+                    android.os.Vibrator vibrator = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+                    if (vibrator == null) {
+                        return;
+                    }
+                    int level = seekBar.getProgress();
+                    boolean custom = "nav_buzz_act".equals(key);
+                    int amp = Math.min(255, custom ? 160 + level : 100 + level * 3 / 2);
+                    int ms = custom ? 30 + level * 2 : 20 + level;
+                    if (level == 0 || android.os.Build.VERSION.SDK_INT < 26) {
+                        vibrator.vibrate(Math.max(1, ms));
+                        return;
+                    }
+                    if (!custom) {
+                        vibrator.vibrate(android.os.VibrationEffect.createOneShot(ms, amp));
+                        return;
+                    }
+                    vibrator.vibrate(android.os.VibrationEffect.createWaveform(
+                            new long[] {0L, ms, 35L, ms, 35L, ms},
+                            new int[] {0, amp, 0, amp, 0, amp},
+                            -1));
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+        card.addView(bar);
     }
 
     /** Вход в отдельный экран порядка. Сам список живёт не на главной. */

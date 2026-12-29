@@ -258,64 +258,117 @@ public final class LockFace {
             view.setId(CAL);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-            lp.bottomMargin = dp(host, 72);
+            lp.gravity = Gravity.TOP | Gravity.START;
             host.addView(view, lp);
+            view.setOnTouchListener(new View.OnTouchListener() {
+                float dx;
+                float dy;
+
+                @Override
+                public boolean onTouch(View v, android.view.MotionEvent event) {
+                    if (asleep(v)) {
+                        return false;
+                    }
+                    int action = event.getActionMasked();
+                    if (action == android.view.MotionEvent.ACTION_DOWN) {
+                        dx = event.getRawX() - v.getX();
+                        dy = event.getRawY() - v.getY();
+                        return true;
+                    }
+                    if (action == android.view.MotionEvent.ACTION_MOVE) {
+                        v.setX(event.getRawX() - dx);
+                        v.setY(event.getRawY() - dy);
+                        return true;
+                    }
+                    if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                        v.getContext().getSharedPreferences("settings_plus_lock", 0)
+                                .edit()
+                                .putFloat("px", v.getX())
+                                .putFloat("py", v.getY())
+                                .apply();
+                        return true;
+                    }
+                    return false;
+                }
+            });
         }
-        view.setOnTouchListener(null);
-        view.setTranslationX(0f);
-        view.setTranslationY(0f);
-        pinCal(view);
+        if (view.getWidth() < 2) {
+            view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        }
+        placeCal(host, view);
         view.invalidate();
     }
 
-    /** Место задаётся гравитацией и отступами. Пальцем блок не ездит и сам никуда не прыгает. */
-    private static void pinCal(View view) {
-        String anchor = flag("lock_cal_anchor", "bottom");
-        int dx = num(flag("lock_cal_dx", "0"), 0, -80, 80);
-        int dy = num(flag("lock_cal_dy", "0"), 0, -80, 80);
-        int gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        int top = 0;
-        int bottom = dp(view, 72);
-        int start = dp(view, 16);
-        int end = dp(view, 16);
-        if ("top".equals(anchor)) {
-            gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            top = dp(view, 64);
-            bottom = 0;
-        } else if ("middle".equals(anchor)) {
-            gravity = Gravity.CENTER;
-            top = 0;
-            bottom = 0;
-        } else if ("left".equals(anchor)) {
-            gravity = Gravity.CENTER_VERTICAL | Gravity.START;
-            top = 0;
-            bottom = 0;
-        } else if ("right".equals(anchor)) {
-            gravity = Gravity.CENTER_VERTICAL | Gravity.END;
-            top = 0;
-            bottom = 0;
+    /** Сначала над часами блокировки. Пальцем можно сдвинуть, место запоминается. На AOD гуляет в пределе. */
+    private static void placeCal(View host, View view) {
+        android.content.SharedPreferences sp = view.getContext().getSharedPreferences("settings_plus_lock", 0);
+        int vw = Math.max(view.getWidth(), view.getMeasuredWidth());
+        int vh = Math.max(view.getHeight(), view.getMeasuredHeight());
+        if (vw < 2) {
+            vw = dp(host, 120);
         }
-        if (dx > 0) {
-            start += dp(view, dx);
-        } else if (dx < 0) {
-            end += dp(view, -dx);
+        if (vh < 2) {
+            vh = dp(host, 110);
         }
-        if (dy > 0) {
-            bottom += dp(view, dy);
-            top = Math.max(0, top - dp(view, dy));
-        } else if (dy < 0) {
-            top += dp(view, -dy);
-            bottom = Math.max(0, bottom - dp(view, -dy));
+        float x;
+        float y;
+        if (sp.contains("px")) {
+            x = sp.getFloat("px", 0f);
+            y = sp.getFloat("py", 0f);
+        } else {
+            View clock = findLockClock(host);
+            if (clock != null && clock.getWidth() > 0) {
+                x = clock.getX() + (clock.getWidth() - vw) / 2f;
+                y = clock.getY() - vh - dp(host, 10);
+            } else {
+                int sw = host.getWidth() > 0 ? host.getWidth() : host.getResources().getDisplayMetrics().widthPixels;
+                x = (sw - vw) / 2f;
+                y = dp(host, 88);
+            }
         }
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.gravity = gravity;
-        lp.topMargin = top;
-        lp.bottomMargin = bottom;
-        lp.leftMargin = start;
-        lp.rightMargin = end;
-        view.setLayoutParams(lp);
+        if (asleep(host)) {
+            int roam = num(flag("lock_cal_roam", "16"), 16, 0, 100);
+            if (roam > 0) {
+                long slot = android.os.SystemClock.elapsedRealtime() / 40000L;
+                float ox = (slot * 13) % (roam * 2 + 1) - roam;
+                float oy = (slot * 7) % (roam * 2 + 1) - roam;
+                float d = host.getResources().getDisplayMetrics().density;
+                x += ox * d;
+                y += oy * d;
+            }
+        }
+        int sw = host.getWidth() > 0 ? host.getWidth() : host.getResources().getDisplayMetrics().widthPixels;
+        int sh = host.getHeight() > 0 ? host.getHeight() : host.getResources().getDisplayMetrics().heightPixels;
+        float maxX = Math.max(0, sw - vw);
+        float maxY = Math.max(0, sh - vh);
+        view.setX(Math.max(0f, Math.min(maxX, x)));
+        view.setY(Math.max(0f, Math.min(maxY, y)));
+    }
+
+    private static View findLockClock(View root) {
+        View[] best = new View[1];
+        int[] area = new int[1];
+        walkClock(root, best, area, 0);
+        return best[0];
+    }
+
+    private static void walkClock(View view, View[] best, int[] area, int depth) {
+        if (view == null || depth > 12 || view.getId() == WIFI || view.getId() == CAL) {
+            return;
+        }
+        String name = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        int box = view.getWidth() * view.getHeight();
+        if (box > area[0] && view.getY() > dp(view, 36)
+                && (name.contains("clock") || name.contains("timeview") || name.contains("keyguardclock"))) {
+            best[0] = view;
+            area[0] = box;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                walkClock(group.getChildAt(i), best, area, depth + 1);
+            }
+        }
     }
 
     private static View findCarrier(ViewGroup group) {
@@ -466,6 +519,15 @@ public final class LockFace {
             Calendar cursor = (Calendar) now.clone();
             cursor.set(Calendar.DAY_OF_MONTH, 1);
             drawMonth(canvas, cursor, 0f, 0f, cell, now.get(Calendar.MONTH));
+            if ("1".equals(LockFace.flag("lock_cal_frame", "0"))) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(1f, d));
+                paint.setColor(0x99FFFFFF);
+                float bw = getWidth() > 2 ? getWidth() : cell * 7f;
+                float bh = getHeight() > 2 ? getHeight() : cell * 8f;
+                canvas.drawRoundRect(d, d, bw - d, bh - d, d * 4f, d * 4f, paint);
+                paint.setStyle(Paint.Style.FILL);
+            }
         }
 
         private void drawMonth(Canvas canvas, Calendar cursor, float x, float y, float cell, int month) {

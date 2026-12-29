@@ -198,11 +198,8 @@ public final class StatusBarPlus {
         int gap = gapOf(notif ? "sb_note_gap" : "sb_sys_gap");
         boolean keep = !"0".equals(flag("sb_keep_ends", "1"));
         silence(group);
-        group.setClipChildren(true);
-        group.setClipToPadding(true);
-        if (group.getParent() instanceof ViewGroup) {
-            ((ViewGroup) group.getParent()).setClipChildren(true);
-        }
+        group.setClipChildren(false);
+        group.setClipToPadding(false);
         java.util.ArrayList<View> top = new java.util.ArrayList<View>();
         java.util.ArrayList<View> bottom = new java.util.ArrayList<View>();
         int shown = 0;
@@ -253,11 +250,63 @@ public final class StatusBarPlus {
             seen++;
         }
         if (!two || group.getHeight() < 8 || group.getWidth() < 8) {
+            if (!two) {
+                fitBar(group, 0);
+            }
             return;
         }
-        float rowH = group.getHeight() / 2f;
-        placeRow(top, group, 0f, rowH, scale, notif, gap);
-        placeRow(bottom, group, rowH, rowH, scale, notif, gap);
+        float natural = 0f;
+        for (int i = 0; i < top.size(); i++) {
+            natural = Math.max(natural, Math.max(top.get(i).getWidth(), top.get(i).getHeight()));
+        }
+        for (int i = 0; i < bottom.size(); i++) {
+            natural = Math.max(natural, Math.max(bottom.get(i).getWidth(), bottom.get(i).getHeight()));
+        }
+        if (natural < 1f) {
+            natural = dp(group, 16);
+        }
+        float icon = natural * scale;
+        float rowH = Math.max(icon, dp(group, 12));
+        fitBar(group, Math.round(rowH * 2f + dp(group, 4)));
+        placeRow(top, group, 0f, rowH, scale, icon, notif, gap);
+        placeRow(bottom, group, rowH, rowH, scale, icon, notif, gap);
+    }
+
+    /** Полоса вырастает на вторую строку. Ноль возвращает высоту, которая была до двух строк. */
+    private static void fitBar(View from, int want) {
+        View cur = from;
+        for (int i = 0; i < 6 && cur != null; i++) {
+            String name = cur.getClass().getName();
+            if (name.contains("StatusBarView") || name.contains("PhoneStatusBar")) {
+                ViewGroup.LayoutParams lp = cur.getLayoutParams();
+                if (lp == null) {
+                    return;
+                }
+                int live = cur.getHeight();
+                if (!(cur.getTag(0x51a71072) instanceof Integer) && live > 8) {
+                    cur.setTag(0x51a71072, Integer.valueOf(live));
+                }
+                int base = cur.getTag(0x51a71072) instanceof Integer
+                        ? ((Integer) cur.getTag(0x51a71072)).intValue() : live;
+                if (base < 8) {
+                    return;
+                }
+                int next = want <= 0 ? base : Math.min(Math.max(base, want), base * 2 + dp(cur, 8));
+                if (cur instanceof ViewGroup) {
+                    ((ViewGroup) cur).setClipChildren(false);
+                }
+                if (lp.height != next) {
+                    lp.height = next;
+                    cur.setLayoutParams(lp);
+                }
+                return;
+            }
+            if (cur instanceof ViewGroup) {
+                ((ViewGroup) cur).setClipChildren(false);
+            }
+            Object parent = cur.getParent();
+            cur = parent instanceof View ? (View) parent : null;
+        }
     }
 
     /** Контейнер не доигрывает свою анимацию поверх нашей раскладки, иначе значки мигают. */
@@ -271,57 +320,24 @@ public final class StatusBarPlus {
     }
 
     private static void placeRow(java.util.ArrayList<View> row, ViewGroup group, float top, float rowH,
-                                 float userScale, boolean fromLeft, int gapDp) {
+                                 float userScale, float icon, boolean fromLeft, int gapDp) {
         int n = row.size();
-        if (n == 0 || rowH < 2f) {
+        if (n == 0) {
             return;
         }
-        float natural = 0f;
-        for (int i = 0; i < n; i++) {
-            View child = row.get(i);
-            natural = Math.max(natural, Math.max(child.getWidth(), child.getHeight()));
-        }
-        if (natural < 1f) {
-            natural = dp(group, 16);
-        }
-        float fit = userScale;
-        float icon = natural * fit;
-        float roomY = Math.max(dp(group, 4), rowH - dp(group, 1));
-        if (icon > roomY) {
-            fit = roomY / natural;
-            icon = natural * fit;
-        }
-        float gap = dp(group, Math.max(0, gapDp));
-        float pad = dp(group, 2);
-        float roomX = Math.max(icon, group.getWidth() - pad * 2f);
-        float total = n * icon + (n - 1) * gap;
-        if (total > roomX) {
-            gap = 0f;
-            total = n * icon;
-            if (total > roomX) {
-                icon = roomX / n;
-                fit = icon / natural;
-            }
-        }
-        if (fit < 0.35f) {
-            fit = 0.35f;
-            icon = natural * fit;
-        }
+        float gap = dp(group, gapDp);
+        float pad = dp(group, 1);
         float x = fromLeft ? pad : group.getWidth() - pad - icon;
         float step = fromLeft ? icon + gap : -(icon + gap);
         float y = top + Math.max(0f, (rowH - icon) / 2f);
-        float maxX = group.getWidth() - icon;
-        float maxY = group.getHeight() - icon;
         for (int i = 0; i < n; i++) {
             View child = row.get(i);
-            float px = Math.max(0f, Math.min(maxX, x));
-            float py = Math.max(0f, Math.min(maxY, y));
             child.setPivotX(0f);
             child.setPivotY(0f);
-            child.setScaleX(fit);
-            child.setScaleY(fit);
-            child.setTranslationX(px - child.getLeft());
-            child.setTranslationY(py - child.getTop());
+            child.setScaleX(userScale);
+            child.setScaleY(userScale);
+            child.setTranslationX(x - child.getLeft());
+            child.setTranslationY(y - child.getTop());
             child.setTag(0x51a71071, "1");
             if (child instanceof ImageView) {
                 gps((ImageView) child);
