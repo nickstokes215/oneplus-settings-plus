@@ -164,6 +164,10 @@ public final class LockFace {
         int nudge = num(flag("lock_wifi_dx", "18"), 18, 0, 64);
         int lift = num(flag("lock_wifi_up", "0"), 0, 0, 24);
         line.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        if (asleep(host)) {
+            line.setVisibility(View.GONE);
+            return;
+        }
         String name = ssid(host.getContext());
         line.setText(name);
         line.setVisibility(name.length() == 0 ? View.GONE : View.VISIBLE);
@@ -191,6 +195,36 @@ public final class LockFace {
         float y = bar + dp(host, "top".equals(place) ? 2 : 8) - dp(host, lift);
         line.setX(Math.max(0f, x));
         line.setY(Math.max(0f, y));
+    }
+
+    private static boolean asleep(View view) {
+        try {
+            android.view.Display display = view.getDisplay();
+            if (display != null) {
+                int state = display.getState();
+                if (state == android.view.Display.STATE_DOZE
+                        || state == android.view.Display.STATE_DOZE_SUSPEND
+                        || state == android.view.Display.STATE_OFF) {
+                    return true;
+                }
+            }
+            android.os.PowerManager pm = (android.os.PowerManager) view.getContext()
+                    .getSystemService(Context.POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        View cur = view;
+        for (int i = 0; i < 8 && cur != null; i++) {
+            String name = cur.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("aod") || name.contains("doze") || name.contains("dream")) {
+                return true;
+            }
+            Object parent = cur.getParent();
+            cur = parent instanceof View ? (View) parent : null;
+        }
+        return false;
     }
 
     private static int statusBarHeight(View view) {

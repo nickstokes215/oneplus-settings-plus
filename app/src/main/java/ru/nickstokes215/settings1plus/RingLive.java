@@ -30,16 +30,16 @@ public final class RingLive {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xCC000000);
         root.setFitsSystemWindows(false);
-        root.setPadding(0, dp(activity, 12), 0, 0);
+        root.setPadding(0, 0, 0, 0);
         boolean profi = installed(activity, "com.lonelycatgames.PM");
         Stage stage = new Stage(activity, profi);
         root.addView(stage, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 210)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 220)));
         ScrollView scroll = new ScrollView(activity);
         LinearLayout bars = new LinearLayout(activity);
         bars.setOrientation(LinearLayout.VERTICAL);
         TextView caption = new TextView(activity);
-        caption.setText("Серый круг в середине поля — вырез. Кольца рисуются целиком здесь, не у камеры. Число — отступ линии от края выреза, в dp.");
+        caption.setText("Серый круг — реальный вырез камеры, в том же месте и размере. Кольца не уменьшаются. Красная линия — край экрана: что уходит за неё, на экране уже не видно.");
         caption.setTextColor(Color.WHITE);
         caption.setTextSize(13);
         caption.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 4));
@@ -71,9 +71,20 @@ public final class RingLive {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         dialog.setContentView(root);
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
-            dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+            android.view.Window window = dialog.getWindow();
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                WindowManager.LayoutParams attrs = window.getAttributes();
+                attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                window.setAttributes(attrs);
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                window.setDecorFitsSystemWindows(false);
+            }
+            window.getDecorView().setPadding(0, 0, 0, 0);
         }
         dialog.show();
     }
@@ -157,8 +168,21 @@ public final class RingLive {
             paint.setColor(0xFF101010);
             canvas.drawRect(0, 0, w, h, paint);
             float cx = w / 2f;
-            float cy = h / 2f;
-            float hole = dp(activity, 16);
+            float cy = dp(activity, 28);
+            float hole = dp(activity, 14);
+            try {
+                WindowInsets insets = getRootWindowInsets();
+                DisplayCutout cut = insets == null ? null : insets.getDisplayCutout();
+                if (cut != null && cut.getBoundingRects() != null && !cut.getBoundingRects().isEmpty()) {
+                    Rect pick = cut.getBoundingRects().get(0);
+                    int[] loc = new int[2];
+                    getLocationOnScreen(loc);
+                    cx = pick.centerX() - loc[0];
+                    cy = pick.centerY() - loc[1];
+                    hole = Math.max(pick.width(), pick.height()) / 2f;
+                }
+            } catch (Throwable ignored) {
+            }
             float farthest = hole;
             int count = profi ? 5 : 4;
             int[] colors = new int[count];
@@ -201,12 +225,21 @@ public final class RingLive {
                     farthest = radius;
                 }
             }
-            float limit = Math.min(w, h) / 2f - dp(activity, 10);
-            canvas.save();
-            if (farthest > limit && farthest > 1f) {
-                float fit = limit / farthest;
-                canvas.scale(fit, fit, cx, cy);
+            int want = Math.round(Math.max(cy, 0f) + farthest + dp(activity, 36));
+            int cap = Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.46f);
+            int band = Math.max(dp(activity, 200), Math.min(want, cap));
+            if (getLayoutParams() != null && Math.abs(getLayoutParams().height - band) > dp(activity, 6)) {
+                getLayoutParams().height = band;
+                post(this::requestLayout);
             }
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(activity, 2));
+            paint.setColor(0xFFFF3355);
+            canvas.drawLine(0f, 1f, w, 1f, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(dp(activity, 11));
+            canvas.drawText("край экрана", dp(activity, 8), dp(activity, 16), paint);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0xFF2A2A2A);
             canvas.drawCircle(cx, cy, hole, paint);
@@ -248,7 +281,6 @@ public final class RingLive {
                     prev = radius + th / 2f;
                 }
             }
-            canvas.restore();
         }
 
         private int dp(Activity activity, int value) {

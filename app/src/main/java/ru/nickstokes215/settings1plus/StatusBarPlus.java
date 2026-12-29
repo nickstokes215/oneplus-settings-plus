@@ -197,6 +197,14 @@ public final class StatusBarPlus {
         boolean two = twoMaster && (notif ? !"icons".equals(twoWhat) : !"notes".equals(twoWhat));
         int gap = gapOf(notif ? "sb_note_gap" : "sb_sys_gap");
         boolean keep = !"0".equals(flag("sb_keep_ends", "1"));
+        silence(group);
+        group.setClipChildren(true);
+        group.setClipToPadding(true);
+        if (group.getParent() instanceof ViewGroup) {
+            ((ViewGroup) group.getParent()).setClipChildren(true);
+        }
+        java.util.ArrayList<View> top = new java.util.ArrayList<View>();
+        java.util.ArrayList<View> bottom = new java.util.ArrayList<View>();
         int shown = 0;
         for (int i = 0; i < group.getChildCount(); i++) {
             if (group.getChildAt(i).getVisibility() == View.VISIBLE) {
@@ -205,7 +213,6 @@ public final class StatusBarPlus {
         }
         int half = Math.max(1, (shown + 1) / 2);
         int seen = 0;
-        float h = group.getHeight();
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
             if (child.getVisibility() != View.VISIBLE) {
@@ -218,29 +225,108 @@ public final class StatusBarPlus {
                 seen++;
                 continue;
             }
-            float baseX = child.getTranslationX();
-            float baseY = child.getTranslationY();
-            child.setScaleX(scale);
-            child.setScaleY(scale);
-            if (!two || h < 8f) {
-                child.setTranslationY(baseY);
-            } else {
-                boolean upper;
-                if (notif && "odd".equals(flag("sb_note_order", "seq"))) {
-                    upper = seen % 2 == 0;
-                } else {
-                    upper = seen < half;
+            if (!two || group.getHeight() < 8 || group.getWidth() < 8) {
+                child.setScaleX(scale);
+                child.setScaleY(scale);
+                if ("1".equals(child.getTag(0x51a71071))) {
+                    child.setTranslationY(0f);
+                    child.setTag(0x51a71071, null);
                 }
-                String row = rowOf(slot, upper);
-                float shift = "2".equals(row) ? h * 0.22f : -h * 0.18f;
-                child.setTranslationY(baseY + shift);
+                if (child instanceof ImageView) {
+                    gps((ImageView) child);
+                }
+                seen++;
+                continue;
             }
-            float extra = notif ? seen * dp(group, gap) : -(Math.max(0, shown - 1 - seen)) * dp(group, gap);
-            child.setTranslationX(baseX + extra);
+            boolean upper;
+            if (notif && "odd".equals(flag("sb_note_order", "seq"))) {
+                upper = seen % 2 == 0;
+            } else {
+                upper = seen < half;
+            }
+            String row = rowOf(slot, upper);
+            if ("2".equals(row)) {
+                bottom.add(child);
+            } else {
+                top.add(child);
+            }
+            seen++;
+        }
+        if (!two || group.getHeight() < 8 || group.getWidth() < 8) {
+            return;
+        }
+        float rowH = group.getHeight() / 2f;
+        placeRow(top, group, 0f, rowH, scale, notif, gap);
+        placeRow(bottom, group, rowH, rowH, scale, notif, gap);
+    }
+
+    /** Контейнер не доигрывает свою анимацию поверх нашей раскладки, иначе значки мигают. */
+    private static void silence(ViewGroup group) {
+        try {
+            java.lang.reflect.Field field = group.getClass().getDeclaredField("mAnimationsEnabled");
+            field.setAccessible(true);
+            field.setBoolean(group, false);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void placeRow(java.util.ArrayList<View> row, ViewGroup group, float top, float rowH,
+                                 float userScale, boolean fromLeft, int gapDp) {
+        int n = row.size();
+        if (n == 0 || rowH < 2f) {
+            return;
+        }
+        float natural = 0f;
+        for (int i = 0; i < n; i++) {
+            View child = row.get(i);
+            natural = Math.max(natural, Math.max(child.getWidth(), child.getHeight()));
+        }
+        if (natural < 1f) {
+            natural = dp(group, 16);
+        }
+        float fit = userScale;
+        float icon = natural * fit;
+        float roomY = Math.max(dp(group, 4), rowH - dp(group, 1));
+        if (icon > roomY) {
+            fit = roomY / natural;
+            icon = natural * fit;
+        }
+        float gap = dp(group, Math.max(0, gapDp));
+        float pad = dp(group, 2);
+        float roomX = Math.max(icon, group.getWidth() - pad * 2f);
+        float total = n * icon + (n - 1) * gap;
+        if (total > roomX) {
+            gap = 0f;
+            total = n * icon;
+            if (total > roomX) {
+                icon = roomX / n;
+                fit = icon / natural;
+            }
+        }
+        if (fit < 0.35f) {
+            fit = 0.35f;
+            icon = natural * fit;
+        }
+        float x = fromLeft ? pad : group.getWidth() - pad - icon;
+        float step = fromLeft ? icon + gap : -(icon + gap);
+        float y = top + Math.max(0f, (rowH - icon) / 2f);
+        float maxX = group.getWidth() - icon;
+        float maxY = group.getHeight() - icon;
+        for (int i = 0; i < n; i++) {
+            View child = row.get(i);
+            float px = Math.max(0f, Math.min(maxX, x));
+            float py = Math.max(0f, Math.min(maxY, y));
+            child.setPivotX(0f);
+            child.setPivotY(0f);
+            child.setScaleX(fit);
+            child.setScaleY(fit);
+            child.setTranslationX(px - child.getLeft());
+            child.setTranslationY(py - child.getTop());
+            child.setTag(0x51a71071, "1");
             if (child instanceof ImageView) {
                 gps((ImageView) child);
             }
-            seen++;
+            x += step;
         }
     }
 
@@ -301,7 +387,7 @@ public final class StatusBarPlus {
             return;
         }
         ViewGroup group = (ViewGroup) bar;
-        if (quietScreen(bar)) {
+        if (quietScreen(bar) || dozing(bar)) {
             hideId(group, TAG);
             hideId(group, WEATHER);
             hideId(group, 0x51a71054);
@@ -392,6 +478,27 @@ public final class StatusBarPlus {
             return "";
         }
         return text;
+    }
+
+    private static boolean dozing(View bar) {
+        try {
+            android.view.Display display = bar.getDisplay();
+            if (display != null) {
+                int state = display.getState();
+                if (state == android.view.Display.STATE_DOZE
+                        || state == android.view.Display.STATE_DOZE_SUSPEND
+                        || state == android.view.Display.STATE_OFF) {
+                    return true;
+                }
+            }
+            android.os.PowerManager pm = (android.os.PowerManager) bar.getContext()
+                    .getSystemService(Context.POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     /** Часы в полосе на блокировке. На обычном экране вид возвращается. */
