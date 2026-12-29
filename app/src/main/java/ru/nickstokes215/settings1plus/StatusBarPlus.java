@@ -226,8 +226,8 @@ public final class StatusBarPlus {
             if (!two || group.getHeight() < 8 || group.getWidth() < 8) {
                 child.setScaleX(scale);
                 child.setScaleY(scale);
-                int nudge = num(flag(notif ? "sb_note_dx" : "sb_sys_dx", "0"), 0, -120, 120);
-                int lift = num(flag(notif ? "sb_note_dy" : "sb_sys_dy", "0"), 0, -60, 60);
+                int nudge = num(flag(notif ? "sb_note_dx" : "sb_sys_dx", "0"), 0, -220, 160);
+                int lift = num(flag(notif ? "sb_note_dy" : "sb_sys_dy", "0"), 0, -80, 80);
                 child.setTranslationX(child.getTranslationX() + dp(group, nudge) + seen * dp(group, gap));
                 child.setTranslationY(child.getTranslationY() + dp(group, lift));
                 if (child instanceof ImageView) {
@@ -275,11 +275,15 @@ public final class StatusBarPlus {
         }
         float icon = natural * scale;
         float rowH = Math.max(icon, dp(group, 12));
-        fitBar(group, Math.round(rowH * 2f + dp(group, 4)));
-        int extraX = num(flag(notif ? "sb_note_dx" : "sb_sys_dx", "0"), 0, -120, 120);
-        int extraY = num(flag(notif ? "sb_note_dy" : "sb_sys_dy", "0"), 0, -60, 60);
-        placeRow(top, group, 0f, rowH, scale, icon, notif, gap, extraX, extraY);
-        placeRow(bottom, group, rowH, rowH, scale, icon, notif, gap, extraX, extraY);
+        int vgap = num(flag(notif ? "sb_note_vgap" : "sb_sys_vgap", "8"), 8, -24, 72);
+        float split = dp(group, vgap);
+        fitBar(group, Math.round(rowH * 2f + Math.max(0f, split) + dp(group, 4)));
+        int extraX = num(flag(notif ? "sb_note_dx" : "sb_sys_dx", "0"), 0, -220, 160);
+        int extraY = num(flag(notif ? "sb_note_dy" : "sb_sys_dy", "0"), 0, -80, 80);
+        sortIcons(top);
+        sortIcons(bottom);
+        placeRow(top, group, 0f, rowH, scale, icon, notif, gap, extraX, extraY - vgap / 2);
+        placeRow(bottom, group, rowH + Math.max(0f, split), rowH, scale, icon, notif, gap, extraX, extraY + vgap / 2);
     }
 
     /** Исключение: знак на всю высоту полосы, со своими сдвигами и размером. */
@@ -364,31 +368,129 @@ public final class StatusBarPlus {
 
     private static void placeRow(java.util.ArrayList<View> row, ViewGroup group, float top, float rowH,
                                  float userScale, float icon, boolean fromLeft, int gapDp, int extraX, int extraY) {
-        int n = row.size();
-        if (n == 0) {
-            return;
+        java.util.ArrayList<View> flow = new java.util.ArrayList<View>();
+        java.util.ArrayList<View> pinned = new java.util.ArrayList<View>();
+        String pinnedIds = ",";
+        for (int i = 0; i < row.size(); i++) {
+            View child = row.get(i);
+            String id = iconId(child);
+            String pin = flag("sb_pin_" + id, "");
+            boolean hold = "left".equals(pin) || "right".equals(pin) || "center".equals(pin);
+            if ("note".equals(id)) {
+                flow.add(child);
+            } else if (hold && pinnedIds.indexOf("," + id + ",") < 0) {
+                pinned.add(child);
+                pinnedIds = pinnedIds + id + ",";
+            } else {
+                flow.add(child);
+            }
         }
+        View bar = statusBarOf(group);
+        int[] groupAt = new int[2];
+        int[] barAt = new int[2];
+        group.getLocationOnScreen(groupAt);
+        float origin = 0f;
+        float barW = group.getWidth();
+        if (bar != null) {
+            bar.getLocationOnScreen(barAt);
+            origin = barAt[0] - groupAt[0];
+            barW = bar.getWidth();
+        }
+        int n = flow.size();
         float gap = dp(group, gapDp);
         float pad = dp(group, 1);
         float x = fromLeft ? pad : group.getWidth() - pad - icon;
+        if (fromLeft) {
+            String pin = flag("sb_pin_note", "");
+            if ("left".equals(pin)) {
+                int fix = num(flag("sb_fix_note_x", "0"), 0, -180, 220);
+                x = origin + dp(group, fix);
+            } else if ("center".equals(pin)) {
+                x = origin + (barW - icon) / 2f;
+            } else if ("right".equals(pin)) {
+                x = origin + barW - icon - pad;
+            }
+        }
         float step = fromLeft ? icon + gap : -(icon + gap);
         float y = top + Math.max(0f, (rowH - icon) / 2f);
         float ox = dp(group, extraX);
         float oy = dp(group, extraY);
         for (int i = 0; i < n; i++) {
-            View child = row.get(i);
-            child.setPivotX(0f);
-            child.setPivotY(0f);
-            child.setScaleX(userScale);
-            child.setScaleY(userScale);
-            child.setTranslationX(x - child.getLeft() + ox);
-            child.setTranslationY(y - child.getTop() + oy);
-            child.setTag(0x51a71071, "1");
-            if (child instanceof ImageView) {
-                gps((ImageView) child);
-            }
+            lay(flow.get(i), userScale, x - flow.get(i).getLeft() + ox, y - flow.get(i).getTop() + oy);
             x += step;
         }
+        for (int i = 0; i < pinned.size(); i++) {
+            View child = pinned.get(i);
+            String id = iconId(child);
+            String pin = flag("sb_pin_" + id, "");
+            float px;
+            if ("center".equals(pin)) {
+                px = origin + (barW - icon) / 2f;
+            } else if ("right".equals(pin)) {
+                px = origin + barW - icon - dp(group, 2);
+            } else {
+                int fix = num(flag("sb_fix_" + id + "_x", "0"), 0, -180, 220);
+                px = origin + dp(group, fix);
+            }
+            lay(child, userScale, px - child.getLeft(), y - child.getTop() + oy);
+        }
+    }
+
+    private static void lay(View child, float scale, float tx, float ty) {
+        child.setPivotX(0f);
+        child.setPivotY(0f);
+        child.setScaleX(scale);
+        child.setScaleY(scale);
+        child.setTranslationX(tx);
+        child.setTranslationY(ty);
+        child.setTag(0x51a71071, "1");
+        if (child instanceof ImageView) {
+            gps((ImageView) child);
+        }
+    }
+
+    private static void sortIcons(java.util.ArrayList<View> row) {
+        final String order = flag("sb_icon_order", "");
+        java.util.Collections.sort(row, new java.util.Comparator<View>() {
+            @Override
+            public int compare(View a, View b) {
+                return rank(iconId(a), order) - rank(iconId(b), order);
+            }
+        });
+    }
+
+    private static int rank(String id, String order) {
+        if (order == null || order.length() == 0 || id == null) {
+            return 1000;
+        }
+        String[] parts = order.split(",");
+        for (int i = 0; i < parts.length; i++) {
+            if (id.equals(parts[i].trim())) {
+                return i;
+            }
+        }
+        return 1000;
+    }
+
+    private static String iconId(View child) {
+        String key = rowKey(slotOf(child));
+        if (key.startsWith("sb_row_")) {
+            return key.substring(7);
+        }
+        return "other";
+    }
+
+    private static View statusBarOf(View from) {
+        View cur = from;
+        for (int i = 0; i < 6 && cur != null; i++) {
+            String name = cur.getClass().getName();
+            if (name.contains("StatusBarView") || name.contains("PhoneStatusBar")) {
+                return cur;
+            }
+            Object parent = cur.getParent();
+            cur = parent instanceof View ? (View) parent : null;
+        }
+        return null;
     }
 
     private static int gapOf(String key) {
@@ -420,6 +522,16 @@ public final class StatusBarPlus {
     }
 
     private static String rowKey(String slot) {
+        String extra = flag("sb_extra_pkgs", "");
+        if (extra.length() > 0) {
+            String[] parts = extra.split(",");
+            for (int i = 0; i < parts.length; i++) {
+                String pkg = parts[i].trim().toLowerCase(java.util.Locale.ROOT);
+                if (pkg.length() > 2 && slot.contains(pkg)) {
+                    return "sb_row_" + pkg.replace('.', '_');
+                }
+            }
+        }
         if (slot.contains("vowifi") || slot.contains("wfc")) return "sb_row_vowifi";
         if (slot.contains("volte") || slot.contains("hd")) return "sb_row_volte";
         if (slot.contains("wifi")) return "sb_row_wifi";
@@ -435,7 +547,11 @@ public final class StatusBarPlus {
         if (slot.contains("zen") || slot.contains("dnd")) return "sb_row_dnd";
         if (slot.contains("vpn")) return "sb_row_vpn";
         if (slot.contains("mute") || slot.contains("silent") || slot.contains("ringer")) return "sb_row_mute";
-        if (slot.contains("speed") || slot.contains("rate")) return "sb_row_speed";
+        if (slot.contains("speed") || slot.contains("rate") || slot.contains("traffic")
+                || slot.contains("netspeed") || slot.contains("realtime") || slot.contains("kb/s")
+                || slot.contains("kbps")) {
+            return "sb_row_speed";
+        }
         if (slot.contains("notif")) return "sb_row_note";
         return "sb_row_other";
     }
@@ -474,7 +590,9 @@ public final class StatusBarPlus {
             }
         }
         String name = child.getClass().getName();
-        return (slot + " " + name).toLowerCase(java.util.Locale.ROOT);
+        CharSequence described = child.getContentDescription();
+        String desc = described == null ? "" : described.toString();
+        return (slot + " " + name + " " + desc).toLowerCase(java.util.Locale.ROOT);
     }
 
     private static void labels(View bar) {

@@ -956,18 +956,23 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Верхняя полоса"));
         card.addView(title("Статус-бар", 20, true));
-        card.addView(body("Все размеры, отступы и сдвиги — на шкале, в том числе в минус. Полоса сверху сразу показывает, куда встанут уведомления, индикаторы и подписи. Настоящая полоса на телефоне подхватывает то же значение сразу."));
+        card.addView(body("Макет ниже показывает видимую полосу и серую зону за её краем. Если точка ушла в серое, на телефоне значок тоже за пределами экрана: крути вертикаль обратно к нулю или смотри подпись под макетом. Минус по горизонтали у уведомлений тянет их влево, к часам и к вырезу камеры, в том числе в двух строках."));
         statusLive = new StatusBoard(this);
         card.addView(statusLive, topGap());
         scale(card, "Размер уведомлений", "sb_note_scale", 40, 220, 100, "%");
         scale(card, "Отступ уведомлений", "sb_note_gap", -48, 48, 0, " dp");
-        scale(card, "Уведомления влево или вправо", "sb_note_dx", -80, 80, 0, " dp");
-        scale(card, "Уведомления вверх или вниз", "sb_note_dy", -40, 40, 0, " dp");
+        scale(card, "Уведомления влево или вправо", "sb_note_dx", -220, 80, 0, " dp");
+        scale(card, "Уведомления вверх или вниз", "sb_note_dy", -80, 80, 0, " dp");
+        scale(card, "Промежуток рядов уведомлений", "sb_note_vgap", -24, 72, 8, " dp");
         scale(card, "Размер индикаторов", "sb_sys_scale", 40, 220, 100, "%");
         scale(card, "Отступ индикаторов", "sb_sys_gap", -48, 48, 0, " dp");
-        scale(card, "Индикаторы влево или вправо", "sb_sys_dx", -80, 80, 0, " dp");
-        scale(card, "Индикаторы вверх или вниз", "sb_sys_dy", -40, 40, 0, " dp");
+        scale(card, "Индикаторы влево или вправо", "sb_sys_dx", -160, 80, 0, " dp");
+        scale(card, "Индикаторы вверх или вниз", "sb_sys_dy", -80, 80, 0, " dp");
+        scale(card, "Промежуток рядов индикаторов", "sb_sys_vgap", -24, 72, 8, " dp");
         scale(card, "Вся полоса вверх или вниз", "sb_shift_y", -48, 48, 0, " dp");
+        Button wipe = button("Сбросить все шкалы", Look.text, Look.chip);
+        wipe.setOnClickListener(v -> confirmScales());
+        card.addView(wipe, topGap());
         card.addView(devSwitch("sb_two", "Две строки", "0"));
         choiceRow(card, "Что в две строки", "sb_two_what", "both",
                 new String[]{"both", "notes", "icons"},
@@ -1245,11 +1250,34 @@ public class SettingsActivity extends Activity {
             now = max;
         }
         TextView label = body(title + ": " + now + unit);
-        card.addView(label);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        head.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button reset = tiny("Сброс");
+        head.addView(reset);
+        card.addView(head);
         android.widget.SeekBar bar = new android.widget.SeekBar(this);
         bar.setMax(Math.max(1, max - min));
         bar.setProgress(now - min);
         bar.setPadding(0, dp(6), 0, dp(6));
+        reset.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Сбросить шкалу?")
+                .setMessage("«" + title + "» вернётся к " + fallback + unit + ".")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Сбросить", (dialog, which) -> {
+                    TargetStore.put(this, key, String.valueOf(fallback));
+                    try {
+                        PrefsBus.send(this);
+                    } catch (Throwable ignored) {
+                    }
+                    bar.setProgress(fallback - min);
+                    label.setText(title + ": " + fallback + unit);
+                    if (statusLive != null) {
+                        statusLive.invalidate();
+                    }
+                })
+                .show());
         bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
@@ -1274,6 +1302,32 @@ public class SettingsActivity extends Activity {
             }
         });
         card.addView(bar);
+    }
+
+    private void confirmScales() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Сбросить все шкалы?")
+                .setMessage("Размеры, отступы и сдвиги статус-бара вернутся к началу. Ряды индикаторов это не трогает.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Сбросить", (dialog, which) -> {
+                    String[][] back = {
+                            {"sb_note_scale", "100"}, {"sb_note_gap", "0"}, {"sb_note_dx", "0"},
+                            {"sb_note_dy", "0"}, {"sb_note_vgap", "8"},
+                            {"sb_sys_scale", "100"}, {"sb_sys_gap", "0"}, {"sb_sys_dx", "0"},
+                            {"sb_sys_dy", "0"}, {"sb_sys_vgap", "8"}, {"sb_shift_y", "0"},
+                            {"sb_op_sp", "11"}, {"sb_op_w", "400"}, {"sb_op_dx", "0"}, {"sb_op_dy", "0"},
+                            {"sb_wifi_sp", "11"}, {"sb_wifi_w", "400"}, {"sb_wifi_dx", "0"}, {"sb_wifi_dy", "0"}
+                    };
+                    for (int i = 0; i < back.length; i++) {
+                        TargetStore.put(this, back[i][0], back[i][1]);
+                    }
+                    try {
+                        PrefsBus.send(this);
+                    } catch (Throwable ignored) {
+                    }
+                    recreate();
+                })
+                .show();
     }
 
     /** Вход в отдельный экран порядка. Сам список живёт не на главной. */
