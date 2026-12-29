@@ -198,6 +198,7 @@ public final class StatusBarPlus {
         int gap = gapOf(notif ? "sb_note_gap" : "sb_sys_gap");
         boolean keep = !"0".equals(flag("sb_keep_ends", "1"));
         silence(group);
+        shiftBar(group, num(flag("sb_shift_y", "0"), 0, -60, 60));
         group.setClipChildren(false);
         group.setClipToPadding(false);
         java.util.ArrayList<View> top = new java.util.ArrayList<View>();
@@ -225,23 +226,30 @@ public final class StatusBarPlus {
             if (!two || group.getHeight() < 8 || group.getWidth() < 8) {
                 child.setScaleX(scale);
                 child.setScaleY(scale);
-                if ("1".equals(child.getTag(0x51a71071))) {
-                    child.setTranslationY(0f);
-                    child.setTag(0x51a71071, null);
-                }
+                int nudge = num(flag(notif ? "sb_note_dx" : "sb_sys_dx", "0"), 0, -120, 120);
+                int lift = num(flag(notif ? "sb_note_dy" : "sb_sys_dy", "0"), 0, -60, 60);
+                child.setTranslationX(child.getTranslationX() + dp(group, nudge) + seen * dp(group, gap));
+                child.setTranslationY(child.getTranslationY() + dp(group, lift));
                 if (child instanceof ImageView) {
                     gps((ImageView) child);
                 }
                 seen++;
                 continue;
             }
-            boolean upper;
-            if (notif && "odd".equals(flag("sb_note_order", "seq"))) {
-                upper = seen % 2 == 0;
+            String forced = flag("sb_row_note", "");
+            boolean noteFree = !("1".equals(forced) || "2".equals(forced) || "x".equals(forced));
+            String row;
+            if (notif && noteFree) {
+                boolean upper = "odd".equals(flag("sb_note_order", "seq")) ? seen % 2 == 0 : seen < half;
+                row = upper ? "1" : "2";
             } else {
-                upper = seen < half;
+                row = rowOf(slot, seen < half);
             }
-            String row = rowOf(slot, upper);
+            if ("x".equals(row)) {
+                spanOne(child, group, rowKey(slot));
+                seen++;
+                continue;
+            }
             if ("2".equals(row)) {
                 bottom.add(child);
             } else {
@@ -268,8 +276,43 @@ public final class StatusBarPlus {
         float icon = natural * scale;
         float rowH = Math.max(icon, dp(group, 12));
         fitBar(group, Math.round(rowH * 2f + dp(group, 4)));
-        placeRow(top, group, 0f, rowH, scale, icon, notif, gap);
-        placeRow(bottom, group, rowH, rowH, scale, icon, notif, gap);
+        int extraX = num(flag(notif ? "sb_note_dx" : "sb_sys_dx", "0"), 0, -120, 120);
+        int extraY = num(flag(notif ? "sb_note_dy" : "sb_sys_dy", "0"), 0, -60, 60);
+        placeRow(top, group, 0f, rowH, scale, icon, notif, gap, extraX, extraY);
+        placeRow(bottom, group, rowH, rowH, scale, icon, notif, gap, extraX, extraY);
+    }
+
+    /** Исключение: знак на всю высоту полосы, со своими сдвигами и размером. */
+    private static void spanOne(View child, ViewGroup group, String key) {
+        String id = key.startsWith("sb_row_") ? key.substring(7) : "other";
+        float fit = pct(flag("sb_ex_" + id + "_s", "100"));
+        int dx = num(flag("sb_ex_" + id + "_x", "0"), 0, -120, 120);
+        int dy = num(flag("sb_ex_" + id + "_y", "0"), 0, -60, 60);
+        child.setPivotX(child.getWidth() / 2f);
+        child.setPivotY(child.getHeight() / 2f);
+        child.setScaleX(fit);
+        child.setScaleY(fit);
+        float baseX = child.getTranslationX();
+        float y = (group.getHeight() - child.getHeight()) / 2f - child.getTop();
+        child.setTranslationX(baseX + dp(group, dx));
+        child.setTranslationY(y + dp(group, dy));
+        child.setTag(0x51a71071, "1");
+        if (child instanceof ImageView) {
+            gps((ImageView) child);
+        }
+    }
+
+    private static void shiftBar(View from, int dyDp) {
+        View cur = from;
+        for (int i = 0; i < 6 && cur != null; i++) {
+            String name = cur.getClass().getName();
+            if (name.contains("StatusBarView") || name.contains("PhoneStatusBar")) {
+                cur.setTranslationY(dp(cur, dyDp));
+                return;
+            }
+            Object parent = cur.getParent();
+            cur = parent instanceof View ? (View) parent : null;
+        }
     }
 
     /** Полоса вырастает на вторую строку. Ноль возвращает высоту, которая была до двух строк. */
@@ -320,7 +363,7 @@ public final class StatusBarPlus {
     }
 
     private static void placeRow(java.util.ArrayList<View> row, ViewGroup group, float top, float rowH,
-                                 float userScale, float icon, boolean fromLeft, int gapDp) {
+                                 float userScale, float icon, boolean fromLeft, int gapDp, int extraX, int extraY) {
         int n = row.size();
         if (n == 0) {
             return;
@@ -330,14 +373,16 @@ public final class StatusBarPlus {
         float x = fromLeft ? pad : group.getWidth() - pad - icon;
         float step = fromLeft ? icon + gap : -(icon + gap);
         float y = top + Math.max(0f, (rowH - icon) / 2f);
+        float ox = dp(group, extraX);
+        float oy = dp(group, extraY);
         for (int i = 0; i < n; i++) {
             View child = row.get(i);
             child.setPivotX(0f);
             child.setPivotY(0f);
             child.setScaleX(userScale);
             child.setScaleY(userScale);
-            child.setTranslationX(x - child.getLeft());
-            child.setTranslationY(y - child.getTop());
+            child.setTranslationX(x - child.getLeft() + ox);
+            child.setTranslationY(y - child.getTop() + oy);
             child.setTag(0x51a71071, "1");
             if (child instanceof ImageView) {
                 gps((ImageView) child);
@@ -349,11 +394,11 @@ public final class StatusBarPlus {
     private static int gapOf(String key) {
         try {
             int raw = Integer.parseInt(flag(key, "0"));
-            if (raw < -16) {
-                return -16;
+            if (raw < -48) {
+                return -48;
             }
-            if (raw > 24) {
-                return 24;
+            if (raw > 48) {
+                return 48;
             }
             return raw;
         } catch (Throwable t) {
@@ -362,18 +407,52 @@ public final class StatusBarPlus {
     }
 
     private static String rowOf(String slot, boolean firstHalf) {
-        String key = "sb_row_note";
-        if (slot.contains("wifi")) key = "sb_row_wifi";
-        else if (slot.contains("mobile") || slot.contains("signal")) key = "sb_row_mobile";
-        else if (slot.contains("location") || slot.contains("gps")) key = "sb_row_gps";
-        else if (slot.contains("bluetooth") || slot.contains("bt")) key = "sb_row_bt";
-        else if (slot.contains("alarm")) key = "sb_row_alarm";
-        else if (slot.contains("airplane")) key = "sb_row_plane";
+        String key = rowKey(slot);
         String raw = flag(key, "");
-        if ("1".equals(raw) || "2".equals(raw)) {
+        if ("1".equals(raw) || "2".equals(raw) || "x".equals(raw)) {
             return raw;
         }
-        return firstHalf ? "1" : "2";
+        int mix = slot.hashCode();
+        if (mix < 0) {
+            mix = -mix;
+        }
+        return (mix & 1) == 0 ? "1" : "2";
+    }
+
+    private static String rowKey(String slot) {
+        if (slot.contains("vowifi") || slot.contains("wfc")) return "sb_row_vowifi";
+        if (slot.contains("volte") || slot.contains("hd")) return "sb_row_volte";
+        if (slot.contains("wifi")) return "sb_row_wifi";
+        if (slot.contains("mobile") || slot.contains("signal")) return "sb_row_mobile";
+        if (slot.contains("location") || slot.contains("gps")) return "sb_row_gps";
+        if (slot.contains("bluetooth") || slot.contains(" bt")) return "sb_row_bt";
+        if (slot.contains("alarm")) return "sb_row_alarm";
+        if (slot.contains("airplane") || slot.contains("flight")) return "sb_row_plane";
+        if (slot.contains("nfc")) return "sb_row_nfc";
+        if (slot.contains("headset") || slot.contains("headphone")) return "sb_row_headset";
+        if (slot.contains("saver")) return "sb_row_saver";
+        if (slot.contains("performance") || slot.contains("highperf")) return "sb_row_perf";
+        if (slot.contains("zen") || slot.contains("dnd")) return "sb_row_dnd";
+        if (slot.contains("vpn")) return "sb_row_vpn";
+        if (slot.contains("mute") || slot.contains("silent") || slot.contains("ringer")) return "sb_row_mute";
+        if (slot.contains("speed") || slot.contains("rate")) return "sb_row_speed";
+        if (slot.contains("notif")) return "sb_row_note";
+        return "sb_row_other";
+    }
+
+    private static int num(String raw, int fallback, int min, int max) {
+        try {
+            int value = Integer.parseInt(raw);
+            if (value < min) {
+                return min;
+            }
+            if (value > max) {
+                return max;
+            }
+            return value;
+        } catch (Throwable t) {
+            return fallback;
+        }
     }
 
     private static String slotOf(View child) {
@@ -422,14 +501,8 @@ public final class StatusBarPlus {
         if (!"off".equals(wifiMode)) {
             wifi = ssid(bar.getContext());
         }
-        String weather = "";
-        String weatherMode = flag("sb_weather", "off");
-        if (!"off".equals(weatherMode)) {
-            weather = LockFace.temperature();
-        }
         String opSide = "right".equals(flag("sb_op_side", "left")) ? "right" : "left";
         String wifiSide = "right".equals(wifiMode) ? "right" : "left";
-        String weatherSide = "right".equals(weatherMode) ? "right" : "left";
         String opRow = flag("sb_op_row", flag("sb_text_row", "1"));
         String wifiRow = flag("sb_wifi_row", flag("sb_text_row", "1"));
         boolean same = opSide.equals(wifiSide) && opRow.equals(wifiRow) && op.length() > 0 && wifi.length() > 0;
@@ -441,21 +514,14 @@ public final class StatusBarPlus {
             String joined = op + " | " + wifi;
             if ("right".equals(opSide)) {
                 if ("2".equals(opRow)) {
-                    right2 = join(joined, weatherSide.equals("right") ? weather : "");
+                    right2 = joined;
                 } else {
-                    right = join(joined, weatherSide.equals("right") ? weather : "");
+                    right = joined;
                 }
             } else if ("2".equals(opRow)) {
-                left2 = join(joined, weatherSide.equals("left") ? weather : "");
+                left2 = joined;
             } else {
-                left = join(joined, weatherSide.equals("left") ? weather : "");
-            }
-            if (!weatherSide.equals(opSide)) {
-                if ("right".equals(weatherSide)) {
-                    right = join(right, weather);
-                } else {
-                    left = join(left, weather);
-                }
+                left = joined;
             }
         } else {
             left = pieceRow(op, opSide, "left", opRow, "1");
@@ -466,24 +532,11 @@ public final class StatusBarPlus {
             right = join(right, pieceRow(wifi, wifiSide, "right", wifiRow, "1"));
             left2 = join(left2, pieceRow(wifi, wifiSide, "left", wifiRow, "2"));
             right2 = join(right2, pieceRow(wifi, wifiSide, "right", wifiRow, "2"));
-            if ("left".equals(weatherSide)) {
-                if ("2".equals(flag("sb_text_row", "1"))) {
-                    left2 = join(left2, weather);
-                } else {
-                    left = join(left, weather);
-                }
-            } else if ("right".equals(weatherSide)) {
-                if ("2".equals(flag("sb_text_row", "1"))) {
-                    right2 = join(right2, weather);
-                } else {
-                    right = join(right, weather);
-                }
-            }
         }
-        placeLine(group, TAG, left, "left", "1");
-        placeLine(group, WEATHER, right, "right", "1");
-        placeLine(group, 0x51a71054, left2, "left", "2");
-        placeLine(group, 0x51a71055, right2, "right", "2");
+        placeLine(group, TAG, left, "left", "1", "sb_op");
+        placeLine(group, WEATHER, right, "right", "1", "sb_wifi");
+        placeLine(group, 0x51a71054, left2, "left", "2", "sb_op");
+        placeLine(group, 0x51a71055, right2, "right", "2", "sb_wifi");
     }
 
     private static String pieceRow(String text, String side, String wantSide, String row, String wantRow) {
@@ -616,7 +669,7 @@ public final class StatusBarPlus {
         sb.append(part);
     }
 
-    private static void placeLine(ViewGroup group, int id, String text, String side, String row) {
+    private static void placeLine(ViewGroup group, int id, String text, String side, String row, String style) {
         TextView line = group.findViewById(id);
         if (text.length() == 0) {
             if (line != null) {
@@ -635,16 +688,21 @@ public final class StatusBarPlus {
         }
         line.setVisibility(View.VISIBLE);
         line.setText(text);
-        line.setTextSize(TypedValue.COMPLEX_UNIT_SP, pctSp(flag("sb_text_sp", "10")));
+        int sp = num(flag(style + "_sp", flag("sb_text_sp", "11")), 11, 6, 28);
+        int weight = num(flag(style + "_w", "400"), 400, 100, 900);
+        line.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        line.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, weight, false));
         line.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
         boolean right = "right".equals(side);
+        int dx = num(flag(style + "_dx", "0"), 0, -160, 160);
+        int dy = num(flag(style + "_dy", "0"), 0, -80, 80);
         float x = right ? group.getWidth() - line.getMeasuredWidth() - dp(group, 6) : dp(group, 6);
         float y = (group.getHeight() - line.getMeasuredHeight()) / 2f;
         if ("2".equals(row) && "1".equals(flag("sb_two", "0"))) {
             y = group.getHeight() * 0.55f;
         }
-        line.setX(Math.max(0f, x));
-        line.setY(Math.max(0f, y));
+        line.setX(x + dp(group, dx));
+        line.setY(Math.max(0f, y + dp(group, dy)));
     }
 
     /** Имена активных операторов. Одна сим, вторая или обе через интерпункт. */
@@ -885,11 +943,11 @@ public final class StatusBarPlus {
     private static float pct(String raw) {
         try {
             int value = Integer.parseInt(raw);
-            if (value < 60) {
-                return 0.6f;
+            if (value < 40) {
+                return 0.4f;
             }
-            if (value > 160) {
-                return 1.6f;
+            if (value > 220) {
+                return 2.2f;
             }
             return value / 100f;
         } catch (Throwable t) {

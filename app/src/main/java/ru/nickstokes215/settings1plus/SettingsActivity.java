@@ -44,6 +44,7 @@ public class SettingsActivity extends Activity {
 
     private String pendingIconId;
     private TextView superuserPackage;
+    private View statusLive;
     private TextView xposedPackage;
     private ScrollView scrollView;
     private int freshAt = -1;
@@ -955,45 +956,32 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Верхняя полоса"));
         card.addView(title("Статус-бар", 20, true));
-        card.addView(body("Значки уведомлений и системные индикаторы масштабируются отдельно. Если увеличить знак, он начинает наползать на соседний: отступ между ними задаётся своей шкалой. Если уменьшить, дырка растёт, и отступ нужно уменьшить. Часы и батарея этой шкалой не двигаются."));
-        addPreview(card, "status");
-        choiceRow(card, "Значки уведомлений", "sb_note_scale", "100",
-                new String[]{"60", "80", "100", "120", "140", "160"},
-                new String[]{"60%", "80%", "100%", "120%", "140%", "160%"});
-        choiceRow(card, "Отступ уведомлений", "sb_note_gap", "0",
-                new String[]{"-12", "-6", "0", "4", "8", "12", "18"},
-                new String[]{"-12", "-6", "0", "4", "8", "12", "18"});
-        choiceRow(card, "Индикаторы системы", "sb_sys_scale", "100",
-                new String[]{"60", "80", "100", "120", "140", "160"},
-                new String[]{"60%", "80%", "100%", "120%", "140%", "160%"});
-        choiceRow(card, "Отступ индикаторов", "sb_sys_gap", "0",
-                new String[]{"-12", "-6", "0", "4", "8", "12", "18"},
-                new String[]{"-12", "-6", "0", "4", "8", "12", "18"});
+        card.addView(body("Все размеры, отступы и сдвиги — на шкале, в том числе в минус. Полоса сверху сразу показывает, куда встанут уведомления, индикаторы и подписи. Настоящая полоса на телефоне подхватывает то же значение сразу."));
+        statusLive = new StatusBoard(this);
+        card.addView(statusLive, topGap());
+        scale(card, "Размер уведомлений", "sb_note_scale", 40, 220, 100, "%");
+        scale(card, "Отступ уведомлений", "sb_note_gap", -48, 48, 0, " dp");
+        scale(card, "Уведомления влево или вправо", "sb_note_dx", -80, 80, 0, " dp");
+        scale(card, "Уведомления вверх или вниз", "sb_note_dy", -40, 40, 0, " dp");
+        scale(card, "Размер индикаторов", "sb_sys_scale", 40, 220, 100, "%");
+        scale(card, "Отступ индикаторов", "sb_sys_gap", -48, 48, 0, " dp");
+        scale(card, "Индикаторы влево или вправо", "sb_sys_dx", -80, 80, 0, " dp");
+        scale(card, "Индикаторы вверх или вниз", "sb_sys_dy", -40, 40, 0, " dp");
+        scale(card, "Вся полоса вверх или вниз", "sb_shift_y", -48, 48, 0, " dp");
         card.addView(devSwitch("sb_two", "Две строки", "0"));
         choiceRow(card, "Что в две строки", "sb_two_what", "both",
                 new String[]{"both", "notes", "icons"},
                 new String[]{"Всё", "Только уведомления", "Только индикаторы"});
         choiceRow(card, "Порядок уведомлений", "sb_note_order", "seq",
                 new String[]{"seq", "odd"},
-                new String[]{"1 2 3 / 4 5 6", "1 3 5 / 2 4 6"});
+                new String[]{"Подряд", "Через один"});
         card.addView(devSwitch("sb_keep_ends", "Часы и батарею не трогать", "1"));
-        card.addView(body("Две строки раскладывают значки в два ряда и берут размер и отступ прямо со шкал ниже. Ряд больше не ужимается до минимума. Полоса подрастает на вторую строку, но не больше чем вдвое. Новое уведомление встаёт в ту же схему. Часы и батарея остаются на своих местах. «1 2 3 / 4 5 6» кладёт первые подряд сверху, остальные снизу. «1 3 5 / 2 4 6» чередует."));
-        choiceRow(card, "Wi-Fi", "sb_row_wifi", "",
-                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
-        choiceRow(card, "Сотовая сеть", "sb_row_mobile", "",
-                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
-        choiceRow(card, "GPS", "sb_row_gps", "",
-                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
-        choiceRow(card, "Bluetooth", "sb_row_bt", "",
-                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
-        choiceRow(card, "Будильник", "sb_row_alarm", "",
-                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
-        choiceRow(card, "Авиарежим", "sb_row_plane", "",
-                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
-        choiceRow(card, "Уведомления", "sb_row_note", "",
-                new String[]{"", "1", "2"}, new String[]{"Само", "1", "2"});
+        card.addView(body("Индикатор без своего ряда сам выбирает верх или низ и держит этот выбор, не прыгает каждый кадр. «Обе клетки» вынимает его из двойной полосы: знак стоит на всю высоту, как обычная иконка, и настраивается отдельно."));
+        Button rows = button("Ряды и исключения индикаторов", Look.onAccent, Look.accent);
+        rows.setOnClickListener(v -> startActivity(new Intent(this, StatusIconsActivity.class)));
+        card.addView(rows, topGap());
         card.addView(title("Подписи", 18, true));
-        card.addView(body("Имя оператора читается у активной сим-карты. Две сим пишутся через интерпункт •. Между оператором и Wi-Fi стоит вертикальная черта |. Имя Wi-Fi берётся у текущего подключения. Градусы запоминаются, когда где-то в Интерфейсе уже нарисован текст со знаком °, чаще всего на блокировке или в виджете погоды. Своего прогноза у модуля нет. Подписи рисуются только в статус-баре: на блокировке и в недавних они прячутся. Строка подписи выбирается отдельно, если включены две строки."));
+        card.addView(body("Оператор и имя Wi-Fi настраиваются отдельно: размер, толщина, сдвиг. Градусов в полосе больше нет."));
         choiceRow(card, "Оператор", "sb_op", "off",
                 new String[]{"off", "sim1", "sim2", "both"},
                 new String[]{"Нет", "Сим 1", "Сим 2", "Обе"});
@@ -1003,21 +991,20 @@ public class SettingsActivity extends Activity {
         choiceRow(card, "Строка оператора", "sb_op_row", "1",
                 new String[]{"1", "2"},
                 new String[]{"1", "2"});
+        scale(card, "Размер оператора", "sb_op_sp", 6, 22, 11, " sp");
+        scale(card, "Толщина оператора", "sb_op_w", 200, 900, 400, "");
+        scale(card, "Оператор влево или вправо", "sb_op_dx", -80, 80, 0, " dp");
+        scale(card, "Оператор вверх или вниз", "sb_op_dy", -40, 40, 0, " dp");
         choiceRow(card, "Имя Wi-Fi", "sb_wifi", "off",
                 new String[]{"off", "left", "right"},
                 new String[]{"Нет", "Слева", "Справа"});
         choiceRow(card, "Строка Wi-Fi", "sb_wifi_row", "1",
                 new String[]{"1", "2"},
                 new String[]{"1", "2"});
-        choiceRow(card, "Градусы", "sb_weather", "off",
-                new String[]{"off", "left", "right"},
-                new String[]{"Нет", "Слева", "Справа"});
-        choiceRow(card, "Строка подписи", "sb_text_row", "1",
-                new String[]{"1", "2"},
-                new String[]{"1", "2"});
-        choiceRow(card, "Размер подписи", "sb_text_sp", "10",
-                new String[]{"8", "10", "12", "14"},
-                new String[]{"8", "10", "12", "14"});
+        scale(card, "Размер Wi-Fi", "sb_wifi_sp", 6, 22, 11, " sp");
+        scale(card, "Толщина Wi-Fi", "sb_wifi_w", 200, 900, 400, "");
+        scale(card, "Wi-Fi влево или вправо", "sb_wifi_dx", -80, 80, 0, " dp");
+        scale(card, "Wi-Fi вверх или вниз", "sb_wifi_dy", -40, 40, 0, " dp");
         card.addView(devSwitch("sb_gps_old", "Старая иконка GPS", "0"));
         card.addView(body("Мишень из Android 4 вместо системного значка геолокации. Пока приёмник ищет, мишень без точки и моргает. Когда координаты есть, в центре горит точка и моргание прекращается."));
         return card;
@@ -1239,6 +1226,51 @@ public class SettingsActivity extends Activity {
                             -1));
                 } catch (Throwable ignored) {
                 }
+            }
+        });
+        card.addView(bar);
+    }
+
+    /** Шкала от min до max, включая минус. Движение сразу видно на макете полосы. */
+    private void scale(LinearLayout card, String title, String key, int min, int max, int fallback, String unit) {
+        int now = fallback;
+        try {
+            now = Integer.parseInt(TargetStore.get(this, key, String.valueOf(fallback)));
+        } catch (Throwable ignored) {
+        }
+        if (now < min) {
+            now = min;
+        }
+        if (now > max) {
+            now = max;
+        }
+        TextView label = body(title + ": " + now + unit);
+        card.addView(label);
+        android.widget.SeekBar bar = new android.widget.SeekBar(this);
+        bar.setMax(Math.max(1, max - min));
+        bar.setProgress(now - min);
+        bar.setPadding(0, dp(6), 0, dp(6));
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
+                int value = min + progress;
+                label.setText(title + ": " + value + unit);
+                TargetStore.put(SettingsActivity.this, key, String.valueOf(value));
+                try {
+                    PrefsBus.send(SettingsActivity.this);
+                } catch (Throwable ignored) {
+                }
+                if (statusLive != null) {
+                    statusLive.invalidate();
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(android.widget.SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(android.widget.SeekBar seekBar) {
             }
         });
         card.addView(bar);
@@ -3347,6 +3379,9 @@ public class SettingsActivity extends Activity {
             item.setOnClickListener(v -> {
                 TargetStore.put(this, key, value);
                 PrefsBus.send(this);
+                if (statusLive != null) {
+                    statusLive.invalidate();
+                }
                 if ("theme_mode".equals(key) || "theme_font".equals(key) || "theme_scale".equals(key)) {
                     recreate();
                     return;
