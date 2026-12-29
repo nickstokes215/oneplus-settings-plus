@@ -3,6 +3,7 @@ package ru.nickstokes215.settings1plus;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -99,6 +100,11 @@ public class SettingsActivity extends Activity {
             scrollView.postDelayed(this, 16);
         }
     };
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Look.scaled(base));
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -1021,7 +1027,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Навигация"));
         card.addView(title("Кнопки навигации", 20, true));
-        card.addView(body("Долгое удержание «Недавние» и быстрый двойной тап «Домой». Пока стоит «Ничего», жест не перехватывается и кнопка работает как в системе. Кнопка на этой прошивке не зовёт обычный клик: она отправляет клавишу. Дом — код 3, недавние — 187. Удержание недавних перехватывается до открытия списка. Двойной тап «Домой» ждёт 320 миллисекунд: одно нажатие проходит как обычно, два быстрых запускают выбранное."));
+        card.addView(body("Долгое удержание «Недавние» и быстрый двойной тап «Домой». Пока стоит «Ничего», жест не перехватывается и кнопка работает как в системе. Кнопка на этой прошивке не зовёт обычный клик: она отправляет клавишу. Дом — код 3, недавние — 187. Удержание недавних перехватывается до открытия списка. Двойной тап «Домой» ждёт 320 миллисекунд: одно нажатие проходит как обычно, два быстрых запускают выбранное. Когда действие сработало, идёт короткий виброотклик."));
         addPreview(card, "nav");
         choiceRow(card, "Удержание «Недавние»", "nav_recent", "none",
                 new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep"},
@@ -1064,18 +1070,43 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Блокировка"));
         card.addView(title("Экран блокировки", 20, true));
-        card.addView(body("Календарь месяца рисуется поверх блокировки. Это текущий месяц, не год. Год убран: он не помещался. Календарь можно сдвинуть пальцем прямо на блокировке, место запоминается. Название месяца и выделение сегодняшнего дня отключаются отдельно. На AOD этот календарь по умолчанию не рисуется."));
+        card.addView(body("Календарь текущего месяца поверх блокировки. В демонстрации выше он рисуется так же: название, дни недели, числа и сегодняшний день. Размер, место и сдвиги ниже. Палец на самой блокировке по-прежнему перетаскивает блок, если случайное место выключено. Случайное место каждый показ сдвигает блок в новую точку — это для AOD, чтобы сетка не выжигала экран."));
         addPreview(card, "lock");
         choiceRow(card, "Календарь", "lock_cal", "off",
                 new String[]{"off", "month"},
                 new String[]{"Нет", "Месяц"});
         card.addView(devSwitch("lock_cal_head", "Название месяца", "1"));
+        card.addView(devSwitch("lock_cal_week", "Дни недели", "1"));
         card.addView(devSwitch("lock_cal_mark", "Выделить сегодня", "1"));
         card.addView(devSwitch("lock_cal_aod", "Показывать этот календарь на AOD", "0"));
-        card.addView(body("Имя Wi-Fi берётся у текущего подключения и, если система его отдаёт, у сохранённой сети. «Рядом» ставит имя справа от строки оператора. «Под оператором» — строкой ниже. «Под полосой» — в левый верх, ниже статус-бара. Скрытое имя не пишется."));
+        card.addView(devSwitch("lock_cal_wander", "Каждый раз в новом месте", "0"));
+        choiceRow(card, "Размер", "lock_cal_scale", "100",
+                new String[]{"70", "85", "100", "120", "150"},
+                new String[]{"70%", "85%", "100%", "120%", "150%"});
+        choiceRow(card, "Место, если не двигали", "lock_cal_anchor", "bottom",
+                new String[]{"bottom", "middle", "top", "left", "right"},
+                new String[]{"Снизу", "Середина", "Сверху", "Слева", "Справа"});
+        choiceRow(card, "Сдвиг по горизонтали", "lock_cal_dx", "0",
+                new String[]{"-24", "-12", "0", "12", "24"},
+                new String[]{"−24", "−12", "0", "+12", "+24"});
+        choiceRow(card, "Сдвиг по вертикали", "lock_cal_dy", "0",
+                new String[]{"-24", "-12", "0", "12", "24"},
+                new String[]{"−24", "−12", "0", "+12", "+24"});
+        card.addView(devSwitch("lock_hide_clock", "Скрыть часы в полосе на блокировке", "0"));
+        card.addView(body("Часы в статус-баре на заблокированном экране иногда всплывают поверх своих. Тумблер прячет именно их и только пока экран заблокирован. На открытом экране часы остаются."));
+        card.addView(body("Имя сети текущего Wi-Fi. «Рядом» ставит его правее оператора. «Под оператором» и «Под полосой» пишут имя уже ниже полосы, не внутри неё. «Правее» отодвигает текст от оператора. «Размер» и «Выше» поджимают строку, если она всё ещё наползает."));
         choiceRow(card, "Имя Wi-Fi", "lock_wifi", "off",
                 new String[]{"off", "beside", "under", "top"},
                 new String[]{"Нет", "Рядом", "Под оператором", "Под полосой"});
+        choiceRow(card, "Правее", "lock_wifi_dx", "18",
+                new String[]{"8", "18", "32", "48"},
+                new String[]{"8 dp", "18 dp", "32 dp", "48 dp"});
+        choiceRow(card, "Размер имени", "lock_wifi_sp", "11",
+                new String[]{"9", "11", "13"},
+                new String[]{"Мельче", "Обычно", "Крупнее"});
+        choiceRow(card, "Выше", "lock_wifi_up", "0",
+                new String[]{"0", "6", "12"},
+                new String[]{"0", "6 dp", "12 dp"});
         return card;
     }
 
@@ -3255,7 +3286,7 @@ public class SettingsActivity extends Activity {
             item.setOnClickListener(v -> {
                 TargetStore.put(this, key, value);
                 PrefsBus.send(this);
-                if ("theme_mode".equals(key) || "theme_font".equals(key)) {
+                if ("theme_mode".equals(key) || "theme_font".equals(key) || "theme_scale".equals(key)) {
                     recreate();
                     return;
                 }
@@ -3567,10 +3598,13 @@ public class SettingsActivity extends Activity {
         choiceRow(card, "Тема", "theme_mode", "dark",
                 new String[]{"dark", "light", "system"},
                 new String[]{"Тёмная", "Светлая", "Система"});
-        card.addView(body("Шрифт только этого модуля. Системные Настройки, шторка и AOD остаются со своим шрифтом. Смена применяется сразу, экран модуля открывается заново."));
+        card.addView(body("Шрифт и размер только этого модуля. Системные Настройки, шторка и AOD остаются со своим шрифтом. Смена применяется сразу, экран модуля открывается заново."));
         choiceRow(card, "Шрифт модуля", "theme_font", "system",
                 new String[]{"system", "sans", "serif", "mono", "cond"},
                 new String[]{"Системный", "Средний", "С засечками", "Моно", "Узкий"});
+        choiceRow(card, "Размер шрифта", "theme_scale", "100",
+                new String[]{"85", "100", "115", "130"},
+                new String[]{"85%", "100%", "115%", "130%"});
         return card;
     }
 

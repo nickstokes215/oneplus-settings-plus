@@ -172,7 +172,7 @@ public final class ScenePreview {
         if ("aodnotes".equals(kind)) return "На погашенном экране модуль рисует свой ряд значков поверх системного. Это дополнительный слой, не замена штатной полосы.";
         if ("status".equals(kind)) return "Значки полосы крупнее или мельче, в одну или две строки. Сбоку можно поставить оператора, сеть и градусы.";
         if ("nav".equals(kind)) return "Удержание «Недавние» и двойной тап «Домой». Пока выбрано «Ничего», кнопки системные.";
-        if ("lock".equals(kind)) return "Календарь текущего месяца на блокировке. Его можно сдвинуть пальцем. Имя Wi-Fi — рядом с оператором, под ним или под полосой.";
+        if ("lock".equals(kind)) return "Календарь месяца: название, дни недели, числа, сегодняшний день. Место можно задать или менять каждый показ.";
         return "Схема того, что делает этот пункт. Это не скриншот системы.";
     }
 
@@ -366,24 +366,41 @@ public final class ScenePreview {
         private void drawLock(Canvas canvas, int w, int h, float phase) {
             paint.setColor(0xFF141414);
             canvas.drawRect(0, 0, w, h, paint);
-            paint.setColor(0xFF9A9A9A);
-            paint.setTextAlign(Paint.Align.LEFT);
-            paint.setTextSize(sp(12));
-            canvas.drawText(phase < 0.5f ? "MTS   Домашняя" : "MTS", dp(14), h * 0.16f, paint);
-            if (phase >= 0.5f) {
-                canvas.drawText("Домашняя", dp(14), h * 0.26f, paint);
-            }
+            boolean wander = phase >= 0.5f;
+            float cell = Math.min(w, h) * 0.075f;
+            float gridW = cell * 7f;
+            float gridH = cell * 7.6f;
+            float left = wander ? w * 0.08f : (w - gridW) / 2f;
+            float top = wander ? h * 0.12f : h * 0.18f;
             paint.setTextAlign(Paint.Align.CENTER);
-            paint.setColor(Color.WHITE);
-            paint.setTextSize(sp(11));
-            float cell = dp(16);
-            float left = w / 2f - (cell * 7f) / 2f;
-            for (int i = 0; i < 28; i++) {
-                float x = left + (i % 7) * cell;
-                float y = h * 0.42f + (i / 7) * cell;
-                canvas.drawText(i == 14 ? "15" : "·", x, y, paint);
+            paint.setTextSize(cell * 0.55f);
+            paint.setColor(0xFFB0B0B0);
+            canvas.drawText("дек", left + gridW / 2f, top + cell * 0.55f, paint);
+            String[] heads = {"пн", "вт", "ср", "чт", "пт", "сб", "вс"};
+            paint.setTextSize(cell * 0.38f);
+            for (int i = 0; i < 7; i++) {
+                paint.setColor(i >= 5 ? 0xFF9BB8DD : 0xFF8A8A8A);
+                canvas.drawText(heads[i], left + i * cell + cell / 2f, top + cell * 1.35f, paint);
             }
-            label(canvas, phase < 0.5f ? "имя сети рядом" : "имя сети под оператором", w, h);
+            paint.setTextSize(cell * 0.46f);
+            int lead = 0;
+            for (int day = 1; day <= 31; day++) {
+                int index = lead + day - 1;
+                int col = index % 7;
+                int row = index / 7;
+                float cx = left + col * cell + cell / 2f;
+                float cy = top + cell * 1.7f + row * cell + cell / 2f;
+                if (day == 29) {
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(0xFF3DA5FF);
+                    canvas.drawCircle(cx, cy, cell * 0.36f, paint);
+                    paint.setColor(Color.BLACK);
+                } else {
+                    paint.setColor(col >= 5 ? 0xFF9BB8DD : Color.WHITE);
+                }
+                canvas.drawText(Integer.toString(day), cx, cy + cell * 0.14f, paint);
+            }
+            label(canvas, wander ? "каждый показ в новом месте" : "календарь месяца", w, h);
         }
 
         private void drawSystem(Canvas canvas, int w, int h, float phase) {

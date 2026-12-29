@@ -513,9 +513,28 @@ public final class NavKeys {
                 }
             } else if ("recents".equals(act)) {
                 recents(ctx);
+            } else {
+                return;
             }
+            buzz(ctx);
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: кнопка навигации " + t.getClass().getSimpleName());
+        }
+    }
+
+    /** Короткий отклик, когда жест уже запустил действие. Обычное нажатие сюда не попадает. */
+    private static void buzz(Context ctx) {
+        try {
+            android.os.Vibrator vibrator = (android.os.Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+            if (vibrator == null) {
+                return;
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                vibrator.vibrate(android.os.VibrationEffect.createOneShot(22, 96));
+            } else {
+                vibrator.vibrate(22);
+            }
+        } catch (Throwable ignored) {
         }
     }
 

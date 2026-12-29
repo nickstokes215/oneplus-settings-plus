@@ -131,36 +131,91 @@ public final class LockFace {
         }
     }
 
+    private static long wanderAt;
+
     private static void ensureWifi(ViewGroup group, String place) {
-        TextView line = group.findViewById(WIFI);
+        ViewGroup host = group;
+        if ("under".equals(place) || "top".equals(place)) {
+            View root = group.getRootView();
+            if (root instanceof ViewGroup) {
+                host = (ViewGroup) root;
+            }
+        }
+        TextView line = host.findViewById(WIFI);
         if (line == null) {
-            line = new TextView(group.getContext());
-            line.setId(WIFI);
-            line.setTextColor(Color.WHITE);
-            line.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            int pad = dp(group, 8);
+            line = group.findViewById(WIFI);
+        }
+        if (line != null && line.getParent() != host && line.getParent() instanceof ViewGroup) {
+            ((ViewGroup) line.getParent()).removeView(line);
+        }
+        if (line == null || line.getParent() == null) {
+            if (line == null) {
+                line = new TextView(host.getContext());
+                line.setId(WIFI);
+                line.setTextColor(Color.WHITE);
+                line.setSingleLine(true);
+            }
+            int pad = dp(host, 8);
             line.setPadding(pad, 0, pad, 0);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.gravity = Gravity.START | Gravity.TOP;
-            group.addView(line, lp);
+            host.addView(line, lp);
         }
-        String name = ssid(group.getContext());
+        int sp = num(flag("lock_wifi_sp", "11"), 11, 8, 16);
+        int nudge = num(flag("lock_wifi_dx", "18"), 18, 0, 64);
+        int lift = num(flag("lock_wifi_up", "0"), 0, 0, 24);
+        line.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        String name = ssid(host.getContext());
         line.setText(name);
         line.setVisibility(name.length() == 0 ? View.GONE : View.VISIBLE);
         View carrier = findCarrier(group);
         if ("beside".equals(place) && carrier != null) {
-            line.setX(carrier.getX() + carrier.getWidth() + dp(group, 8));
-            line.setY(carrier.getY());
+            float width = carrier.getWidth();
+            if (width < 1f) {
+                width = carrier.getMeasuredWidth();
+            }
+            if (width < 1f) {
+                final ViewGroup again = group;
+                final String againPlace = place;
+                group.post(() -> ensureWifi(again, againPlace));
+                width = dp(group, 64);
+            }
+            line.setX(carrier.getX() + width + dp(group, nudge));
+            line.setY(Math.max(0f, carrier.getY() - dp(group, lift)));
             return;
         }
-        if ("under".equals(place) && carrier != null) {
-            line.setX(carrier.getX());
-            line.setY(carrier.getY() + carrier.getHeight() + dp(group, 2));
-            return;
+        int bar = statusBarHeight(host);
+        float x = dp(host, 12 + nudge);
+        if (carrier != null && "under".equals(place)) {
+            x = carrier.getX() + dp(host, nudge);
         }
-        line.setX(dp(group, 12));
-        line.setY(dp(group, "top".equals(place) ? 36 : 28));
+        float y = bar + dp(host, "top".equals(place) ? 2 : 8) - dp(host, lift);
+        line.setX(Math.max(0f, x));
+        line.setY(Math.max(0f, y));
+    }
+
+    private static int statusBarHeight(View view) {
+        int res = view.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (res > 0) {
+            return view.getResources().getDimensionPixelSize(res);
+        }
+        return dp(view, 32);
+    }
+
+    private static int num(String raw, int fallback, int min, int max) {
+        try {
+            int value = Integer.parseInt(raw);
+            if (value < min) {
+                return min;
+            }
+            if (value > max) {
+                return max;
+            }
+            return value;
+        } catch (Throwable t) {
+            return fallback;
+        }
     }
 
     private static void ensureCal(ViewGroup root) {
@@ -203,13 +258,53 @@ public final class LockFace {
         }
         try {
             android.content.SharedPreferences sp = view.getContext().getSharedPreferences("settings_plus_lock", 0);
-            if (sp.contains("x")) {
+            boolean wander = "1".equals(flag("lock_cal_wander", "0"));
+            if (wander) {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (now - wanderAt > 50000L) {
+                    wanderAt = now;
+                    int sw = host.getWidth() > 0 ? host.getWidth() : host.getResources().getDisplayMetrics().widthPixels;
+                    int sh = host.getHeight() > 0 ? host.getHeight() : host.getResources().getDisplayMetrics().heightPixels;
+                    int vw = Math.max(view.getWidth(), dp(host, 120));
+                    int vh = Math.max(view.getHeight(), dp(host, 110));
+                    float maxX = Math.max(dp(host, 8), sw - vw - dp(host, 8));
+                    float minY = dp(host, 56);
+                    float maxY = Math.max(minY + dp(host, 8), sh - vh - dp(host, 72));
+                    view.setX(dp(host, 8) + (float) (Math.random() * (maxX - dp(host, 8))));
+                    view.setY(minY + (float) (Math.random() * (maxY - minY)));
+                }
+            } else if (sp.contains("x")) {
                 view.setX(sp.getFloat("x", view.getX()));
                 view.setY(sp.getFloat("y", view.getY()));
+            } else {
+                placeCal(host, view);
             }
         } catch (Throwable ignored) {
         }
         view.invalidate();
+    }
+
+    private static void placeCal(View host, View view) {
+        String anchor = flag("lock_cal_anchor", "bottom");
+        int dx = num(flag("lock_cal_dx", "0"), 0, -80, 80);
+        int dy = num(flag("lock_cal_dy", "0"), 0, -80, 80);
+        int sw = host.getWidth() > 0 ? host.getWidth() : host.getResources().getDisplayMetrics().widthPixels;
+        int sh = host.getHeight() > 0 ? host.getHeight() : host.getResources().getDisplayMetrics().heightPixels;
+        int vw = Math.max(view.getWidth(), dp(host, 120));
+        int vh = Math.max(view.getHeight(), dp(host, 110));
+        float x = (sw - vw) / 2f + dp(host, dx);
+        float y = sh - vh - dp(host, 72) + dp(host, dy);
+        if ("top".equals(anchor)) {
+            y = dp(host, 64) + dp(host, dy);
+        } else if ("middle".equals(anchor)) {
+            y = (sh - vh) / 2f + dp(host, dy);
+        } else if ("left".equals(anchor)) {
+            x = dp(host, 16) + dp(host, dx);
+        } else if ("right".equals(anchor)) {
+            x = sw - vw - dp(host, 16) + dp(host, dx);
+        }
+        view.setX(Math.max(0f, x));
+        view.setY(Math.max(0f, y));
     }
 
     private static View findCarrier(ViewGroup group) {
@@ -328,6 +423,16 @@ public final class LockFace {
         }
 
         @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            float d = getResources().getDisplayMetrics().density;
+            float cell = 14f * d * num(LockFace.flag("lock_cal_scale", "100"), 100, 60, 160) / 100f;
+            boolean title = !"0".equals(LockFace.flag("lock_cal_head", "1"));
+            boolean week = !"0".equals(LockFace.flag("lock_cal_week", "1"));
+            float height = (title ? cell * 0.95f : 0f) + (week ? cell * 0.85f : 0f) + cell * 6f;
+            setMeasuredDimension(Math.round(cell * 7f), Math.round(height));
+        }
+
+        @Override
         protected void onDraw(Canvas canvas) {
             if (!"1".equals(LockFace.flag("lock_cal_aod", "0"))) {
                 try {
@@ -342,11 +447,7 @@ public final class LockFace {
                 }
             }
             float d = getResources().getDisplayMetrics().density;
-            float cell = 14f * d;
-            float w = cell * 7f;
-            float h = cell * 7f;
-            setMinimumWidth(Math.round(w));
-            setMinimumHeight(Math.round(h));
+            float cell = 14f * d * num(LockFace.flag("lock_cal_scale", "100"), 100, 60, 160) / 100f;
             paint.setColor(Color.WHITE);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(cell * 0.55f);
@@ -358,13 +459,24 @@ public final class LockFace {
 
         private void drawMonth(Canvas canvas, Calendar cursor, float x, float y, float cell, int month) {
             boolean title = !"0".equals(LockFace.flag("lock_cal_head", "1"));
+            boolean week = !"0".equals(LockFace.flag("lock_cal_week", "1"));
             boolean mark = !"0".equals(LockFace.flag("lock_cal_mark", "1"));
             String[] names = {"янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"};
+            String[] heads = {"пн", "вт", "ср", "чт", "пт", "сб", "вс"};
             float head = title ? cell * 0.9f : 0f;
             if (title) {
                 paint.setColor(0xFFB0B0B0);
-                canvas.drawText(names[month], x + cell * 3.5f, y + cell * 0.8f, paint);
+                canvas.drawText(names[month], x + cell * 3.5f, y + cell * 0.75f, paint);
             }
+            float weekTop = y + head;
+            if (week) {
+                paint.setTextSize(cell * 0.42f);
+                for (int i = 0; i < 7; i++) {
+                    paint.setColor(i >= 5 ? 0xFF9BB8DD : 0xFF8A8A8A);
+                    canvas.drawText(heads[i], x + i * cell + cell / 2f, weekTop + cell * 0.62f, paint);
+                }
+            }
+            float grid = weekTop + (week ? cell * 0.85f : 0f);
             Calendar now = Calendar.getInstance();
             int today = now.get(Calendar.DAY_OF_MONTH);
             boolean thisMonth = now.get(Calendar.MONTH) == cursor.get(Calendar.MONTH)
@@ -377,7 +489,7 @@ public final class LockFace {
                 int col = index % 7;
                 int row = index / 7;
                 float cx = x + col * cell + cell / 2f;
-                float mid = y + head + row * cell + cell / 2f;
+                float mid = grid + row * cell + cell / 2f;
                 android.graphics.Rect box = new android.graphics.Rect();
                 String text = Integer.toString(day);
                 paint.getTextBounds(text, 0, text.length(), box);

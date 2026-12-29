@@ -29,17 +29,17 @@ public final class RingLive {
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xCC000000);
-        root.setFitsSystemWindows(true);
+        root.setFitsSystemWindows(false);
+        root.setPadding(0, dp(activity, 12), 0, 0);
         boolean profi = installed(activity, "com.lonelycatgames.PM");
         Stage stage = new Stage(activity, profi);
-        int stageH = Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.26f);
         root.addView(stage, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(dp(activity, 150), stageH)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 210)));
         ScrollView scroll = new ScrollView(activity);
         LinearLayout bars = new LinearLayout(activity);
         bars.setOrientation(LinearLayout.VERTICAL);
         TextView caption = new TextView(activity);
-        caption.setText("Серый круг — вырез. Число — отступ линии от его края, в dp. Кнопка «Закрыть» закреплена внизу.");
+        caption.setText("Серый круг в середине поля — вырез. Кольца рисуются целиком здесь, не у камеры. Число — отступ линии от края выреза, в dp.");
         caption.setTextColor(Color.WHITE);
         caption.setTextSize(13);
         caption.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 4));
@@ -157,24 +157,9 @@ public final class RingLive {
             paint.setColor(0xFF101010);
             canvas.drawRect(0, 0, w, h, paint);
             float cx = w / 2f;
-            float cy = dp(activity, 28);
-            float hole = dp(activity, 14);
-            try {
-                WindowInsets insets = getRootWindowInsets();
-                DisplayCutout cut = insets == null ? null : insets.getDisplayCutout();
-                if (cut != null && cut.getBoundingRects() != null && !cut.getBoundingRects().isEmpty()) {
-                    Rect pick = cut.getBoundingRects().get(0);
-                    int[] loc = new int[2];
-                    getLocationInWindow(loc);
-                    cx = pick.centerX() - loc[0];
-                    cy = pick.centerY() - loc[1];
-                    hole = Math.max(pick.width(), pick.height()) / 2f;
-                }
-            } catch (Throwable ignored) {
-            }
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFF2A2A2A);
-            canvas.drawCircle(cx, cy, hole, paint);
+            float cy = h / 2f;
+            float hole = dp(activity, 16);
+            float farthest = hole;
             int count = profi ? 5 : 4;
             int[] colors = new int[count];
             String[] outKeys = new String[count];
@@ -208,6 +193,23 @@ public final class RingLive {
             thKeys[n] = "aod_tg_th";
             outFb[n] = 40;
             n++;
+            for (int i = 0; i < n; i++) {
+                float th = dp(activity, read(activity, thKeys[i], 4));
+                float extra = dp(activity, read(activity, outKeys[i], outFb[i]));
+                float radius = hole + th + extra;
+                if (radius > farthest) {
+                    farthest = radius;
+                }
+            }
+            float limit = Math.min(w, h) / 2f - dp(activity, 10);
+            canvas.save();
+            if (farthest > limit && farthest > 1f) {
+                float fit = limit / farthest;
+                canvas.scale(fit, fit, cx, cy);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFF2A2A2A);
+            canvas.drawCircle(cx, cy, hole, paint);
             paint.setStyle(Paint.Style.STROKE);
             boolean split = "split".equals(TargetStore.get(activity, "aod_ring_mode", "nest")) && n > 1;
             if (split) {
@@ -246,6 +248,7 @@ public final class RingLive {
                     prev = radius + th / 2f;
                 }
             }
+            canvas.restore();
         }
 
         private int dp(Activity activity, int value) {

@@ -79,4 +79,26 @@ public final class Look {
             chip = 0xFF2E2E2E;
         }
     }
+
+    /** Размер текста только экранов модуля. 100 — как в системе. */
+    public static Context scaled(Context base) {
+        if (base == null) {
+            return null;
+        }
+        float mul = 1f;
+        String raw = TargetStore.get(base, "theme_scale", "100");
+        if ("85".equals(raw)) {
+            mul = 0.85f;
+        } else if ("115".equals(raw)) {
+            mul = 1.15f;
+        } else if ("130".equals(raw)) {
+            mul = 1.30f;
+        }
+        if (mul == 1f) {
+            return base;
+        }
+        Configuration config = new Configuration(base.getResources().getConfiguration());
+        config.fontScale = config.fontScale * mul;
+        return base.createConfigurationContext(config);
+    }
 }

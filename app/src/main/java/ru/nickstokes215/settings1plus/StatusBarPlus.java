@@ -215,14 +215,15 @@ public final class StatusBarPlus {
             if (keep && (slot.contains("clock") || slot.contains("battery"))) {
                 child.setScaleX(1f);
                 child.setScaleY(1f);
-                child.setTranslationY(0f);
                 seen++;
                 continue;
             }
+            float baseX = child.getTranslationX();
+            float baseY = child.getTranslationY();
             child.setScaleX(scale);
             child.setScaleY(scale);
             if (!two || h < 8f) {
-                child.setTranslationY(0f);
+                child.setTranslationY(baseY);
             } else {
                 boolean upper;
                 if (notif && "odd".equals(flag("sb_note_order", "seq"))) {
@@ -232,10 +233,10 @@ public final class StatusBarPlus {
                 }
                 String row = rowOf(slot, upper);
                 float shift = "2".equals(row) ? h * 0.22f : -h * 0.18f;
-                child.setTranslationY(shift);
+                child.setTranslationY(baseY + shift);
             }
-            float dx = notif ? seen * dp(group, gap) : -(Math.max(0, shown - 1 - seen)) * dp(group, gap);
-            child.setTranslationX(dx);
+            float extra = notif ? seen * dp(group, gap) : -(Math.max(0, shown - 1 - seen)) * dp(group, gap);
+            child.setTranslationX(baseX + extra);
             if (child instanceof ImageView) {
                 gps((ImageView) child);
             }
@@ -305,8 +306,10 @@ public final class StatusBarPlus {
             hideId(group, WEATHER);
             hideId(group, 0x51a71054);
             hideId(group, 0x51a71055);
+            lockClock(group, "1".equals(flag("lock_hide_clock", "0")));
             return;
         }
+        lockClock(group, false);
         String op = "";
         String opMode = flag("sb_op", "off");
         if (!"off".equals(opMode)) {
@@ -389,6 +392,35 @@ public final class StatusBarPlus {
             return "";
         }
         return text;
+    }
+
+    /** Часы в полосе на блокировке. На обычном экране вид возвращается. */
+    private static void lockClock(View view, boolean hide) {
+        walkClock(view, hide, 0);
+    }
+
+    private static void walkClock(View view, boolean hide, int depth) {
+        if (view == null || depth > 7) {
+            return;
+        }
+        String slot = slotOf(view);
+        if (slot.contains("clock")) {
+            if (hide) {
+                if (view.getVisibility() != View.INVISIBLE) {
+                    view.setTag(0x51a71060, Integer.valueOf(view.getVisibility()));
+                    view.setVisibility(View.INVISIBLE);
+                }
+            } else if (view.getTag(0x51a71060) instanceof Integer) {
+                view.setVisibility(((Integer) view.getTag(0x51a71060)).intValue());
+                view.setTag(0x51a71060, null);
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                walkClock(group.getChildAt(i), hide, depth + 1);
+            }
+        }
     }
 
     private static boolean quietScreen(View bar) {
