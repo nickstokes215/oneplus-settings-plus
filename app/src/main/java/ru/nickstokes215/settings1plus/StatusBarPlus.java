@@ -71,6 +71,8 @@ public final class StatusBarPlus {
         for (int i = 0; i < icons.length; i++) {
             hookLayout(loader, icons[i]);
         }
+        hookIconState(loader, "com.android.systemui.statusbar.StatusBarIconView");
+        hookIconState(loader, "com.oplus.systemui.statusbar.phone.OplusStatusBarIconView");
         String[] shades = {
                 "com.android.systemui.shade.NotificationsQuickSettingsContainer",
                 "com.oplus.systemui.qs.OplusQSContainerImpl",
@@ -153,6 +155,21 @@ public final class StatusBarPlus {
     private static void hookLayout(ClassLoader loader, String name) {
         try {
             Class<?> clazz = Class.forName(name, false, loader);
+            XposedBridge.hookAllMethods(clazz, "onMeasure", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof ViewGroup)) {
+                        return;
+                    }
+                    String low = param.thisObject.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+                    if (!low.contains("notif")) {
+                        return;
+                    }
+                    ViewGroup group = (ViewGroup) param.thisObject;
+                    openLimit(group);
+                    group.setMinimumWidth(Math.max(group.getMinimumWidth(), dp(group, 220)));
+                }
+            });
             XposedBridge.hookAllMethods(clazz, "onLayout", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
@@ -212,9 +229,6 @@ public final class StatusBarPlus {
         View dot = null;
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
-            if (child.getVisibility() == View.GONE && !isIcon(child)) {
-                continue;
-            }
             String slot = slotOf(child);
             if (slot.contains("clock") || slot.contains("battery")) {
                 continue;
@@ -223,7 +237,7 @@ public final class StatusBarPlus {
                 dot = child;
                 continue;
             }
-            if (!isIcon(child) && child.getWidth() < 2 && child.getHeight() < 2) {
+            if (!isIcon(child)) {
                 continue;
             }
             icons.add(child);
@@ -239,8 +253,20 @@ public final class StatusBarPlus {
         int icon = Math.max(dp(group, 10), Math.round(natural * scale));
         int step = Math.max(dp(group, 8), icon + dp(group, gap));
         int room = roomWidth(group);
-        int per = Math.max(1, room / step);
+        int fit = Math.max(1, room / step);
+        int per = fit;
         int rows = two ? 2 : 1;
+        if (two && icons.size() > 1) {
+            int half = (icons.size() + 1) / 2;
+            int minStep = dp(group, 10);
+            if (half * minStep <= Math.max(room, minStep)) {
+                per = half;
+                step = Math.max(minStep, room / Math.max(1, half));
+            } else {
+                per = Math.max(1, room / minStep);
+                step = minStep;
+            }
+        }
         int capacity = per * rows;
         int show = Math.min(icons.size(), capacity);
         boolean needDot = icons.size() > capacity;
@@ -307,7 +333,7 @@ public final class StatusBarPlus {
         }
     }
 
-    /** Индикаторы не трогаем, пока пользователь сам не сдвинул шкалу или не включил две строки. */
+    /** Индикаторы в две строки встают столбцами: нижний ровно под верхним, а не сбоку. */
     private static void layoutSys(ViewGroup group) {
         boolean two = "1".equals(flag("sb_two", "0")) && !"notes".equals(flag("sb_two_what", "both"));
         float scale = pct(flag("sb_sys_scale", "100"));
@@ -323,17 +349,31 @@ public final class StatusBarPlus {
         if (shift != 0 || two) {
             shiftBar(group, shift);
         }
-        if (!two && Math.abs(scale - 1f) < 0.01f && gap == 0 && dx == 0 && dy == 0) {
+        if (!two) {
+            if (Math.abs(scale - 1f) < 0.01f && gap == 0 && dx == 0 && dy == 0) {
+                return;
+            }
+            int seen = 0;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                if (child.getVisibility() != View.VISIBLE) {
+                    continue;
+                }
+                String slot = slotOf(child);
+                if (!"0".equals(flag("sb_keep_ends", "1")) && (slot.contains("clock") || slot.contains("battery"))) {
+                    continue;
+                }
+                child.setScaleX(scale);
+                child.setScaleY(scale);
+                child.setTranslationX(child.getTranslationX() + dp(group, dx) + seen * dp(group, gap));
+                child.setTranslationY(child.getTranslationY() + dp(group, dy));
+                seen++;
+            }
             return;
         }
-        int seen = 0;
-        float rowH = Math.max(dp(group, 12), group.getHeight() / (two ? 2f : 1f));
-        if (two) {
-            int vgap = num(flag("sb_sys_vgap", "8"), 8, -24, 72);
-            fitBar(group, Math.round(rowH * 2f + Math.max(0, dp(group, vgap)) + dp(group, 4)));
-            rowH = Math.max(dp(group, 12), (group.getHeight() - Math.max(0, dp(group, vgap))) / 2f);
-        }
-        int vgap = num(flag("sb_sys_vgap", "8"), 8, -24, 72);
+        java.util.ArrayList<View> top = new java.util.ArrayList<View>();
+        java.util.ArrayList<View> bottom = new java.util.ArrayList<View>();
+        int natural = 0;
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
             if (child.getVisibility() != View.VISIBLE) {
@@ -345,34 +385,54 @@ public final class StatusBarPlus {
                 child.setScaleY(1f);
                 continue;
             }
-            float systemX = child.getTranslationX();
-            String row = two ? rowOf(slot, seen % 2 == 0) : "";
-            if ("x".equals(row)) {
+            natural = Math.max(natural, Math.max(child.getWidth(), child.getHeight()));
+            String raw = flag(rowKey(slot), "");
+            if ("x".equals(raw)) {
                 spanOne(child, group, rowKey(slot));
-                seen++;
-                continue;
-            }
-            float y = child.getTranslationY();
-            if (two) {
-                boolean lower = "2".equals(row) || (!"1".equals(row) && !"2".equals(row) && seen % 2 == 1);
-                y = (lower ? rowH + Math.max(0, dp(group, vgap)) : 0f) - child.getTop() + dp(group, dy);
+            } else if ("2".equals(raw)) {
+                bottom.add(child);
             } else {
-                y = y + dp(group, dy);
+                top.add(child);
             }
-            child.setScaleX(scale);
-            child.setScaleY(scale);
-            child.setTranslationX(systemX + dp(group, dx) + seen * dp(group, gap));
-            child.setTranslationY(y);
-            child.setTag(0x51a71071, "1");
-            if (child instanceof ImageView) {
-                gps((ImageView) child);
+        }
+        sortIcons(top);
+        sortIcons(bottom);
+        if (natural < dp(group, 8)) {
+            natural = dp(group, 16);
+        }
+        float icon = natural * scale;
+        int vgap = num(flag("sb_sys_vgap", "8"), 8, -24, 72);
+        float split = Math.max(0f, dp(group, vgap));
+        float rowH = Math.max(icon, dp(group, 14));
+        fitBar(group, Math.round(rowH * 2f + split + dp(group, 4)));
+        float step = Math.max(dp(group, 8), icon + dp(group, gap));
+        int cols = Math.max(top.size(), bottom.size());
+        float right = group.getWidth() - dp(group, 1) + dp(group, dx);
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (slotOf(child).contains("battery")) {
+                float edge = child.getLeft() + child.getTranslationX() - dp(group, 4);
+                if (edge > dp(group, 20) && edge < right) {
+                    right = edge;
+                }
             }
-            seen++;
+        }
+        float yTop = dp(group, dy);
+        float yBot = rowH + split + dp(group, dy);
+        for (int col = 0; col < cols; col++) {
+            float x = right - (col + 1) * step;
+            if (col < top.size()) {
+                View child = top.get(col);
+                lay(child, scale, x - child.getLeft(), yTop - child.getTop());
+            }
+            if (col < bottom.size()) {
+                View child = bottom.get(col);
+                lay(child, scale, x - child.getLeft(), yBot - child.getTop());
+            }
         }
     }
 
     private static void openLimit(ViewGroup group) {
-        String[] ints = {"mMaxIcons", "mMaxStaticIcons", "mMaxIconsOnLockscreen", "mMaxIconsOnAod"};
         Class<?> type = group.getClass();
         while (type != null && type != Object.class) {
             java.lang.reflect.Field[] fields = type.getDeclaredFields();
@@ -384,8 +444,11 @@ public final class StatusBarPlus {
                         fields[i].setBoolean(group, true);
                     }
                     if (fields[i].getType() == int.class) {
-                        for (int j = 0; j < ints.length; j++) {
-                            if (ints[j].equals(name) && fields[i].getInt(group) < 24) {
+                        String low = name.toLowerCase(java.util.Locale.ROOT);
+                        boolean cap = low.contains("max") && (low.contains("icon") || low.contains("visible") || low.contains("static"));
+                        if (cap) {
+                            int current = fields[i].getInt(group);
+                            if (current > 0 && current < 24) {
                                 fields[i].setInt(group, 24);
                             }
                         }
@@ -407,15 +470,6 @@ public final class StatusBarPlus {
     }
 
     private static void showState(View child, int state) {
-        Object mark = child.getTag(0x51a71074);
-        if (mark instanceof Integer && ((Integer) mark).intValue() == state) {
-            if (state == 0) {
-                child.setVisibility(View.VISIBLE);
-                child.setAlpha(1f);
-            }
-            return;
-        }
-        child.setTag(0x51a71074, Integer.valueOf(state));
         try {
             try {
                 XposedHelpers.callMethod(child, "setVisibleState", Integer.valueOf(state), Boolean.FALSE);
@@ -430,6 +484,48 @@ public final class StatusBarPlus {
         } else if (state == 2) {
             child.setVisibility(View.INVISIBLE);
         }
+    }
+
+    /** Система каждый кадр снова ставит точку. В полосе уведомлений оставляем сам значок. */
+    private static void hookIconState(ClassLoader loader, String name) {
+        try {
+            Class<?> clazz = Class.forName(name, false, loader);
+            XposedBridge.hookAllMethods(clazz, "setVisibleState", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) {
+                        return;
+                    }
+                    if (((Integer) param.args[0]).intValue() == 0) {
+                        return;
+                    }
+                    if (!(param.thisObject instanceof View)) {
+                        return;
+                    }
+                    if (!inNoteBar((View) param.thisObject)) {
+                        return;
+                    }
+                    param.args[0] = Integer.valueOf(0);
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean inNoteBar(View view) {
+        View cur = view;
+        for (int i = 0; i < 8 && cur != null; i++) {
+            String name = cur.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("shade") || name.contains("stackscroll") || name.contains("aod")) {
+                return false;
+            }
+            if (name.contains("notificationicon")) {
+                return true;
+            }
+            Object parent = cur.getParent();
+            cur = parent instanceof View ? (View) parent : null;
+        }
+        return false;
     }
 
     private static int roomWidth(ViewGroup group) {

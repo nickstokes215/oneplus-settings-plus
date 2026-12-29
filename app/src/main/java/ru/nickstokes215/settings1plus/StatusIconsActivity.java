@@ -1,11 +1,14 @@
 package ru.nickstokes215.settings1plus;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
+import android.view.DragEvent;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -31,6 +34,8 @@ public final class StatusIconsActivity extends Activity {
     };
 
     private LinearLayout root;
+    private ScrollView scroll;
+    private int keepY;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -42,13 +47,13 @@ public final class StatusIconsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         takePicked();
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setBackgroundColor(Look.bg);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         TextView title = text("Ряды и исключения", 22, Look.text);
         root.addView(title);
-        TextView lead = text("«Само» выбирает ряд. «Верх» и «Низ» — две строки. «Обе» оставляет знак на всю высоту. Стрелки меняют порядок в ряду. «Слева» фиксирует у часов и выреза, «Справа» — у края, «Центр» ставит один знак в середину, остальные в ряду сдвигаются.", 15, Look.body);
+        TextView lead = text("Зажми ⋮⋮ и перетащи пункт. Список остаётся на месте. «Верх» и «Низ» — два независимых ряда: нижний встаёт ровно под верхним. «Само» остаётся в верхнем ряду.", 15, Look.body);
         lead.setPadding(0, dp(8), 0, dp(8));
         root.addView(lead);
         ArrayList<String> order = order();
@@ -70,6 +75,16 @@ public final class StatusIconsActivity extends Activity {
         scroll.addView(root);
         Screen.apply(this, scroll);
         setContentView(scroll);
+        final int back = keepY;
+        scroll.post(() -> scroll.scrollTo(0, back));
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (scroll != null) {
+            keepY = scroll.getScrollY();
+        }
     }
 
     private void takePicked() {
@@ -103,18 +118,21 @@ public final class StatusIconsActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, dp(10), 0, dp(6));
+        box.setTag(id);
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView handle = text("⋮⋮", 20, Look.muted);
+        handle.setPadding(dp(4), dp(6), dp(10), dp(6));
+        handle.setOnLongClickListener(v -> {
+            box.startDragAndDrop(ClipData.newPlainText("id", id), new View.DragShadowBuilder(box), id, 0);
+            return true;
+        });
+        head.addView(handle);
         TextView title = text(name, 17, Look.text);
         head.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        if (index > 0) {
-            head.addView(move(id, -1, "Выше"));
-        }
-        if (index < count - 1) {
-            head.addView(move(id, 1, "Ниже"));
-        }
         box.addView(head);
+        box.setOnDragListener((v, event) -> onDrag(v, event));
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         String key = "sb_row_" + id;
@@ -122,10 +140,10 @@ public final class StatusIconsActivity extends Activity {
         if (now == null) {
             now = "";
         }
-        row.addView(chip(key, "", "Само", now));
-        row.addView(chip(key, "1", "Верх", now));
-        row.addView(chip(key, "2", "Низ", now));
-        row.addView(chip(key, "x", "Обе", now));
+        row.addView(chip(row, box, key, "", "Само", now));
+        row.addView(chip(row, box, key, "1", "Верх", now));
+        row.addView(chip(row, box, key, "2", "Низ", now));
+        row.addView(chip(row, box, key, "x", "Обе", now));
         box.addView(row);
         LinearLayout pins = new LinearLayout(this);
         pins.setOrientation(LinearLayout.HORIZONTAL);
@@ -135,10 +153,10 @@ public final class StatusIconsActivity extends Activity {
         if (pin == null) {
             pin = "";
         }
-        pins.addView(chip(pinKey, "", "В ряду", pin));
-        pins.addView(chip(pinKey, "left", "Слева", pin));
-        pins.addView(chip(pinKey, "center", "Центр", pin));
-        pins.addView(chip(pinKey, "right", "Справа", pin));
+        pins.addView(chip(pins, box, pinKey, "", "В ряду", pin));
+        pins.addView(chip(pins, box, pinKey, "left", "Слева", pin));
+        pins.addView(chip(pins, box, pinKey, "center", "Центр", pin));
+        pins.addView(chip(pins, box, pinKey, "right", "Справа", pin));
         box.addView(pins);
         if ("left".equals(pin)) {
             box.addView(scale("Где слева, к часам и вырезу", "sb_fix_" + id + "_x", -180, 80, 0));
@@ -297,9 +315,10 @@ public final class StatusIconsActivity extends Activity {
         return id.replace('_', '.');
     }
 
-    private Button chip(String key, String value, String label, String now) {
+    private Button chip(LinearLayout chips, LinearLayout box, String key, String value, String label, String now) {
         boolean on = value.equals(now);
         Button button = new Button(this);
+        button.setTag(value);
         button.setText(label);
         button.setAllCaps(false);
         button.setTextColor(on ? Look.onAccent : Look.text);
@@ -308,15 +327,118 @@ public final class StatusIconsActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         lp.setMarginEnd(dp(4));
         button.setLayoutParams(lp);
-        button.setOnClickListener(v -> {
-            TargetStore.put(this, key, value);
-            try {
-                PrefsBus.send(this);
-            } catch (Throwable ignored) {
-            }
-            recreate();
-        });
+        button.setOnClickListener(v -> pick(chips, box, key, value));
         return button;
+    }
+
+    private void pick(LinearLayout chips, LinearLayout box, String key, String value) {
+        TargetStore.put(this, key, value);
+        try {
+            PrefsBus.send(this);
+        } catch (Throwable ignored) {
+        }
+        for (int i = 0; i < chips.getChildCount(); i++) {
+            View child = chips.getChildAt(i);
+            if (!(child instanceof Button)) {
+                continue;
+            }
+            Button button = (Button) child;
+            boolean on = value.equals(String.valueOf(button.getTag()));
+            button.setTextColor(on ? Look.onAccent : Look.text);
+            button.setBackground(chipBg(on ? Look.accent : Look.chip));
+        }
+        String id = "";
+        if (key.startsWith("sb_row_")) {
+            id = key.substring(7);
+            extra(box, "row-extra", "x".equals(value), id, true);
+        }
+        if (key.startsWith("sb_pin_")) {
+            id = key.substring(7);
+            extra(box, "pin-extra", "left".equals(value), id, false);
+        }
+    }
+
+    private void extra(LinearLayout box, String tag, boolean show, String id, boolean row) {
+        View old = box.findViewWithTag(tag);
+        if (!show) {
+            if (old != null) {
+                box.removeView(old);
+            }
+            return;
+        }
+        if (old != null || id.length() == 0) {
+            return;
+        }
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setTag(tag);
+        if (row) {
+            panel.addView(scale("Сдвиг по горизонтали", "sb_ex_" + id + "_x", -120, 120, 0));
+            panel.addView(scale("Сдвиг по вертикали", "sb_ex_" + id + "_y", -60, 60, 0));
+            panel.addView(scale("Размер", "sb_ex_" + id + "_s", 40, 220, 100));
+        } else {
+            panel.addView(scale("Где слева, к часам и вырезу", "sb_fix_" + id + "_x", -180, 80, 0));
+        }
+        box.addView(panel);
+    }
+
+    private boolean onDrag(View target, DragEvent event) {
+        int action = event.getAction();
+        if (action == DragEvent.ACTION_DRAG_STARTED) {
+            return event.getLocalState() instanceof String;
+        }
+        if (action == DragEvent.ACTION_DRAG_ENTERED) {
+            target.setAlpha(0.45f);
+            return true;
+        }
+        if (action == DragEvent.ACTION_DRAG_EXITED || action == DragEvent.ACTION_DRAG_ENDED) {
+            target.setAlpha(1f);
+            return true;
+        }
+        if (action == DragEvent.ACTION_DROP) {
+            String from = String.valueOf(event.getLocalState());
+            String to = String.valueOf(target.getTag());
+            View fromView = root == null ? null : root.findViewWithTag(from);
+            if (fromView == null || from.equals(to)) {
+                return true;
+            }
+            int index = root.indexOfChild(target);
+            root.removeView(fromView);
+            if (index < 0) {
+                root.addView(fromView);
+            } else {
+                root.addView(fromView, Math.min(index, root.getChildCount()));
+            }
+            saveDragOrder();
+            return true;
+        }
+        return false;
+    }
+
+    private void saveDragOrder() {
+        if (root == null) {
+            return;
+        }
+        StringBuilder raw = new StringBuilder();
+        for (int i = 0; i < root.getChildCount(); i++) {
+            Object tag = root.getChildAt(i).getTag();
+            if (!(tag instanceof String)) {
+                continue;
+            }
+            String id = (String) tag;
+            if (id.length() == 0) {
+                continue;
+            }
+            if (raw.length() > 0) {
+                raw.append(',');
+            }
+            raw.append(id);
+        }
+        TargetStore.put(this, "sb_icon_order", raw.toString());
+        try {
+            PrefsBus.send(this);
+        } catch (Throwable ignored) {
+        }
     }
 
     private LinearLayout scale(String title, String key, int min, int max, int fallback) {
