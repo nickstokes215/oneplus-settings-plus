@@ -98,16 +98,15 @@ public final class RecentsClear {
         if (pkg == null || pkg.length() == 0) {
             return;
         }
-        int gone = forgetBinder(pkg);
+        int gone = wipeRoot(pkg) ? 1 : 0;
+        if (gone == 0) {
+            gone = forgetBinder(pkg);
+        }
         if (gone == 0) {
             gone = forgetShell(pkg);
         }
         if (gone > 0) {
             XposedBridge.log("SettingsPlus: карточка снята " + pkg + " ×" + gone);
-            return;
-        }
-        if (wipeRoot(pkg)) {
-            XposedBridge.log("SettingsPlus: карточка снята через root " + pkg);
             return;
         }
         XposedBridge.log("SettingsPlus: карточка осталась " + pkg);
@@ -311,14 +310,17 @@ public final class RecentsClear {
             pick = "dumpsys activity recents 2>/dev/null | grep -oE 'Task\\{[^}]*' | grep -oE '#[0-9]+' | tr -d '#'";
         } else {
             String safe = RootCmd.clean(pkg);
-            pick = "dumpsys activity recents 2>/dev/null | grep -F '" + safe
-                    + "' | sed -n 's/.*Task{[^#]*#\\([0-9][0-9]*\\).*/\\1/p'";
+            pick = "dumpsys activity recents 2>/dev/null | awk -v p='" + safe + "' '"
+                    + "/Task\\\\{/ { line=$0; sub(/.*#/, \"\", line); sub(/[^0-9].*/, \"\", line); id=line }"
+                    + " index($0, p) && id != \"\" { print id }'";
         }
-        String script = "for id in $(" + pick + " | sort -u); do\n"
+        String script = "n=0\nfor id in $(" + pick + " | sort -u); do\n"
                 + "am task remove \"$id\"\n"
                 + "cmd activity remove-task \"$id\"\n"
-                + "done\nexit\n";
-        return RootCmd.run(script);
+                + "n=$((n+1))\n"
+                + "done\necho REMOVED:$n\nexit\n";
+        String out = RootCmd.read(script, 12000, 8000);
+        return out.contains("REMOVED:") && !out.contains("REMOVED:0");
     }
 
     private static boolean launcherOn;

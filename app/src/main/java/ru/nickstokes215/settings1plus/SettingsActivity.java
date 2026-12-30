@@ -184,14 +184,14 @@ public class SettingsActivity extends Activity {
         launcher.setOnClickListener(v -> restartLauncher());
         Button systemui = button("Интерфейс", Look.text, Look.chip);
         systemui.setOnClickListener(v -> restartSystemUi());
-        LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, dp(52), 1f);
         third.topMargin = dp(6);
         restarts.addView(kill, third);
-        LinearLayout.LayoutParams third2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams third2 = new LinearLayout.LayoutParams(0, dp(52), 1f);
         third2.topMargin = dp(6);
         third2.leftMargin = dp(8);
         restarts.addView(launcher, third2);
-        LinearLayout.LayoutParams third3 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams third3 = new LinearLayout.LayoutParams(0, dp(52), 1f);
         third3.topMargin = dp(6);
         third3.leftMargin = dp(8);
         restarts.addView(systemui, third3);
@@ -291,9 +291,53 @@ public class SettingsActivity extends Activity {
         Screen.apply(this, screen);
         setContentView(frame);
         if (savedInstanceState != null) {
-            int y = savedInstanceState.getInt("scroll", 0);
-            scroll.post(() -> scroll.scrollTo(0, y));
+            int y = savedInstanceState.getInt("scroll", -1);
+            if (y < 0) {
+                y = storedScroll();
+            }
+            keepScroll(scroll, y);
+        } else {
+            keepScroll(scroll, storedScroll());
         }
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        int y = scrollView == null ? storedScroll() : scrollView.getScrollY();
+        keepScroll(scrollView, y);
+    }
+
+    private int storedScroll() {
+        try {
+            return Integer.parseInt(TargetStore.get(this, "ui_scroll", "0"));
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /** Ждёт, пока список реально вырастет, и только потом возвращает место. */
+    private void keepScroll(ScrollView scroll, int y) {
+        if (scroll == null || y <= 0) {
+            return;
+        }
+        scroll.post(new Runnable() {
+            private int tries;
+
+            @Override
+            public void run() {
+                View content = scroll.getChildCount() == 0 ? null : scroll.getChildAt(0);
+                int max = 0;
+                if (content != null && scroll.getHeight() > 0) {
+                    max = Math.max(0, content.getHeight() - scroll.getHeight());
+                }
+                if (max < y && tries++ < 20) {
+                    scroll.postDelayed(this, 40);
+                    return;
+                }
+                scroll.scrollTo(0, Math.min(y, max));
+            }
+        });
     }
 
     private void filterCards(String raw) {
@@ -436,6 +480,7 @@ public class SettingsActivity extends Activity {
         super.onSaveInstanceState(outState);
         if (scrollView != null) {
             outState.putInt("scroll", scrollView.getScrollY());
+            TargetStore.put(this, "ui_scroll", String.valueOf(scrollView.getScrollY()));
         }
     }
 
@@ -3833,6 +3878,13 @@ public class SettingsActivity extends Activity {
         button.setTypeface(Look.face);
         button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         button.setGravity(Gravity.CENTER);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(dp(48));
+        button.setMinimumHeight(dp(48));
+        button.setPadding(dp(8), dp(6), dp(8), dp(6));
+        button.setMaxLines(2);
+        button.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(fill);
         bg.setCornerRadius(dp(24));
@@ -4169,27 +4221,59 @@ public class SettingsActivity extends Activity {
         });
         card.addView(access, topGap());
         card.addView(body("Порядок такой. Сначала копируется строка, потом приложение закрывается и открывается VPN-клиент. Страну выбираешь сам, если ниже не включено своё подключение. Когда туннель поднялся, модуль ждёт, потом проверяет адрес один раз и пишет результат. Если адрес ответил, приложение открывается. Если молчит, повтора нет, пока VPN снова не выключится. Зацикливания больше нет."));
-        choiceRow(card, "После включения VPN ждать", "vpn_settle", "3",
-                new String[]{"0", "3", "5"},
-                new String[]{"Сразу", "3 с", "5 с"});
+        choiceRow(card, "После включения VPN ждать", "vpn_settle", "5",
+                new String[]{"3", "5", "8", "10"},
+                new String[]{"3 с", "5 с", "8 с", "10 с"});
         choiceRow(card, "Пинг не дольше", "vpn_ping_sec", "5",
                 new String[]{"3", "5", "8"},
                 new String[]{"3 с", "5 с", "8 с"});
+        choiceRow(card, "Пауза между адресами", "vpn_ping_gap", "1",
+                new String[]{"0", "1", "2"},
+                new String[]{"Без паузы", "1 с", "2 с"});
         choiceRow(card, "Подключение", "vpn_auto", "0",
                 new String[]{"0", "1"},
                 new String[]{"Выбираю страну сам", "Своя команда после открытия"});
-        card.addView(body("Команда уходит один раз, сразу после открытия клиента. Например нажатие кнопки «Подключить»: input tap 540 1600. Пустая команда ничего не жмёт. Знаки ; | & $ и перенос строки отбрасываются."));
+        card.addView(body("Команда после открытия клиента не обязательна. Это не адрес сайта. Если клиент сам не жмёт «Подключить», сюда пишется касание экрана: первое число — сколько пикселей слева, второе — сколько сверху. Пример: input tap 540 1600. Пустое поле ничего не нажимает."));
         EditText auto = field(TargetStore.get(this, "vpn_auto_cmd", ""));
         auto.setSingleLine(true);
-        auto.setHint("input tap 540 1600");
+        auto.setHint("касание, если нужно");
         remember(auto, "vpn_auto_cmd");
         card.addView(auto, topGap());
+        card.addView(body("Адреса по одному в строке или через запятую. Проверка идёт через root и через интерфейс туннеля, иначе пакет обходит VPN. Сначала пауза после включения, потом каждый адрес, между ними своя пауза."));
         EditText ping = field(TargetStore.get(this, "vpn_ping", ""));
         ping.setSingleLine(false);
         ping.setMinLines(2);
         ping.setHint("grok.com");
         remember(ping, "vpn_ping");
         card.addView(ping, topGap());
+        Button probe = button("Проверить адреса сейчас", Look.onAccent, Look.accent);
+        probe.setOnClickListener(v -> {
+            String hosts = ping.getText() == null ? "" : ping.getText().toString();
+            probe.setEnabled(false);
+            probe.setText("Проверяю…");
+            new Thread(() -> {
+                String report;
+                try {
+                    report = VpnToast.report(hosts);
+                } catch (Throwable t) {
+                    report = "Проверка не запустилась.";
+                }
+                String text = report;
+                runOnUiThread(() -> {
+                    probe.setEnabled(true);
+                    probe.setText("Проверить адреса сейчас");
+                    if (isFinishing()) {
+                        return;
+                    }
+                    new android.app.AlertDialog.Builder(this)
+                            .setTitle("Проверка адресов")
+                            .setMessage(text)
+                            .setPositiveButton("Закрыть", null)
+                            .show();
+                });
+            }, "s1p-probe").start();
+        });
+        card.addView(probe, topGap());
         return card;
     }
 

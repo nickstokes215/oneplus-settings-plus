@@ -280,14 +280,50 @@ public final class StatusBarPlus {
     private static java.lang.ref.WeakReference<View> lastBar;
     private static java.lang.ref.WeakReference<ViewGroup> lastSys;
 
+    /** Свои сдвиги есть только если шкала, две строки или закреп реально изменены. */
+    private static boolean notesCustom(ViewGroup group) {
+        if ("1".equals(flag("sb_two", "0")) && !"icons".equals(flag("sb_two_what", "both"))) {
+            return true;
+        }
+        if (Math.abs(pct(flag("sb_note_scale", "100")) - 1f) > 0.01f) {
+            return true;
+        }
+        if (gapOf("sb_note_gap") != 0) {
+            return true;
+        }
+        if (num(flag("sb_note_dx", "0"), 0, -220, 160) != 0) {
+            return true;
+        }
+        if (num(flag("sb_note_dy", "0"), 0, -80, 80) != 0) {
+            return true;
+        }
+        if (num(flag("sb_shift_y", "0"), 0, -60, 60) != 0) {
+            return true;
+        }
+        if (group == null) {
+            return false;
+        }
+        for (int i = 0; i < group.getChildCount(); i++) {
+            String pin = flag("sb_pin_" + iconId(group.getChildAt(i)), "");
+            if ("left".equals(pin) || "right".equals(pin) || "center".equals(pin)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Уведомления рисуются целиком. Точка остаётся только когда ряд уже некуда растить. */
     private static void layoutNotes(ViewGroup group) {
-        if (stock()) {
-            restore(group);
-            shiftBar(group, 0);
-            fitBar(group, 0);
+        if (stock() || !notesCustom(group)) {
+            if (!Boolean.FALSE.equals(group.getTag(0x51a71091))) {
+                restore(group);
+                shiftBar(group, 0);
+                fitBar(group, 0);
+                group.setTag(0x51a71091, Boolean.FALSE);
+            }
             return;
         }
+        group.setTag(0x51a71091, Boolean.TRUE);
         if (!"1".equals(flag("sb_notes_all", "1"))) {
             return;
         }
@@ -333,7 +369,7 @@ public final class StatusBarPlus {
             natural = Math.max(natural, Math.max(child.getWidth(), child.getHeight()));
         }
         if (natural < dp(group, 8)) {
-            natural = dp(group, 16);
+            return;
         }
         int icon = Math.max(dp(group, 10), Math.round(natural * scale));
         int step = Math.max(dp(group, 8), icon + dp(group, gap));

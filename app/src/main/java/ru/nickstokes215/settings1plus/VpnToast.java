@@ -68,7 +68,7 @@ public final class VpnToast {
                 @Override
                 public void run() {
                     try {
-                        int settle = seconds("vpn_settle", 3, 0, 10);
+                        int settle = seconds("vpn_settle", 5, 0, 15);
                         int window = seconds("vpn_ping_sec", 5, 1, 10);
                         String hosts = LiveFlag.get("vpn_ping", "").trim();
                         say(host, settle > 0
@@ -193,6 +193,9 @@ public final class VpnToast {
             if (!host.matches("[A-Za-z0-9._-]{1,80}")) {
                 continue;
             }
+            if (i > 0) {
+                sleep(seconds("vpn_ping_gap", 1, 0, 5) * 1000);
+            }
             if (!ping(host, windowSec)) {
                 return host;
             }
@@ -202,8 +205,65 @@ public final class VpnToast {
 
     private static boolean ping(String host, int windowSec) {
         int wait = windowSec < 1 ? 1 : windowSec;
-        String out = RootCmd.read("ping -c 1 -W " + wait + " " + host + "\nexit\n", 8000, (wait + 2) * 1000);
-        return out.contains("bytes from") || out.contains("1 received") || out.contains("ttl=");
+        String face = tunnel();
+        String via = face.length() == 0 ? "" : " -I " + face;
+        String out = RootCmd.read("ping" + via + " -c 1 -W " + wait + " " + host
+                + "\necho ICMP:$?\nexit\n", 8000, (wait + 3) * 1000);
+        return out.contains("bytes from") || out.contains("1 received") || out.contains("ttl=")
+                || out.contains("ICMP:0");
+    }
+
+    /** Туннель Happ и AdGuard обычно называется tun0. Пинг без него идёт мимо VPN. */
+    private static String tunnel() {
+        String list = RootCmd.read("ls /sys/class/net\nexit\n", 2000, 2500);
+        String[] parts = list.split("\\s+");
+        for (int i = 0; i < parts.length; i++) {
+            String name = parts[i].trim();
+            if (name.startsWith("tun") || name.startsWith("wg") || name.startsWith("ppp")) {
+                return name;
+            }
+        }
+        return "";
+    }
+
+    /** Кнопка в модуле. Пишет сырой ответ, чтобы было видно, идёт ли пакет через туннель. */
+    public static String report(String hosts) {
+        String raw = hosts == null ? "" : hosts.trim();
+        if (raw.length() == 0) {
+            return "Список адресов пуст.";
+        }
+        String face = tunnel();
+        StringBuilder out = new StringBuilder();
+        out.append(face.length() == 0
+                ? "Интерфейс VPN не найден. Проверка идёт напрямую, не через туннель.\n"
+                : "Интерфейс VPN: " + face + "\n");
+        String[] parts = raw.split("[,;\\s]+");
+        int seen = 0;
+        for (int i = 0; i < parts.length; i++) {
+            String host = parts[i].trim();
+            if (!host.matches("[A-Za-z0-9._-]{1,80}")) {
+                continue;
+            }
+            if (seen > 0) {
+                sleep(seconds("vpn_ping_gap", 1, 0, 5) * 1000);
+            }
+            seen++;
+            String via = face.length() == 0 ? "" : " -I " + face;
+            String ans = RootCmd.read("ping" + via + " -c 1 -W 5 " + host + "\necho ICMP:$?\nexit\n",
+                    8000, 9000);
+            boolean ok = ans.contains("bytes from") || ans.contains("1 received")
+                    || ans.contains("ttl=") || ans.contains("ICMP:0");
+            out.append(host).append(ok ? ": отвечает" : ": молчит").append('\n');
+            String flat = ans.replace('\n', ' ').trim();
+            if (flat.length() > 220) {
+                flat = flat.substring(0, 220);
+            }
+            out.append(flat).append('\n');
+        }
+        if (seen == 0) {
+            return "В списке нет адреса. Пиши домен, например grok.com.";
+        }
+        return out.toString();
     }
 
     private static void mask(Context ctx, String kill, String open, String cmd) {
