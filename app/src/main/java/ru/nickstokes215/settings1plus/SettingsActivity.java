@@ -47,6 +47,8 @@ public class SettingsActivity extends Activity {
     private View statusLive;
     private TextView xposedPackage;
     private ScrollView scrollView;
+    private int scrollKeep;
+    private boolean scrollHold;
     private int freshAt = -1;
     private View freshBox;
     private android.graphics.drawable.Drawable freshWas;
@@ -115,6 +117,27 @@ public class SettingsActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scrollView = scroll;
+        scrollKeep = storedScroll();
+        scroll.setOnScrollChangeListener((v, sx, sy, ox, oy) -> {
+            if (scrollHold) {
+                return;
+            }
+            if (sy == 0 && oy > 80) {
+                scroll.postDelayed(() -> {
+                    if (!scrollHold && scroll.getScrollY() == 0) {
+                        scrollKeep = 0;
+                        TargetStore.put(SettingsActivity.this, "ui_scroll", "0");
+                    }
+                }, 280);
+                return;
+            }
+            scrollKeep = sy;
+        });
+        scroll.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            if (scrollKeep > 48 && scroll.getScrollY() < 8) {
+                keepScroll(scroll, scrollKeep);
+            }
+        });
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(bgColor);
         scroll.setFocusable(true);
@@ -303,9 +326,15 @@ public class SettingsActivity extends Activity {
 
     @Override
     public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        scrollHold = true;
+        int y = scrollKeep > 0 ? scrollKeep : storedScroll();
         super.onConfigurationChanged(newConfig);
-        int y = scrollView == null ? storedScroll() : scrollView.getScrollY();
         keepScroll(scrollView, y);
+        if (scrollView != null) {
+            scrollView.postDelayed(() -> scrollHold = false, 700);
+        } else {
+            scrollHold = false;
+        }
     }
 
     private int storedScroll() {
@@ -476,12 +505,26 @@ public class SettingsActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        if (scrollView != null && !scrollHold) {
+            int y = scrollView.getScrollY();
+            if (y > 0) {
+                scrollKeep = y;
+            }
+            TargetStore.put(this, "ui_scroll", String.valueOf(scrollKeep));
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        if (scrollView != null) {
-            outState.putInt("scroll", scrollView.getScrollY());
-            TargetStore.put(this, "ui_scroll", String.valueOf(scrollView.getScrollY()));
+        int y = scrollKeep;
+        if (scrollView != null && scrollView.getScrollY() > 0) {
+            y = scrollView.getScrollY();
         }
+        outState.putInt("scroll", y);
+        TargetStore.put(this, "ui_scroll", String.valueOf(y));
     }
 
     @Override
@@ -1052,7 +1095,7 @@ public class SettingsActivity extends Activity {
         statusLive = new StatusBoard(this);
         card.addView(statusLive, topGap());
         scale(card, "Размер уведомлений", "sb_note_scale", 40, 220, 100, "%");
-        scale(card, "Отступ уведомлений", "sb_note_gap", -48, 48, 0, " dp");
+        scale(card, "Отступ уведомлений", "sb_note_gap", -80, 48, 0, " dp");
         scale(card, "Уведомления влево или вправо", "sb_note_dx", -220, 80, 0, " dp");
         scale(card, "Уведомления вверх или вниз", "sb_note_dy", -80, 80, 0, " dp");
         scale(card, "Промежуток рядов уведомлений", "sb_note_vgap", -150, 72, 8, " dp");
@@ -1071,6 +1114,20 @@ public class SettingsActivity extends Activity {
         card.addView(body("«Как в системе» выключает две строки, забывает ряды и закреп и больше не двигает индикаторы. Пока шкалы индикаторов на нуле и две строки выключены, модуль их не трогает, кроме значков, которые закреплены слева, справа или по центру: они всё равно встают на выбранное место, а сосед сдвигается. Уведомления при включённом тумблере ниже рисуются значками, а не точкой. Точка появляется только когда они уже не входят даже во второй ряд. Если значков по-прежнему три, нажми «Перезапустить строку состояния»: предел прошивки читается заново."));
         card.addView(devSwitch("sb_two", "Две строки", "0"));
         card.addView(devSwitch("sb_notes_all", "Все уведомления, без точки", "1"));
+        card.addView(body("Выключено — снова три значка и точка, как в прошивке. Включено — значки вместо точки, пока они входят в полосу. Если тумблер уже выключен, а точка не вернулась, нажми «Перезапустить строку состояния»."));
+        choiceRow(card, "Ширина слота уведомления", "sb_note_slot", "0",
+                new String[]{"0", "14", "18", "22", "28"},
+                new String[]{"Как есть", "14 dp", "18 dp", "22 dp", "28 dp"});
+        card.addView(body("«Как есть» берёт ширину системной клетки, она часто огромная, и значки разъезжаются. Остальные значения сажают их плотнее. Минус у отступа сверху сдвигает их ещё ближе, вплоть до наложения."));
+        choiceRow(card, "При капсуле оставить", "sb_island_keep", "3",
+                new String[]{"0", "1", "2", "3", "4", "5"},
+                new String[]{"Не прятать", "1", "2", "3", "4", "5"});
+        card.addView(body("Когда капсула раскрыта, слева остаётся столько значков, остальные под ней прячутся. В двух строках столько же в каждом ряду, например 3 и 3."));
+        choiceRow(card, "Зазор у выреза", "sb_cut_gap", "16",
+                new String[]{"0", "8", "16", "24", "32"},
+                new String[]{"Нет", "8 dp", "16 dp", "24 dp", "32 dp"});
+        card.addView(devSwitch("sb_cross_hole", "Можно заходить за вырез", "0"));
+        card.addView(body("Пока выключено, уведомления и индикаторы не пересекают вырез камеры и не сливаются друг с другом. В двух строках зазор не держится: ряды и так выше и ниже выреза. Тумблер разрешает заходить за вырез и в одной строке."));
         choiceRow(card, "Что в две строки", "sb_two_what", "both",
                 new String[]{"both", "notes", "icons"},
                 new String[]{"Всё", "Только уведомления", "Только индикаторы"});
@@ -1146,11 +1203,14 @@ public class SettingsActivity extends Activity {
                 new String[]{"1", "0"},
                 new String[]{"Есть", "Нет"});
         choiceRow(card, "Вид", "plate_look", "dark",
-                new String[]{"dark", "light"},
-                new String[]{"Тёмная", "Светлая"});
+                new String[]{"dark", "light", "graphite", "blue", "green", "red", "amber"},
+                new String[]{"Тёмная", "Светлая", "Графит", "Синяя", "Зелёная", "Красная", "Янтарная"});
         choiceRow(card, "Размер текста", "plate_size", "15",
-                new String[]{"13", "15", "18"},
-                new String[]{"Мельче", "Обычно", "Крупнее"});
+                new String[]{"11", "13", "15", "17", "20", "22"},
+                new String[]{"11", "13", "15", "17", "20", "22"});
+        choiceRow(card, "Обводка букв", "plate_ink", "0",
+                new String[]{"0", "1", "2"},
+                new String[]{"Нет", "Тонкая", "Жирная"});
         choiceRow(card, "Скругление", "plate_round", "20",
                 new String[]{"8", "20", "28"},
                 new String[]{"Почти квадрат", "Как системная", "Сильнее"});
@@ -3567,7 +3627,15 @@ public class SettingsActivity extends Activity {
     private void choiceRow(LinearLayout card, String title, String key, String fallback, String[] values, String[] labels) {
         card.addView(caption(title));
         String current = TargetStore.get(this, key, fallback);
-        int per = values.length >= 20 ? 5 : chipColumns(labels);
+        boolean grid = "aod_grid_style".equals(key);
+        int per = grid || values.length >= 20 ? 5 : chipColumns(labels);
+        int longest = 0;
+        for (int n = 0; n < labels.length; n++) {
+            if (labels[n] != null && labels[n].length() > longest) {
+                longest = labels[n].length();
+            }
+        }
+        boolean pair = !grid && per <= 2 && longest >= 16;
         LinearLayout row = null;
         for (int i = 0; i < values.length; i++) {
             if (i % per == 0) {
@@ -3580,17 +3648,28 @@ public class SettingsActivity extends Activity {
             final LinearLayout chips = row;
             boolean picked = value.equals(current);
             Button item = button(labels[i], picked ? Look.onAccent : Look.text, picked ? Look.accent : Look.chip);
-            item.setSingleLine(true);
-            item.setMaxLines(1);
-            item.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            int maxSp = per >= 5 ? 9 : per >= 4 ? 11 : 14;
-            int minSp = per >= 5 ? 6 : 8;
-            item.setTextSize(TypedValue.COMPLEX_UNIT_SP, maxSp);
-            item.setAutoSizeTextTypeUniformWithConfiguration(minSp, maxSp, 1, TypedValue.COMPLEX_UNIT_SP);
-            int h = dp(per >= 5 ? 30 : per >= 4 ? 36 : 44);
-            item.setMinHeight(h);
-            item.setMinimumHeight(h);
-            item.setPadding(dp(per >= 5 ? 1 : 4), 0, dp(per >= 5 ? 1 : 4), 0);
+            int h;
+            if (grid) {
+                item.setSingleLine(true);
+                item.setMaxLines(1);
+                item.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+                item.setAutoSizeTextTypeUniformWithConfiguration(6, 9, 1, TypedValue.COMPLEX_UNIT_SP);
+                h = dp(30);
+                item.setMinHeight(h);
+                item.setMinimumHeight(h);
+                item.setPadding(dp(1), 0, dp(1), 0);
+            } else {
+                item.setAutoSizeTextTypeWithDefaults(0);
+                item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+                item.setSingleLine(false);
+                item.setMaxLines(2);
+                item.setEllipsize(null);
+                h = pair ? dp(58) : dp(per >= 4 ? 40 : 44);
+                item.setMinHeight(h);
+                item.setMinimumHeight(dp(40));
+                item.setPadding(dp(8), dp(6), dp(8), dp(6));
+            }
             item.setTag(key);
             item.setOnClickListener(v -> {
                 TargetStore.put(this, key, value);
@@ -3626,7 +3705,8 @@ public class SettingsActivity extends Activity {
                     }
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, h, 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, grid || pair ? h : ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (i % per != 0) {
                 lp.leftMargin = dp(per >= 4 ? 4 : 8);
             }
@@ -4228,7 +4308,7 @@ public class SettingsActivity extends Activity {
                 new String[]{"3", "5", "8", "10"},
                 new String[]{"3 с", "5 с", "8 с", "10 с"});
         card.addView(devSwitch("vpn_ping_on", "Проверять адрес перед возвратом", "0"));
-        card.addView(body("Выключено — после паузы приложение просто открывается, без пинга. Включено — перед открытием проверяются адреса ниже. Если адрес молчит, приложение не открывается."));
+        card.addView(body("Выключено — после паузы приложение просто открывается, без проверки. Включено — перед открытием модуль сам, не из-под root, спрашивает адрес по HTTPS. Любой ответ, даже 403, значит что сайт через VPN открывается. ICMP больше не используется: туннель его не возит."));
         choiceRow(card, "Пинг не дольше", "vpn_ping_sec", "5",
                 new String[]{"3", "5", "8"},
                 new String[]{"3 с", "5 с", "8 с"});
@@ -4237,14 +4317,14 @@ public class SettingsActivity extends Activity {
                 new String[]{"Без паузы", "1 с", "2 с"});
         choiceRow(card, "Подключение", "vpn_auto", "0",
                 new String[]{"0", "1"},
-                new String[]{"Сам", "Команда"});
-        card.addView(body("«Сам» — страну выбираешь руками. «Команда» — после открытия клиента можно нажать точку на экране. Первое число — пиксели слева, второе — сверху. Пример: input tap 540 1600. Пустое поле ничего не нажимает."));
+                new String[]{"Выбираю страну сам", "Своя команда после открытия"});
+        card.addView(body("«Выбираю страну сам» — страну выбираешь руками. «Своя команда» — после открытия клиента можно нажать точку на экране. Первое число — пиксели слева, второе — сверху. Пример: input tap 540 1600. Пустое поле ничего не нажимает."));
         EditText auto = field(TargetStore.get(this, "vpn_auto_cmd", ""));
         auto.setSingleLine(true);
         auto.setHint("касание, если нужно");
         remember(auto, "vpn_auto_cmd");
         card.addView(auto, topGap());
-        card.addView(body("Адреса пишутся по одному в строке или через запятую. Кнопка ниже проверяет их сейчас, через root и интерфейс туннеля. В цепочке «Без VPN» эта проверка используется только если тумблер выше включён."));
+        card.addView(body("Адреса пишутся по одному в строке или через запятую. Кнопка ниже открывает их по HTTPS из этого приложения. Код 200, 301 или 403 значит, что маршрут живой. «Молчит» — туннель до сайта не дошёл."));
         EditText ping = field(TargetStore.get(this, "vpn_ping", ""));
         ping.setSingleLine(false);
         ping.setMinLines(2);
@@ -4259,7 +4339,7 @@ public class SettingsActivity extends Activity {
             new Thread(() -> {
                 String report;
                 try {
-                    report = VpnToast.report(hosts);
+                    report = VpnToast.report(SettingsActivity.this, hosts);
                 } catch (Throwable t) {
                     report = "Проверка не запустилась.";
                 }

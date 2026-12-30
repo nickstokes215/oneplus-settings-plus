@@ -311,8 +311,9 @@ public final class RecentsClear {
         } else {
             String safe = RootCmd.clean(pkg);
             pick = "dumpsys activity recents 2>/dev/null | awk -v p='" + safe + "' '"
-                    + "/Task\\\\{/ { line=$0; sub(/.*#/, \"\", line); sub(/[^0-9].*/, \"\", line); id=line }"
-                    + " index($0, p) && id != \"\" { print id }'";
+                    + " /taskId=/ { t=$0; sub(/.*taskId=/, \"\", t); sub(/[^0-9].*/, \"\", t); if (t ~ /^[0-9]+$/) id=t }"
+                    + " /Task\\{/ { t=$0; if (t ~ /#[0-9]+/) { sub(/.*#/, \"\", t); sub(/[^0-9].*/, \"\", t); if (t ~ /^[0-9]+$/) id=t } }"
+                    + " index($0, p) && id ~ /^[0-9]+$/ { print id }'";
         }
         String script = "n=0\nfor id in $(" + pick + " | sort -u); do\n"
                 + "am task remove \"$id\"\n"
@@ -320,6 +321,7 @@ public final class RecentsClear {
                 + "n=$((n+1))\n"
                 + "done\necho REMOVED:$n\nexit\n";
         String out = RootCmd.read(script, 12000, 8000);
+        XposedBridge.log("SettingsPlus: карточка root " + out.replace('\n', ' ').trim());
         return out.contains("REMOVED:") && !out.contains("REMOVED:0");
     }
 
@@ -343,7 +345,7 @@ public final class RecentsClear {
                     if (pkg == null || pkg.length() == 0) {
                         return;
                     }
-                    int gone = launcherRemove(pkg);
+                    int gone = launcherRemove(context, pkg);
                     XposedBridge.log("SettingsPlus: лаунчер карточка " + pkg + " ×" + gone);
                 }
             }, filter, Context.RECEIVER_EXPORTED);
@@ -353,7 +355,76 @@ public final class RecentsClear {
         }
     }
 
-    private static int launcherRemove(String pkg) {
+    /** Открытые карточки лаунчера снимаются жестом, даже если системный сервер задачу не отдаёт. */
+    private static int dismissOpen(Context ctx, String pkg) {
+        if (ctx == null || pkg == null) {
+            return 0;
+        }
+        try {
+            Class<?> launcherClass = Class.forName("com.android.launcher3.Launcher");
+            Object launcher = null;
+            java.lang.reflect.Method[] methods = launcherClass.getMethods();
+            for (int i = 0; i < methods.length; i++) {
+                if ("getLauncher".equals(methods[i].getName()) && methods[i].getParameterTypes().length == 1) {
+                    launcher = methods[i].invoke(null, ctx);
+                    break;
+                }
+            }
+            if (launcher == null) {
+                return 0;
+            }
+            Object panel = null;
+            try {
+                panel = launcher.getClass().getMethod("getOverviewPanel").invoke(launcher);
+            } catch (Throwable ignored) {
+            }
+            if (!(panel instanceof android.view.ViewGroup)) {
+                return 0;
+            }
+            return dismissIn((android.view.ViewGroup) panel, pkg, 0);
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static int dismissIn(android.view.ViewGroup group, String pkg, int depth) {
+        if (group == null || depth > 6) {
+            return 0;
+        }
+        int gone = 0;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            android.view.View child = group.getChildAt(i);
+            String name = child.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("taskview")) {
+                String blob = String.valueOf(child);
+                try {
+                    Object task = child.getClass().getMethod("getTask").invoke(child);
+                    if (task != null) {
+                        blob = blob + " " + task;
+                    }
+                } catch (Throwable ignored) {
+                }
+                if (blob.contains(pkg)) {
+                    try {
+                        child.getClass().getMethod("dismissTask").invoke(child);
+                        gone++;
+                        continue;
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            if (child instanceof android.view.ViewGroup) {
+                gone += dismissIn((android.view.ViewGroup) child, pkg, depth + 1);
+            }
+        }
+        return gone;
+    }
+
+    private static int launcherRemove(Context ctx, String pkg) {
+        int swiped = dismissOpen(ctx, pkg);
+        if (swiped > 0) {
+            return swiped;
+        }
         String[] wrappers = {
                 "com.android.systemui.shared.system.ActivityManagerWrapper",
                 "com.android.quickstep.SystemUiProxy"

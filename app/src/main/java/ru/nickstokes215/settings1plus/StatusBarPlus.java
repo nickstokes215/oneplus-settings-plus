@@ -41,6 +41,8 @@ public final class StatusBarPlus {
             new java.util.ArrayList<java.lang.ref.WeakReference<ImageView>>();
     private static boolean hooked;
     private static boolean laying;
+    private static volatile boolean islandCapped;
+    private static volatile long islandUntil;
     private static Bitmap gpsOn;
     private static Bitmap gpsSeek;
     private static boolean gpsBlink;
@@ -156,6 +158,10 @@ public final class StatusBarPlus {
             MAIN.postDelayed(this, 400L);
             try {
                 VpnToast.tick(frontContext());
+            } catch (Throwable ignored) {
+            }
+            try {
+                hearIsland(frontContext());
             } catch (Throwable ignored) {
             }
             try {
@@ -297,6 +303,9 @@ public final class StatusBarPlus {
         if (num(flag("sb_note_dy", "0"), 0, -80, 80) != 0) {
             return true;
         }
+        if (num(flag("sb_note_slot", "0"), 0, 0, 40) > 0) {
+            return true;
+        }
         if (num(flag("sb_shift_y", "0"), 0, -60, 60) != 0) {
             return true;
         }
@@ -325,6 +334,8 @@ public final class StatusBarPlus {
         }
         group.setTag(0x51a71091, Boolean.TRUE);
         if (!"1".equals(flag("sb_notes_all", "1"))) {
+            islandCapped = false;
+            restore(group);
             return;
         }
         openLimit(group);
@@ -371,27 +382,39 @@ public final class StatusBarPlus {
         if (natural < dp(group, 8)) {
             return;
         }
-        int icon = Math.max(dp(group, 10), Math.round(natural * scale));
+        int slot = natural;
+        int want = num(flag("sb_note_slot", "0"), 0, 0, 40);
+        if (want > 0) {
+            slot = dp(group, want);
+        } else if (slot > dp(group, 28)) {
+            slot = dp(group, 28);
+        }
+        int icon = Math.max(dp(group, 10), Math.round(slot * scale));
         int step = Math.max(dp(group, 8), icon + dp(group, gap));
+        int[] hole = holeOf(group);
+        boolean cross = two || "1".equals(flag("sb_cross_hole", "0"));
         int room = roomWidth(group);
-        int fit = Math.max(1, room / step);
+        if (!cross && hole != null) {
+            room = Math.min(room, Math.max(step, hole[0] - dp(group, extraX)));
+        }
+        int fit = Math.max(1, room / Math.max(step, 1));
         int per = fit;
         int rows = two ? 2 : 1;
         if (two && icons.size() > 1) {
             int half = (icons.size() + 1) / 2;
-            int minStep = dp(group, 10);
-            if (half * minStep <= Math.max(room, minStep)) {
-                per = half;
-                step = Math.max(minStep, room / Math.max(1, half));
-            } else {
-                per = Math.max(1, room / minStep);
-                step = minStep;
-            }
+            per = Math.min(half, fit);
+        }
+        int keep = num(flag("sb_island_keep", "3"), 3, 0, 8);
+        boolean island = keep > 0 && islandOpen(group);
+        islandCapped = island;
+        if (island) {
+            per = Math.min(per, keep);
         }
         int capacity = per * rows;
         int show = Math.min(icons.size(), capacity);
         boolean needDot = icons.size() > capacity;
         for (int i = 0; i < icons.size(); i++) {
+            icons.get(i).setTag(0x51a71094, i < show ? "show" : "hide");
             if (i < show) {
                 showState(icons.get(i), 0);
             } else if (needDot && dot == null && i == show) {
@@ -443,6 +466,11 @@ public final class StatusBarPlus {
             }
             float x = start + col * step;
             float y = dp(group, extraY) + (row == 0 ? 0f : rowH + split);
+            if (!cross && hole != null && x + icon > hole[0]) {
+                icons.get(i).setTag(0x51a71094, "hide");
+                showState(icons.get(i), 2);
+                continue;
+            }
             lay(icons.get(i), scale, x - icons.get(i).getLeft(), y - icons.get(i).getTop());
         }
         if (needDot && dot != null) {
@@ -478,6 +506,7 @@ public final class StatusBarPlus {
         if (!two && Math.abs(scale - 1f) < 0.01f && gap == 0 && dx == 0 && dy == 0 && shift == 0) {
             placeHeld(group, pinned, 1f);
             parkRinger(group);
+            keepOffHole(group);
             return;
         }
         silence(group);
@@ -499,7 +528,15 @@ public final class StatusBarPlus {
                     }
                     child.setScaleX(scale);
                     child.setScaleY(scale);
-                    child.setTranslationX(dp(group, dx) + seen * dp(group, gap));
+                    float tx = dp(group, dx) + seen * dp(group, gap);
+                    int[] hole = holeOf(group);
+                    if (!"1".equals(flag("sb_cross_hole", "0")) && hole != null) {
+                        float left = child.getLeft() + tx;
+                        if (left < hole[1]) {
+                            tx += hole[1] - left;
+                        }
+                    }
+                    child.setTranslationX(tx);
                     child.setTranslationY(dp(group, dy));
                     seen++;
                 }
@@ -643,6 +680,13 @@ public final class StatusBarPlus {
                         return;
                     }
                     if (((Integer) param.args[0]).intValue() == 0) {
+                        if (param.thisObject instanceof View
+                                && "hide".equals(((View) param.thisObject).getTag(0x51a71094))) {
+                            param.args[0] = Integer.valueOf(2);
+                        }
+                        return;
+                    }
+                    if (!"1".equals(flag("sb_notes_all", "1")) || stock() || islandCapped) {
                         return;
                     }
                     if (!(param.thisObject instanceof View)) {
@@ -693,6 +737,161 @@ public final class StatusBarPlus {
             }
         }
         return Math.max(group.getWidth(), limit);
+    }
+
+    /** Границы выреза в координатах группы: левый край и правый край вместе с зазором. */
+    private static int[] holeOf(View group) {
+        try {
+            View bar = statusBarOf(group);
+            if (bar == null) {
+                return null;
+            }
+            android.view.WindowInsets insets = bar.getRootWindowInsets();
+            if (insets == null) {
+                return null;
+            }
+            android.view.DisplayCutout cut = insets.getDisplayCutout();
+            if (cut == null) {
+                return null;
+            }
+            java.util.List<android.graphics.Rect> rects = cut.getBoundingRects();
+            if (rects == null || rects.isEmpty()) {
+                return null;
+            }
+            int[] barAt = new int[2];
+            int[] groupAt = new int[2];
+            bar.getLocationOnScreen(barAt);
+            group.getLocationOnScreen(groupAt);
+            int center = barAt[0] + Math.max(bar.getWidth(), 1) / 2;
+            android.graphics.Rect best = null;
+            int bestDist = Integer.MAX_VALUE;
+            for (int i = 0; i < rects.size(); i++) {
+                android.graphics.Rect rect = rects.get(i);
+                int dist = Math.abs(rect.centerX() - center);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = rect;
+                }
+            }
+            if (best == null || bestDist > dp(group, 120)) {
+                return null;
+            }
+            int gap = dp(group, num(flag("sb_cut_gap", "16"), 16, 0, 64));
+            return new int[]{best.left - groupAt[0] - gap, best.right - groupAt[0] + gap};
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Индикаторы одной строки не заходят левее выреза. Две строки этот зазор не держат. */
+    private static void keepOffHole(ViewGroup group) {
+        if ("1".equals(flag("sb_cross_hole", "0"))) {
+            return;
+        }
+        if ("1".equals(flag("sb_two", "0")) && !"notes".equals(flag("sb_two_what", "both"))) {
+            return;
+        }
+        int[] hole = holeOf(group);
+        if (hole == null) {
+            return;
+        }
+        int seen = 0;
+        int step = dp(group, 18);
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            String slot = slotOf(child);
+            if (slot.contains("clock") || slot.contains("battery") || slot.contains("notif")) {
+                continue;
+            }
+            float left = child.getLeft() + child.getTranslationX();
+            if (left < hole[1]) {
+                child.setTranslationX(hole[1] + seen * step - child.getLeft());
+                seen++;
+            }
+        }
+    }
+
+    private static boolean islandOpen(View group) {
+        if (android.os.SystemClock.uptimeMillis() < islandUntil) {
+            return true;
+        }
+        View bar = statusBarOf(group);
+        if (bar == null) {
+            return false;
+        }
+        int[] at = new int[2];
+        bar.getLocationOnScreen(at);
+        return findCapsule(bar, at[0] + bar.getWidth() / 2, at[1] + bar.getHeight() + dp(bar, 12), 0);
+    }
+
+    private static boolean findCapsule(View view, int center, int bottom, int depth) {
+        if (view == null || depth > 8 || view.getVisibility() != View.VISIBLE) {
+            return false;
+        }
+        if (depth > 0 && view.getWidth() >= dp(view, 48)) {
+            int[] at = new int[2];
+            view.getLocationOnScreen(at);
+            int mid = at[0] + view.getWidth() / 2;
+            boolean named = capsuleName(view);
+            String low = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            boolean skip = low.contains("clock") || low.contains("battery") || low.contains("notif")
+                    || low.contains("statusicon") || low.contains("iconcontainer") || low.contains("statusbar");
+            boolean wide = !skip && view.getWidth() > dp(view, 72) && view.getWidth() < dp(view, 280)
+                    && view.getHeight() < dp(view, 64);
+            if ((named || wide) && Math.abs(mid - center) < dp(view, 48) && at[1] < bottom) {
+                return true;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup parent = (ViewGroup) view;
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                if (findCapsule(parent.getChildAt(i), center, bottom, depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean capsuleName(View view) {
+        String low = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        String entry = "";
+        try {
+            if (view.getId() != View.NO_ID) {
+                entry = view.getResources().getResourceEntryName(view.getId()).toLowerCase(java.util.Locale.ROOT);
+            }
+        } catch (Throwable ignored) {
+        }
+        String blob = low + " " + entry;
+        return blob.contains("capsule") || blob.contains("seedling") || blob.contains("fluid")
+                || blob.contains("island") || blob.contains("livealert");
+    }
+
+    static void islandSeen() {
+        islandUntil = android.os.SystemClock.uptimeMillis() + 1500L;
+    }
+
+    private static boolean islandHeard;
+
+    private static void hearIsland(Context ctx) {
+        if (islandHeard || ctx == null) {
+            return;
+        }
+        islandHeard = true;
+        try {
+            android.content.IntentFilter filter = new android.content.IntentFilter("ru.nickstokes215.settings1plus.ISLAND");
+            ctx.registerReceiver(new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, android.content.Intent intent) {
+                    islandSeen();
+                }
+            }, filter, Context.RECEIVER_EXPORTED);
+        } catch (Throwable t) {
+            islandHeard = false;
+        }
     }
 
     private static View findSys(View view, int depth) {
@@ -940,11 +1139,11 @@ public final class StatusBarPlus {
     private static int gapOf(String key) {
         try {
             int raw = Integer.parseInt(flag(key, "0"));
-            if (raw < -48) {
-                return -48;
+            if (raw < -96) {
+                return -96;
             }
-            if (raw > 48) {
-                return 48;
+            if (raw > 96) {
+                return 96;
             }
             return raw;
         } catch (Throwable t) {

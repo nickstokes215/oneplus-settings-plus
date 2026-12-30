@@ -971,6 +971,26 @@ public final class IslandLabels {
     private static final int WIDE_BASE = 0x51a71005;
     private static volatile long WIDE_AT;
     private static volatile float WIDE_X = -1f;
+    private static Context appCtx;
+    private static long islandTold;
+
+    private static void tellIsland() {
+        Context ctx = appCtx;
+        if (ctx == null) {
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - islandTold < 400L) {
+            return;
+        }
+        islandTold = now;
+        try {
+            android.content.Intent intent = new android.content.Intent("ru.nickstokes215.settings1plus.ISLAND");
+            intent.setPackage("com.android.systemui");
+            ctx.sendBroadcast(intent);
+        } catch (Throwable ignored) {
+        }
+    }
 
     /** Плашка получает кадр шире того, что выдала прошивка. Повторный layout от уже расширенной базы не растёт. */
     private static void hookLayout(ClassLoader loader) {
@@ -1018,6 +1038,7 @@ public final class IslandLabels {
 
     private static void noteWideDraw(Object[] args) {
         WIDE_AT = android.os.SystemClock.uptimeMillis();
+        tellIsland();
         if (args == null) {
             return;
         }
@@ -1726,6 +1747,7 @@ public final class IslandLabels {
             return;
         }
         final Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        appCtx = app;
         PrefsBus.pull(app);
         BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override
