@@ -136,7 +136,10 @@ public final class RootCmd extends BroadcastReceiver {
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
             java.util.regex.Matcher idMatch = idPattern.matcher(line);
-            if (idMatch.find() && (line.contains("Task") || line.contains("Recent"))) {
+            java.util.regex.Matcher taskMatch = java.util.regex.Pattern.compile("taskId=(\\d+)").matcher(line);
+            if (taskMatch.find()) {
+                lastId = taskMatch.group(1);
+            } else if (idMatch.find() && (line.contains("Task") || line.contains("Recent"))) {
                 lastId = idMatch.group(1);
             }
             if (lastId.length() > 0 && line.contains(pkg)) {
@@ -194,23 +197,32 @@ public final class RootCmd extends BroadcastReceiver {
                 try {
                     android.app.NotificationManager nm = (android.app.NotificationManager)
                             app.getSystemService(Context.NOTIFICATION_SERVICE);
-                    if (nm == null) {
-                        return;
-                    }
-                    String channel = "s1p-kill";
+                    if (nm != null) {
+                    String channel = "s1p-kill2";
                     if (android.os.Build.VERSION.SDK_INT >= 26) {
                         android.app.NotificationChannel pipe = new android.app.NotificationChannel(
-                                channel, "Закрытие", android.app.NotificationManager.IMPORTANCE_DEFAULT);
+                                channel, "Закрытие", android.app.NotificationManager.IMPORTANCE_HIGH);
                         pipe.setSound(null, null);
                         nm.createNotificationChannel(pipe);
                     }
                     android.app.Notification note = new android.app.Notification.Builder(app, channel)
                             .setSmallIcon(android.R.drawable.ic_menu_close_clear_cancel)
                             .setContentTitle(text)
-                            .setTimeoutAfter(2200L)
+                            .setTicker(text)
+                            .setTimeoutAfter(4000L)
                             .setAutoCancel(true)
                             .build();
                     nm.notify(0x51a710, note);
+                    }
+                } catch (Throwable ignored) {
+                }
+                try {
+                    Intent toast = new Intent(KillBack.TOAST);
+                    toast.putExtra("text", text);
+                    toast.putExtra("pkg", pkg);
+                    toast.putExtra("display", screen);
+                    toast.addFlags(0x10000000);
+                    app.sendBroadcast(toast);
                 } catch (Throwable ignored) {
                 }
             }

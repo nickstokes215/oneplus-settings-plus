@@ -12,7 +12,7 @@ import java.util.Map;
 public final class PrefsBus {
 
     private static final HashMap<String, String> MAP = new HashMap<String, String>();
-    private static boolean pulled;
+    private static long pulledAt;
 
     private PrefsBus() {
     }
@@ -20,14 +20,23 @@ public final class PrefsBus {
     public static void send(Context context) {
         try {
             Intent intent = new Intent(QsLabels.REFRESH);
-            intent.setPackage("com.android.systemui");
+            String[] pkgs = {
+                    "com.android.systemui",
+                    "com.oplus.systemui",
+                    "com.android.launcher",
+                    "com.oplus.launcher"
+            };
             Map<String, ?> all = TargetStore.prefs(context).getAll();
-            for (Map.Entry<String, ?> entry : all.entrySet()) {
-                if (entry.getValue() instanceof String) {
-                    intent.putExtra(entry.getKey(), (String) entry.getValue());
+            for (int i = 0; i < pkgs.length; i++) {
+                Intent copy = new Intent(intent);
+                copy.setPackage(pkgs[i]);
+                for (Map.Entry<String, ?> entry : all.entrySet()) {
+                    if (entry.getValue() instanceof String) {
+                        copy.putExtra(entry.getKey(), (String) entry.getValue());
+                    }
                 }
+                context.sendBroadcast(copy);
             }
-            context.sendBroadcast(intent);
         } catch (Throwable ignored) {
         }
     }
@@ -57,10 +66,14 @@ public final class PrefsBus {
     }
 
     public static void pull(Context context) {
-        if (context == null || pulled) {
+        if (context == null) {
             return;
         }
-        pulled = false;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - pulledAt < 2000L) {
+            return;
+        }
+        pulledAt = now;
         try {
             Bundle bundle = context.getContentResolver().call(
                     Uri.parse("content://" + TargetStore.AUTH),
@@ -68,9 +81,9 @@ public final class PrefsBus {
                     null,
                     null);
             if (bundle == null) {
+                pulledAt = 0L;
                 return;
             }
-            pulled = true;
             for (String key : bundle.keySet()) {
                 String value = bundle.getString(key);
                 if (value != null && value.length() > 0) {
@@ -78,6 +91,7 @@ public final class PrefsBus {
                 }
             }
         } catch (Throwable ignored) {
+            pulledAt = 0L;
         }
     }
 }

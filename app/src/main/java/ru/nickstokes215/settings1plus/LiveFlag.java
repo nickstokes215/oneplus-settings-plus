@@ -33,6 +33,18 @@ final class LiveFlag {
             }
         } catch (Throwable ignored) {
         }
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            Object app = thread.getMethod("currentApplication").invoke(null);
+            if (app instanceof android.content.Context) {
+                PrefsBus.pull((android.content.Context) app);
+                String again = PrefsBus.peek(key);
+                if (again != null && again.length() > 0) {
+                    return again;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
         return fallback;
     }
 }

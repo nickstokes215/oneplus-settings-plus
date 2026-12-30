@@ -55,7 +55,7 @@ public final class StorageGuard {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
                     if (!ready(param.thisObject)) {
-                        param.setResult(null);
+                        param.setResult(Boolean.FALSE);
                     }
                 }
             });

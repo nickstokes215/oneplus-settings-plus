@@ -52,6 +52,7 @@ public final class KillBack {
 
     static final String KEY_ON = "kill_back";
     static final String KEY_MS = "kill_back_ms";
+    public static final String TOAST = "ru.nickstokes215.settings1plus.KILL_TOAST";
     static final String KEY_PKGS = "kill_back_pkgs";
     private static final String ACTION = "ru.nickstokes215.settings1plus.action.KILL_BACK";
     private static final String TAG = "SettingsPlus: назад";
@@ -98,6 +99,7 @@ public final class KillBack {
             @Override
             public void run() {
                 listen(systemContext);
+                hear(systemContext);
             }
         });
         XposedBridge.log(TAG + " системный сервер слушает клавишу, контекст="
@@ -168,6 +170,13 @@ public final class KillBack {
         } catch (Throwable t) {
             XposedBridge.log(TAG + " поздний класс " + t.getClass().getSimpleName());
         }
+        hear(anyContext());
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                hear(anyContext());
+            }
+        });
         XposedBridge.log(TAG + " панели слушают удержание");
     }
 
@@ -625,6 +634,140 @@ public final class KillBack {
             receiverOn = false;
             XposedBridge.log(TAG + " приём не встал " + t.getClass().getSimpleName());
         }
+    }
+
+    private static boolean heard;
+
+    private static void hear(Context ctx) {
+        if (heard || ctx == null) {
+            return;
+        }
+        heard = true;
+        try {
+            IntentFilter filter = new IntentFilter(TOAST);
+            filter.addAction(QsLabels.REFRESH);
+            ctx.registerReceiver(new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (intent == null) {
+                        return;
+                    }
+                    if (QsLabels.REFRESH.equals(intent.getAction())) {
+                        PrefsBus.take(intent);
+                        return;
+                    }
+                    if (systemContext == null) {
+                        return;
+                    }
+                    String text = intent.getStringExtra("text");
+                    String pkg = intent.getStringExtra("pkg");
+                    int display = intent.getIntExtra("display", Display.INVALID_DISPLAY);
+                    if (pkg != null && pkg.length() > 0) {
+                        forgetTasks(pkg);
+                    }
+                    if (text != null && text.length() > 0) {
+                        banner(context, display, text);
+                    }
+                }
+            }, filter, Context.RECEIVER_EXPORTED);
+        } catch (Throwable t) {
+            heard = false;
+            XposedBridge.log(TAG + " тост не встал " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static void forgetTasks(String pkg) {
+        try {
+            Class<?> atmClass = Class.forName("android.app.ActivityTaskManager");
+            Object atm = atmClass.getMethod("getService").invoke(null);
+            int user = 0;
+            try {
+                user = ((Integer) Class.forName("android.os.UserHandle").getMethod("myUserId").invoke(null)).intValue();
+            } catch (Throwable ignored) {
+            }
+            Object raw = null;
+            try {
+                raw = de.robv.android.xposed.XposedHelpers.callMethod(atm, "getRecentTasks", Integer.valueOf(40), Integer.valueOf(0), Integer.valueOf(user));
+            } catch (Throwable ignored) {
+            }
+            if (!(raw instanceof List)) {
+                return;
+            }
+            List<?> tasks = (List<?>) raw;
+            for (int i = 0; i < tasks.size(); i++) {
+                Object task = tasks.get(i);
+                if (!pkg.equals(componentPackage(task))) {
+                    continue;
+                }
+                int id = intField(task, "taskId", -1);
+                if (id < 0) {
+                    id = intField(task, "persistentId", -1);
+                }
+                if (id < 0) {
+                    continue;
+                }
+                try {
+                    de.robv.android.xposed.XposedHelpers.callMethod(atm, "removeTask", Integer.valueOf(id));
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " недавние " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static void banner(Context ctx, int display, String text) {
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Context shown = ctx;
+                    if (display != Display.INVALID_DISPLAY && display >= 0) {
+                        DisplayManager manager = (DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
+                        Display screen = manager == null ? null : manager.getDisplay(display);
+                        if (screen != null) {
+                            shown = ctx.createDisplayContext(screen);
+                        }
+                    }
+                    android.view.WindowManager wm = (android.view.WindowManager) shown.getSystemService(Context.WINDOW_SERVICE);
+                    android.widget.TextView view = new android.widget.TextView(shown);
+                    view.setText(text);
+                    view.setTextColor(0xFFFFFFFF);
+                    view.setTextSize(15f);
+                    int pad = Math.round(14f * shown.getResources().getDisplayMetrics().density);
+                    view.setPadding(pad, pad / 2, pad, pad / 2);
+                    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                    bg.setColor(0xF0242424);
+                    bg.setCornerRadius(pad);
+                    view.setBackground(bg);
+                    android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                            2020,
+                            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                    | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                            android.graphics.PixelFormat.TRANSLUCENT);
+                    lp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL;
+                    lp.y = pad * 4;
+                    lp.setTitle("s1p-toast");
+                    wm.addView(view, lp);
+                    view.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                wm.removeView(view);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }, 2600L);
+                } catch (Throwable first) {
+                    try {
+                        Toast.makeText(ctx, text, Toast.LENGTH_SHORT).show();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        });
     }
 
     private static boolean tryForceStop(Context ctx, String pkg) {

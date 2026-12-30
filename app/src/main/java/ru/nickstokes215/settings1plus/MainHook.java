@@ -209,10 +209,6 @@ IXposedHookZygoteInit {
                 NavKeys.install(loadPackageParam.classLoader);
                 LockFace.install(loadPackageParam.classLoader);
                 try {
-                    TaskReboot.install(loadPackageParam.classLoader);
-                } catch (Throwable ignored) {
-                }
-                try {
                     KillBack.installBars(loadPackageParam.classLoader);
                 } catch (Throwable ignored) {
                 }
@@ -294,11 +290,7 @@ IXposedHookZygoteInit {
                 } catch (Throwable ignored) {
                 }
                 try {
-                    NavKeys.installChrome(loadPackageParam.classLoader);
-                } catch (Throwable ignored) {
-                }
-                try {
-                    TaskReboot.install(loadPackageParam.classLoader);
+                    NavKeys.install(loadPackageParam.classLoader);
                 } catch (Throwable ignored) {
                 }
             }
@@ -321,10 +313,6 @@ IXposedHookZygoteInit {
             StatusBarPlus.install(loadPackageParam.classLoader);
             NavKeys.install(loadPackageParam.classLoader);
             LockFace.install(loadPackageParam.classLoader);
-            try {
-                TaskReboot.install(loadPackageParam.classLoader);
-            } catch (Throwable ignored) {
-            }
             try {
                 KillBack.installBars(loadPackageParam.classLoader);
             } catch (Throwable ignored) {
