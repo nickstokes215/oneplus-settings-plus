@@ -535,6 +535,8 @@ public final class KillBack {
                 toast(ctx, displayId, pkg);
                 return;
             }
+            lastKill = now;
+            stopLater(ctx, displayId, pkg);
             if (relay) {
                 relay(ctx, displayId, hook);
             }
@@ -616,7 +618,50 @@ public final class KillBack {
             return true;
         } catch (Throwable t) {
             XposedBridge.log(TAG + " forceStop binder " + t.getClass().getSimpleName());
-            return false;
+        }
+        return false;
+    }
+
+    /** Root не на главном потоке: su может ждать разрешение KernelSU. */
+    private static void stopLater(Context ctx, int displayId, String pkg) {
+        final Context host = ctx;
+        final String safe = RootCmd.clean(pkg);
+        if (safe.length() == 0) {
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                boolean ok = RootCmd.run("am force-stop " + safe + "\nexit\n");
+                if (!ok) {
+                    askModule(host, safe);
+                }
+                MAIN.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        toast(host == null ? anyContext() : host, displayId, safe);
+                    }
+                });
+            }
+        }, "s1p-kill").start();
+    }
+
+    private static void askModule(Context ctx, String pkg) {
+        if (ctx == null) {
+            return;
+        }
+        String safe = RootCmd.clean(pkg);
+        if (safe.length() == 0) {
+            return;
+        }
+        try {
+            Intent intent = new Intent(RootCmd.ACTION);
+            intent.setPackage("ru.nickstokes215.settings1plus");
+            intent.putExtra("kind", "stop");
+            intent.putExtra("pkg", safe);
+            intent.addFlags(0x00000020);
+            ctx.sendBroadcast(intent);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -644,9 +689,11 @@ public final class KillBack {
                 if (colon > 0) {
                     name = name.substring(0, colon);
                 }
-                if (name.length() > 0) {
-                    return name;
+                String low = name.toLowerCase(java.util.Locale.ROOT);
+                if (name.length() == 0 || "android".equals(name) || low.contains("systemui") || low.contains("launcher")) {
+                    continue;
                 }
+                return name;
             }
         } catch (Throwable t) {
             XposedBridge.log(TAG + " процессы " + t.getClass().getSimpleName());
@@ -668,7 +715,7 @@ public final class KillBack {
                 }
             }
             if (all == null) {
-                return "";
+                return runningTask(atm);
             }
             Object raw = all.invoke(atm);
             if (!(raw instanceof List)) {
@@ -712,8 +759,58 @@ public final class KillBack {
             if (displayId == Display.INVALID_DISPLAY) {
                 return focusedAny;
             }
+            String listed = runningTask(atm);
+            if (listed.length() > 0) {
+                return listed;
+            }
         } catch (Throwable t) {
             XposedBridge.log(TAG + " задачи " + t.getClass().getSimpleName());
+        }
+        return "";
+    }
+
+    private static String runningTask(Object atm) {
+        if (atm == null) {
+            return "";
+        }
+        try {
+            Method found = null;
+            Method[] methods = atm.getClass().getMethods();
+            for (int i = 0; i < methods.length; i++) {
+                Class<?>[] params = methods[i].getParameterTypes();
+                if ("getTasks".equals(methods[i].getName()) && params.length >= 1 && params[0] == int.class) {
+                    found = methods[i];
+                    break;
+                }
+            }
+            if (found == null) {
+                return "";
+            }
+            Object raw;
+            int count = found.getParameterTypes().length;
+            if (count == 1) {
+                raw = found.invoke(atm, Integer.valueOf(4));
+            } else if (count == 2) {
+                raw = found.invoke(atm, Integer.valueOf(4), Boolean.FALSE);
+            } else {
+                raw = found.invoke(atm, Integer.valueOf(4), Boolean.FALSE, Boolean.FALSE);
+            }
+            if (!(raw instanceof List)) {
+                return "";
+            }
+            List<?> tasks = (List<?>) raw;
+            for (int i = 0; i < tasks.size(); i++) {
+                String pkg = componentPackage(tasks.get(i));
+                if (pkg.length() == 0) {
+                    continue;
+                }
+                String low = pkg.toLowerCase(java.util.Locale.ROOT);
+                if (low.contains("systemui") || low.contains("launcher") || "android".equals(pkg)) {
+                    continue;
+                }
+                return pkg;
+            }
+        } catch (Throwable ignored) {
         }
         return "";
     }
@@ -854,7 +951,30 @@ public final class KillBack {
         return pkg;
     }
 
+    public static boolean wanted() {
+        return on();
+    }
+
+    /** Клавиша «Назад» из кнопок навигации. Короткое нажатие не съедается. */
+    public static void noteDown() {
+        if (!on()) {
+            return;
+        }
+        arm(Display.DEFAULT_DISPLAY, "клавиша назад");
+    }
+
+    public static void noteUp() {
+        disarm();
+    }
+
     private static boolean on() {
+        String back = LiveFlag.get("nav_back_hold", "none");
+        if ("kill".equals(back)) {
+            return true;
+        }
+        if (back.length() > 0 && !"none".equals(back)) {
+            return false;
+        }
         return "1".equals(LiveFlag.get(KEY_ON, "0"));
     }
 

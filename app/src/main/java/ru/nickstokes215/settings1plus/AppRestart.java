@@ -47,6 +47,10 @@ public final class AppRestart {
         XC_MethodHook hook = new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
+                String type = param.thisObject == null ? "" : param.thisObject.getClass().getName();
+                if (type.contains("StorageSettings") || type.contains("AppStorage")) {
+                    return;
+                }
                 Activity activity = activityOf(param.thisObject);
                 if (activity == null || activity.isFinishing()) {
                     return;

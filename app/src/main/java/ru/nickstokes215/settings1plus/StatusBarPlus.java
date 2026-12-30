@@ -54,6 +54,10 @@ public final class StatusBarPlus {
             return;
         }
         hooked = true;
+        try {
+            VpnToast.install(loader);
+        } catch (Throwable ignored) {
+        }
         String[] bars = {
                 "com.android.systemui.statusbar.phone.PhoneStatusBarView",
                 "com.oplus.systemui.statusbar.phone.PhoneStatusBarView",
@@ -151,9 +155,9 @@ public final class StatusBarPlus {
             } catch (Throwable ignored) {
             }
             try {
-                View bar = lastBar == null ? null : lastBar.get();
-                if (bar != null) {
-                    ringer(bar);
+                ViewGroup sys = lastSys == null ? null : lastSys.get();
+                if (sys != null) {
+                    paintRinger(sys);
                 }
             } catch (Throwable ignored) {
             }
@@ -245,6 +249,7 @@ public final class StatusBarPlus {
     }
 
     private static java.lang.ref.WeakReference<View> lastBar;
+    private static java.lang.ref.WeakReference<ViewGroup> lastSys;
 
     /** Уведомления рисуются целиком. Точка остаётся только когда ряд уже некуда растить. */
     private static void layoutNotes(ViewGroup group) {
@@ -259,7 +264,7 @@ public final class StatusBarPlus {
         int gap = gapOf("sb_note_gap");
         int extraX = num(flag("sb_note_dx", "0"), 0, -220, 160);
         int extraY = num(flag("sb_note_dy", "0"), 0, -80, 80);
-        int vgap = num(flag("sb_note_vgap", "8"), 8, -24, 72);
+        int vgap = num(flag("sb_note_vgap", "8"), 8, -150, 72);
         shiftBar(group, num(flag("sb_shift_y", "0"), 0, -60, 60));
         java.util.ArrayList<View> icons = new java.util.ArrayList<View>();
         View dot = null;
@@ -329,7 +334,7 @@ public final class StatusBarPlus {
         }
         boolean odd = "odd".equals(flag("sb_note_order", "seq"));
         float rowH = Math.max(icon, dp(group, 12));
-        float split = two ? Math.max(0, dp(group, vgap)) : 0f;
+        float split = two ? dp(group, vgap) : 0f;
         if (two) {
             fitBar(group, Math.round(rowH * 2f + split + dp(group, 4)));
         }
@@ -383,6 +388,8 @@ public final class StatusBarPlus {
 
     /** Индикаторы в две строки встают столбцами: нижний ровно под верхним, а не сбоку. */
     private static void layoutSys(ViewGroup group) {
+        lastSys = new java.lang.ref.WeakReference<ViewGroup>(group);
+        paintRinger(group);
         boolean two = "1".equals(flag("sb_two", "0")) && !"notes".equals(flag("sb_two_what", "both"));
         float scale = pct(flag("sb_sys_scale", "100"));
         int gap = gapOf("sb_sys_gap");
@@ -393,6 +400,7 @@ public final class StatusBarPlus {
         java.util.ArrayList<View> pinned = collectHeld(group);
         if (!two && Math.abs(scale - 1f) < 0.01f && gap == 0 && dx == 0 && dy == 0 && shift == 0) {
             placeHeld(group, pinned, 1f);
+            parkRinger(group);
             return;
         }
         silence(group);
@@ -420,6 +428,7 @@ public final class StatusBarPlus {
                 }
             }
             placeHeld(group, pinned, scale);
+            parkRinger(group);
             return;
         }
         java.util.ArrayList<View> top = new java.util.ArrayList<View>();
@@ -452,8 +461,8 @@ public final class StatusBarPlus {
             natural = dp(group, 16);
         }
         float icon = natural * scale;
-        int vgap = num(flag("sb_sys_vgap", "8"), 8, -24, 72);
-        float split = Math.max(0f, dp(group, vgap));
+        int vgap = num(flag("sb_sys_vgap", "8"), 8, -150, 72);
+        float split = dp(group, vgap);
         float rowH = Math.max(icon, dp(group, 14));
         fitBar(group, Math.round(rowH * 2f + split + dp(group, 4)));
         float step = Math.max(dp(group, 8), icon + dp(group, gap));
@@ -488,6 +497,7 @@ public final class StatusBarPlus {
                 lay(child, scale, x - child.getLeft(), yBot - child.getTop());
             }
         }
+        nudgeRinger(group);
         placeHeld(group, pinned, scale);
     }
 
@@ -889,6 +899,7 @@ public final class StatusBarPlus {
                 }
             }
         }
+        if (slot.contains("s1p sound")) return "sb_row_mute";
         if (slot.contains("vowifi") || slot.contains("wfc")) return "sb_row_vowifi";
         if (slot.contains("volte") || slot.contains("hd")) return "sb_row_volte";
         if (slot.contains("wifi")) return "sb_row_wifi";
@@ -929,6 +940,9 @@ public final class StatusBarPlus {
     }
 
     private static String slotOf(View child) {
+        if (child != null && "s1p-ringer".equals(String.valueOf(child.getTag()))) {
+            return "s1p sound";
+        }
         String slot = "";
         try {
             Object value = XposedHelpers.callMethod(child, "getSlot");
@@ -1005,7 +1019,6 @@ public final class StatusBarPlus {
         placeLine(group, WEATHER, right, "right", "1", "sb_wifi");
         placeLine(group, 0x51a71054, left2, "left", "2", "sb_op");
         placeLine(group, 0x51a71055, right2, "right", "2", "sb_wifi");
-        ringer(bar);
     }
 
     private static String pieceRow(String text, String side, String wantSide, String row, String wantRow) {
@@ -1663,56 +1676,117 @@ public final class StatusBarPlus {
         return "";
     }
 
-    private static void ringer(View bar) {
-        if (!(bar instanceof ViewGroup)) {
+    /** Значок звука живёт в контейнере индикаторов, не поверх всей полосы. */
+    private static void paintRinger(ViewGroup group) {
+        if (group == null) {
             return;
         }
-        ViewGroup group = (ViewGroup) bar;
         ImageView mark = null;
-        View found = group.findViewById(0x51a71081);
-        if (found instanceof ImageView) {
-            mark = (ImageView) found;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if ("s1p-ringer".equals(String.valueOf(child.getTag())) && child instanceof ImageView) {
+                mark = (ImageView) child;
+                break;
+            }
         }
         boolean on = "1".equals(flag("sb_ringer", "0"));
+        View host = statusBarOf(group);
+        muteSystem(host == null ? group : host, on);
+        if (!on) {
+            if (mark != null) {
+                mark.setVisibility(View.GONE);
+            }
+            return;
+        }
         int mode = 2;
         try {
-            android.media.AudioManager am = (android.media.AudioManager) bar.getContext()
+            android.media.AudioManager am = (android.media.AudioManager) group.getContext()
                     .getSystemService(Context.AUDIO_SERVICE);
             if (am != null) {
                 mode = am.getRingerMode();
             }
         } catch (Throwable ignored) {
         }
-        boolean bell = "1".equals(flag("sb_ringer_bell", "0"));
-        boolean show = on && (mode != 2 || bell);
-        muteSystem(group, show);
-        if (!show) {
-            if (mark != null) {
-                mark.setVisibility(View.GONE);
-            }
-            return;
-        }
         if (mark == null) {
-            mark = new ImageView(bar.getContext());
+            mark = new ImageView(group.getContext());
+            mark.setTag("s1p-ringer");
             mark.setId(0x51a71081);
-            group.addView(mark, new ViewGroup.LayoutParams(dp(bar, 18), dp(bar, 18)));
+            int size = dp(group, 18);
+            group.addView(mark, new ViewGroup.LayoutParams(size, size));
         }
         mark.setVisibility(View.VISIBLE);
-        mark.setImageDrawable(new BitmapDrawable(bar.getResources(), ringerBitmap(dp(bar, 18), mode)));
+        mark.setImageDrawable(new BitmapDrawable(group.getResources(), ringerBitmap(dp(group, 18), mode, clockColor(group))));
+    }
+
+    private static void nudgeRinger(ViewGroup group) {
+        int dx = num(flag("sb_ringer_dx", "0"), 0, -160, 80);
+        int dy = num(flag("sb_ringer_dy", "0"), 0, -40, 40);
+        if (dx == 0 && dy == 0) {
+            return;
+        }
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (!"s1p-ringer".equals(String.valueOf(child.getTag())) || child.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            child.setTranslationX(child.getTranslationX() + dp(group, dx));
+            child.setTranslationY(child.getTranslationY() + dp(group, dy));
+        }
+    }
+
+    private static void parkRinger(ViewGroup group) {
+        View mark = null;
         View battery = null;
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
-            if (child != mark && slotOf(child).contains("battery") && child.getWidth() > 0) {
+            if ("s1p-ringer".equals(String.valueOf(child.getTag())) && child.getVisibility() == View.VISIBLE) {
+                mark = child;
+            } else if (slotOf(child).contains("battery") && child.getWidth() > 0) {
                 battery = child;
-                break;
             }
+        }
+        if (mark == null) {
+            return;
         }
         int dx = num(flag("sb_ringer_dx", "0"), 0, -160, 80);
         int dy = num(flag("sb_ringer_dy", "0"), 0, -40, 40);
-        float x = battery == null ? group.getWidth() - dp(bar, 78) : battery.getX() - dp(bar, 22);
-        float y = battery == null ? dp(bar, 4) : battery.getY();
-        mark.setX(x + dp(bar, dx));
-        mark.setY(y + dp(bar, dy));
+        float x = battery == null ? group.getWidth() - dp(group, 78) : battery.getX() - dp(group, 22);
+        float y = battery == null ? 0f : battery.getY();
+        mark.setTranslationX(x + dp(group, dx) - mark.getLeft());
+        mark.setTranslationY(y + dp(group, dy) - mark.getTop());
+    }
+
+    private static int clockColor(View root) {
+        int color = readClock(root, 0);
+        if ((color >>> 24) < 40) {
+            return 0xFFE6E6E6;
+        }
+        return color;
+    }
+
+    private static int readClock(View view, int depth) {
+        if (view == null || depth > 6) {
+            return 0;
+        }
+        if (view instanceof TextView) {
+            String slot = slotOf(view);
+            if (slot.contains("clock") || slot.contains("time")) {
+                int color = ((TextView) view).getCurrentTextColor();
+                if ((color >>> 24) > 40) {
+                    return color;
+                }
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                int color = readClock(group.getChildAt(i), depth + 1);
+                if (color != 0) {
+                    return color;
+                }
+            }
+        }
+        return 0;
     }
 
     private static void muteSystem(View view, boolean hide, int depth) {
@@ -1750,11 +1824,11 @@ public final class StatusBarPlus {
         muteSystem(view, hide, 0);
     }
 
-    private static Bitmap ringerBitmap(int size, int mode) {
+    private static Bitmap ringerBitmap(int size, int mode, int color) {
         Bitmap bitmap = Bitmap.createBitmap(Math.max(8, size), Math.max(8, size), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(Color.WHITE);
+        paint.setColor(color);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(Math.max(1.5f, size * 0.08f));
         paint.setStrokeCap(Paint.Cap.ROUND);

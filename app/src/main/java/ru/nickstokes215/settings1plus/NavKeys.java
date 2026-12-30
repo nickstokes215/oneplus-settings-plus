@@ -28,6 +28,7 @@ public final class NavKeys {
 
     private static final int HOME = 3;
     private static final int RECENTS = 187;
+    private static final int BACK = 4;
     private static final int LONG_PRESS = KeyEvent.FLAG_LONG_PRESS;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static boolean hooked;
@@ -50,6 +51,7 @@ public final class NavKeys {
     private static boolean homeDown;
     private static boolean homeHeld;
     private static int homeHoldToken;
+    private static int backToken;
 
     private static final java.util.HashSet<Class<?>> HOOKED = new java.util.HashSet<Class<?>>();
 
@@ -250,10 +252,32 @@ public final class NavKeys {
         }
         KeyEvent event = (KeyEvent) param.args[0];
         int code = event.getKeyCode();
+        int action = event.getAction();
+        if (code == BACK) {
+            String back = flag("nav_back_hold", "none");
+            boolean kill = KillBack.wanted();
+            boolean other = back.length() > 0 && !"none".equals(back) && !"kill".equals(back);
+            if (!kill && !other) {
+                return;
+            }
+            if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                if (kill) {
+                    KillBack.noteDown();
+                }
+                if (other) {
+                    armBack(back);
+                }
+            } else if (action == KeyEvent.ACTION_UP) {
+                if (kill) {
+                    KillBack.noteUp();
+                }
+                backToken++;
+            }
+            return;
+        }
         if (code != HOME && code != RECENTS) {
             return;
         }
-        int action = event.getAction();
         int flags = event.getFlags();
         boolean longPress = (flags & LONG_PRESS) != 0;
         if (code == RECENTS) {
@@ -276,7 +300,9 @@ public final class NavKeys {
         }
         String act = flag("nav_home2", "none");
         String hold = flag("nav_home_hold", "none");
-        if ("none".equals(act) && "none".equals(hold)) {
+        String single = flag("nav_home", "home");
+        boolean customSingle = single.length() > 0 && !"home".equals(single) && !"none".equals(single);
+        if ("none".equals(act) && "none".equals(hold) && !customSingle) {
             return;
         }
         if (longPress) {
@@ -304,10 +330,44 @@ public final class NavKeys {
         if (action == KeyEvent.ACTION_UP) {
             homeDown = false;
             homeHoldToken++;
-            if (!homeHeld && !"none".equals(act)) {
-                countHome("key");
+            if (homeHeld) {
+                return;
             }
+            if (!"none".equals(act)) {
+                countHome("key");
+                return;
+            }
+            if (customSingle) {
+                buzzHome();
+                NavKeys.run(single, homeView);
+                return;
+            }
+            replayHome();
         }
+    }
+
+    /** Удержание «Назад» не съедает короткое нажатие: таймер просто не доживает до отпускания. */
+    private static void armBack(String act) {
+        final int token = ++backToken;
+        final String chosen = act;
+        int delay = 300;
+        try {
+            delay = Integer.parseInt(flag(KillBack.KEY_MS, "300"));
+        } catch (Throwable ignored) {
+        }
+        if (delay < 200) {
+            delay = 200;
+        }
+        final int wait = delay;
+        MAIN.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (token != backToken) {
+                    return;
+                }
+                NavKeys.run(chosen, homeView);
+            }
+        }, wait);
     }
 
     private static void countHome(String via) {
@@ -330,6 +390,11 @@ public final class NavKeys {
                 homeTaps = 0;
                 if (taps >= 2) {
                     NavKeys.run(flag("nav_home2", "none"), homeView);
+                    return;
+                }
+                String single = flag("nav_home", "home");
+                if (single.length() > 0 && !"home".equals(single) && !"none".equals(single)) {
+                    NavKeys.run(single, homeView);
                     return;
                 }
                 replayHome();

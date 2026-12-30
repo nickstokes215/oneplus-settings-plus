@@ -1,5 +1,6 @@
 package ru.nickstokes215.settings1plus;
 
+import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -43,6 +44,63 @@ public final class TaskReboot {
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: меню недавних " + t.getClass().getSimpleName());
         }
+        try {
+            XposedBridge.hookAllMethods(Dialog.class, "show", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof Dialog)) {
+                        return;
+                    }
+                    Dialog dialog = (Dialog) param.thisObject;
+                    if (dialog.getWindow() == null) {
+                        return;
+                    }
+                    View decor = dialog.getWindow().getDecorView();
+                    if (decor == null) {
+                        return;
+                    }
+                    decor.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                inject(decor);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        try {
+            XposedBridge.hookAllMethods(TextView.class, "setText", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof TextView)) {
+                        return;
+                    }
+                    TextView view = (TextView) param.thisObject;
+                    CharSequence text = view.getText();
+                    if (!menuWord(text)) {
+                        return;
+                    }
+                    view.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            View root = view.getRootView();
+                            if (root == null) {
+                                return;
+                            }
+                            try {
+                                inject(root);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     private static XC_MethodHook shown() {
@@ -84,7 +142,7 @@ public final class TaskReboot {
         if (blob.contains("скрыть") || blob.contains("hide content") || blob.contains("скрыть контент")) {
             hits++;
         }
-        if (blob.contains("блокир") || blob.contains("lock")) {
+        if (blob.contains("блокир") || blob.contains("заблок") || blob.contains("lock app")) {
             hits++;
         }
         if (blob.contains("управля") || blob.contains("manage")) {
@@ -96,9 +154,12 @@ public final class TaskReboot {
         if (hits < 2) {
             return;
         }
-        ViewGroup host = findHost(content);
-        if (host == null || hasLabel(host, "перезагруз")) {
+        if (hasLabel(content, "перезагруз")) {
             content.setTag(TAG, "1");
+            return;
+        }
+        ViewGroup host = unwrap(findHost(content));
+        if (host == null) {
             return;
         }
         host.addView(row(host));
@@ -229,6 +290,32 @@ public final class TaskReboot {
         return new BitmapDrawable(ctx.getResources(), bitmap);
     }
 
+    private static boolean menuWord(CharSequence text) {
+        if (text == null) {
+            return false;
+        }
+        String low = text.toString().toLowerCase(java.util.Locale.ROOT);
+        return low.contains("раздел") || low.contains("split")
+                || low.contains("приложен") || low.contains("app info")
+                || low.contains("скрыть") || low.contains("блокир")
+                || low.contains("управля") || low.contains("закрыть активн")
+                || low.contains("сведения");
+    }
+
+    private static ViewGroup unwrap(ViewGroup group) {
+        if (group == null) {
+            return null;
+        }
+        String name = group.getClass().getName();
+        if (name.contains("Recycler") || name.contains("ListView") || name.contains("AdapterView")) {
+            Object parent = group.getParent();
+            if (parent instanceof ViewGroup) {
+                return (ViewGroup) parent;
+            }
+        }
+        return group;
+    }
+
     private static ViewGroup findHost(View root) {
         ViewGroup[] best = new ViewGroup[1];
         int[] score = new int[1];
@@ -237,7 +324,7 @@ public final class TaskReboot {
     }
 
     private static void walkHost(View view, ViewGroup[] best, int[] score, int depth) {
-        if (!(view instanceof ViewGroup) || depth > 8) {
+        if (!(view instanceof ViewGroup) || depth > 16) {
             return;
         }
         ViewGroup group = (ViewGroup) view;
@@ -252,7 +339,7 @@ public final class TaskReboot {
         if (blob.contains("управля") || blob.contains("скрыть") || blob.contains("блокир")) {
             hits++;
         }
-        if (hits > score[0] && group.getChildCount() >= 3 && group.getChildCount() <= 12) {
+        if (hits > score[0] && group.getChildCount() >= 2 && group.getChildCount() <= 16) {
             boolean vertical = !(group instanceof LinearLayout)
                     || ((LinearLayout) group).getOrientation() == LinearLayout.VERTICAL;
             if (vertical) {
@@ -276,7 +363,7 @@ public final class TaskReboot {
     }
 
     private static void collect(View view, StringBuilder out, int depth) {
-        if (view == null || depth > 6) {
+        if (view == null || depth > 14) {
             return;
         }
         if (view instanceof TextView) {

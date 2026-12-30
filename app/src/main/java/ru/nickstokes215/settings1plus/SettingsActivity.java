@@ -198,17 +198,35 @@ public class SettingsActivity extends Activity {
         root.addView(restarts);
 
         Button reboot = button("Перезагрузка", 0xFFFFF1F2, 0xFF9F1239);
-        reboot.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle("Перезагрузить телефон?")
-                .setMessage("Та же команда, что пункт «Перезагрузка» в меню трёх точек недавних приложений. Там первое нажатие спрашивает подписью, второе перезагружает.")
-                .setNegativeButton("Отмена", null)
-                .setPositiveButton("Перезагрузить", (dialog, which) -> {
-                    String error = execRoot("svc power reboot || reboot || /system/bin/reboot\n");
-                    if (error != null) {
-                        Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+        reboot.setOnClickListener(v -> {
+            long now = android.os.SystemClock.uptimeMillis();
+            Object armed = reboot.getTag();
+            if (!(armed instanceof Long) || now - ((Long) armed).longValue() > 4000L) {
+                reboot.setTag(Long.valueOf(now));
+                reboot.setText("Точно перезагрузить телефон?");
+                reboot.postDelayed(() -> {
+                    Object tag = reboot.getTag();
+                    if (tag instanceof Long && ((Long) tag).longValue() == now) {
+                        reboot.setText("Перезагрузка");
+                        reboot.setTag(null);
                     }
-                })
-                .show());
+                }, 4000L);
+                return;
+            }
+            reboot.setTag(null);
+            reboot.setText("Перезагрузка");
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Перезагрузить телефон?")
+                    .setMessage("Первое нажатие только меняет подпись. Это второе. Телефон перезагрузится той же root-командой.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Перезагрузить", (dialog, which) -> {
+                        String error = execRoot("svc power reboot || reboot || /system/bin/reboot\n");
+                        if (error != null) {
+                            Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                        }
+                    })
+                    .show();
+        });
         LinearLayout.LayoutParams rebootLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rebootLp.topMargin = dp(8);
@@ -980,12 +998,12 @@ public class SettingsActivity extends Activity {
         scale(card, "Отступ уведомлений", "sb_note_gap", -48, 48, 0, " dp");
         scale(card, "Уведомления влево или вправо", "sb_note_dx", -220, 80, 0, " dp");
         scale(card, "Уведомления вверх или вниз", "sb_note_dy", -80, 80, 0, " dp");
-        scale(card, "Промежуток рядов уведомлений", "sb_note_vgap", -24, 72, 8, " dp");
+        scale(card, "Промежуток рядов уведомлений", "sb_note_vgap", -150, 72, 8, " dp");
         scale(card, "Размер индикаторов", "sb_sys_scale", 40, 220, 100, "%");
         scale(card, "Отступ индикаторов", "sb_sys_gap", -48, 48, 0, " dp");
         scale(card, "Индикаторы влево или вправо", "sb_sys_dx", -160, 80, 0, " dp");
         scale(card, "Индикаторы вверх или вниз", "sb_sys_dy", -80, 80, 0, " dp");
-        scale(card, "Промежуток рядов индикаторов", "sb_sys_vgap", -24, 72, 8, " dp");
+        scale(card, "Промежуток рядов индикаторов", "sb_sys_vgap", -150, 72, 8, " dp");
         scale(card, "Вся полоса вверх или вниз", "sb_shift_y", -48, 48, 0, " dp");
         Button wipe = button("Сбросить все шкалы", Look.text, Look.chip);
         wipe.setOnClickListener(v -> confirmScales());
@@ -1017,7 +1035,7 @@ public class SettingsActivity extends Activity {
         card.addView(body("Мишень из Android 4 вместо системного значка геолокации. Пока приёмник ищет, мишень без точки и моргает. Когда координаты есть, в центре горит точка и моргание прекращается."));
         card.addView(devSwitch("sb_ringer", "Свой значок звука", "0"));
         card.addView(devSwitch("sb_ringer_bell", "Колокольчик, когда звук включён", "0"));
-        card.addView(body("Одна клетка на три режима: колокольчик, волны вибрации и перечёркнутый колокольчик. Штатный значок без звука при этом прячется, чтобы не было двух. Колокольчик при обычном звонке по умолчанию не рисуется: в системе его тоже нет."));
+        card.addView(body("Одна клетка в ряду индикаторов на три режима: колокольчик, волны вибрации и перечёркнутый колокольчик. Пока тумблер включён, значок виден и при обычном звонке. Цвет берётся у часов. Штатный значок без звука прячется, чтобы клетка была одна."));
         scale(card, "Значок звука влево или вправо", "sb_ringer_dx", -160, 80, 0, " dp");
         scale(card, "Значок звука вверх или вниз", "sb_ringer_dy", -40, 40, 0, " dp");
         return card;
@@ -1027,8 +1045,11 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Навигация"));
         card.addView(title("Кнопки навигации", 20, true));
-        card.addView(body("Долгое удержание «Недавние» и быстрый двойной тап «Домой». Пока стоит «Ничего», жест не перехватывается и кнопка работает как в системе. Кнопка на этой прошивке не зовёт обычный клик: она отправляет клавишу. Дом — код 3, недавние — 187. Удержание недавних перехватывается до открытия списка. Двойной тап «Домой» ждёт 320 миллисекунд: одно нажатие проходит как обычно, два быстрых запускают выбранное. Если для «Домой» выбрано своё действие, обычное нажатие всё равно коротко вибрирует: системный щелчок в этот момент перехватывается. Сработавшее действие вибрирует ещё раз."));
+        card.addView(body("Обычное нажатие «Домой» можно заменить своим действием. Пока стоит «Обычное «Домой»», клавиша проходит в систему. Двойной тап ждёт 320 миллисекунд. Удержание «Назад» со значением «Закрыть приложение» гасит приложение в фокусе: короткое нажатие остаётся обычным «Назад». Порог тот же, что был у отдельной карточки."));
         addPreview(card, "nav");
+        choiceRow(card, "Обычное «Домой»", "nav_home", "home",
+                new String[]{"home", "shade", "qs", "power", "settings", "camera", "sleep", "recents", "circle"},
+                new String[]{"Обычное «Домой»", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние", "Обведи и найди"});
         choiceRow(card, "Удержание «Недавние»", "nav_recent", "none",
                 new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep"},
                 new String[]{"Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон"});
@@ -1038,6 +1059,15 @@ public class SettingsActivity extends Activity {
         choiceRow(card, "Удержание «Домой»", "nav_home_hold", "none",
                 new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep", "recents", "circle"},
                 new String[]{"Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние", "Обведи и найди"});
+        choiceRow(card, "Удержание «Назад»", "nav_back_hold", "none",
+                new String[]{"none", "kill", "shade", "qs", "power", "settings", "camera", "sleep", "recents", "circle"},
+                new String[]{"Ничего", "Закрыть приложение", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние", "Обведи и найди"});
+        choiceRow(card, "Сколько держать «Назад»", KillBack.KEY_MS, "300",
+                new String[]{"300", "500", "700", "1000"},
+                new String[]{"300 мс", "500 мс", "700 мс", "1 с"});
+        Button killList = button("Белый список «Назад»", Look.onAccent, Look.accent);
+        killList.setOnClickListener(v -> startActivity(new Intent(this, KillListActivity.class)));
+        card.addView(killList, topGap());
         card.addView(body("Уведомления раскрывают шторку. Быстрые — панель переключателей. Питание — меню выключения, если Интерфейс его отдаёт, иначе панель переключателей. Настройки и камера открывают свой экран. Сон гасит экран. Недавние доступны на двойном тапе «Домой». «Обведи и найди» открывает жест Google. Шкалы ниже сами задают силу, без готовых ступеней. Ноль выключает отклик. Обычное «Домой» — один удар. Своё действие — три удара подряд, заметно сильнее."));
         slider(card, "Вибрация обычного «Домой»", "nav_buzz_home", 60);
         slider(card, "Вибрация своего действия", "nav_buzz_act", 80);
@@ -1050,7 +1080,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Навигация"));
         card.addView(title("Закрытие кнопкой «Назад»", 20, true));
-        card.addView(body("Удержание кнопки «Назад» закрывает приложение, которое сейчас в фокусе. Короткое нажатие остаётся обычным «Назад». Порог по умолчанию 300 миллисекунд, как в исходном модуле. На внешнем экране клавиша читается в системном сервере. На внутреннем кнопка живёт в панели задач лаунчера, а жест края — в своём обработчике: палец, который поехал, приложение не закрывает. Закрывается задача сфокусированного экрана, не лаунчер и не Интерфейс."));
+        card.addView(body("Тот же порог, что в карточке «Кнопки навигации». Тумблер ниже включает закрытие, даже если в списке «Удержание «Назад»» стоит «Ничего». Белый список общий. Короткое нажатие не перехватывается."));
         card.addView(devSwitch(KillBack.KEY_ON, "Закрывать удержанием «Назад»", "0"));
         choiceRow(card, "Сколько держать", KillBack.KEY_MS, "300",
                 new String[]{"300", "500", "700", "1000"},
@@ -1060,8 +1090,7 @@ public class SettingsActivity extends Activity {
         list.setOnClickListener(v -> startActivity(new Intent(this, KillListActivity.class)));
         card.addView(list, topGap());
         TextView credit = body("Основано на KillAppNow от samahmed");
-        credit.setTextColor(Look.accent);
-        credit.setPaintFlags(credit.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+        credit.setTextColor(Look.muted);
         credit.setPadding(0, dp(12), 0, 0);
         credit.setOnClickListener(v -> {
             try {
@@ -1077,7 +1106,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Блокировка"));
         card.addView(title("Экран блокировки", 20, true));
-        card.addView(body("Календарь месяца встаёт над часами блокировки. Если он пересекается с виджетом внизу, модуль поднимает его выше виджета. Пальцем его можно сдвинуть, место запоминается. Рамка включает контур. На AOD он шагает внутри заданного предела и обходит тот же виджет."));
+        card.addView(body("Календарь месяца встаёт над часами блокировки. Пальцем его можно сдвинуть, место запоминается. Рамка включает контур. На AOD он шагает внутри заданного предела. Имя Wi-Fi пишется, пока экран включён, даже если родительский вид относится к AOD."));
         addPreview(card, "lock");
         choiceRow(card, "Календарь", "lock_cal", "off",
                 new String[]{"off", "month"},

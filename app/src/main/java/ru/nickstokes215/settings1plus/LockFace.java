@@ -202,6 +202,9 @@ public final class LockFace {
             android.view.Display display = view.getDisplay();
             if (display != null) {
                 int state = display.getState();
+                if (state == android.view.Display.STATE_ON) {
+                    return false;
+                }
                 if (state == android.view.Display.STATE_DOZE
                         || state == android.view.Display.STATE_DOZE_SUSPEND
                         || state == android.view.Display.STATE_OFF) {
@@ -337,9 +340,6 @@ public final class LockFace {
                 y += oy * d;
             }
         }
-        float[] free = avoidWidget(host, view, x, y, vw, vh);
-        x = free[0];
-        y = free[1];
         int sw = host.getWidth() > 0 ? host.getWidth() : host.getResources().getDisplayMetrics().widthPixels;
         int sh = host.getHeight() > 0 ? host.getHeight() : host.getResources().getDisplayMetrics().heightPixels;
         float maxX = Math.max(0, sw - vw);
@@ -470,22 +470,127 @@ public final class LockFace {
         walk(view, ignore, 0);
     }
 
+    private static volatile String cachedSsid = "";
+    private static long ssidAsked;
+
     private static String ssid(Context ctx) {
         String name = directSsid(ctx);
         if (name.length() > 0) {
+            cachedSsid = name;
             return name;
         }
         try {
             android.net.ConnectivityManager cm = (android.net.ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
-            if (cm == null) {
-                return "";
-            }
-            android.net.Network net = cm.getActiveNetwork();
-            android.net.NetworkCapabilities caps = net == null ? null : cm.getNetworkCapabilities(net);
-            if (caps != null && caps.getTransportInfo() instanceof WifiInfo) {
-                return clean(((WifiInfo) caps.getTransportInfo()).getSSID());
+            if (cm != null) {
+                android.net.Network net = cm.getActiveNetwork();
+                android.net.NetworkCapabilities caps = net == null ? null : cm.getNetworkCapabilities(net);
+                if (caps != null && caps.getTransportInfo() instanceof WifiInfo) {
+                    name = clean(((WifiInfo) caps.getTransportInfo()).getSSID());
+                }
             }
         } catch (Throwable ignored) {
+        }
+        if (name.length() > 0) {
+            cachedSsid = name;
+            return name;
+        }
+        if (cachedSsid.length() > 0) {
+            return cachedSsid;
+        }
+        askDump();
+        return cachedSsid;
+    }
+
+    /** SystemUI часто не видит имя сети. Читаем его в фоне и кладём в кэш. */
+    private static void askDump() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - ssidAsked < 8000L) {
+            return;
+        }
+        ssidAsked = now;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String found = dumpSsid();
+                if (found.length() > 0) {
+                    cachedSsid = found;
+                }
+            }
+        }, "s1p-ssid").start();
+    }
+
+    private static String dumpSsid() {
+        String[] bins = {
+                "su",
+                "/system/bin/su",
+                "/debug_ramdisk/su",
+                "/data/adb/ksu/bin/su",
+                "/data/adb/magisk/su"
+        };
+        String script = "cmd wifi status 2>/dev/null; dumpsys wifi 2>/dev/null | head -n 60\nexit\n";
+        byte[] body = script.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        for (int i = 0; i < bins.length; i++) {
+            try {
+                Process process = new ProcessBuilder(bins[i]).redirectErrorStream(true).start();
+                process.getOutputStream().write(body);
+                process.getOutputStream().flush();
+                process.getOutputStream().close();
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                byte[] chunk = new byte[512];
+                java.io.InputStream in = process.getInputStream();
+                long until = android.os.SystemClock.uptimeMillis() + 4000L;
+                while (android.os.SystemClock.uptimeMillis() < until) {
+                    int n = in.read(chunk);
+                    if (n < 0) {
+                        break;
+                    }
+                    if (n == 0) {
+                        continue;
+                    }
+                    buf.write(chunk, 0, n);
+                    if (buf.size() > 12000) {
+                        break;
+                    }
+                }
+                process.destroy();
+                String text = buf.toString(java.nio.charset.StandardCharsets.UTF_8.name());
+                String parsed = parseSsid(text);
+                if (parsed.length() > 0) {
+                    return parsed;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return "";
+    }
+
+    private static String parseSsid(String text) {
+        if (text == null || text.length() == 0) {
+            return "";
+        }
+        String[] lines = text.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            int at = line.toLowerCase(java.util.Locale.ROOT).indexOf("ssid");
+            if (at < 0) {
+                continue;
+            }
+            int colon = line.indexOf(':', at);
+            if (colon < 0) {
+                colon = line.indexOf('=', at);
+            }
+            if (colon < 0) {
+                continue;
+            }
+            String raw = line.substring(colon + 1).trim();
+            int cut = raw.indexOf(',');
+            if (cut > 0) {
+                raw = raw.substring(0, cut);
+            }
+            String name = clean(raw);
+            if (name.length() > 0) {
+                return name;
+            }
         }
         return "";
     }

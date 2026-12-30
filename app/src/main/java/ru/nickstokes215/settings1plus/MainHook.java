@@ -330,6 +330,10 @@ IXposedHookZygoteInit {
         if (bl2) {
             DevHold.install(loadPackageParam.classLoader);
             try {
+                StorageGuard.install(loadPackageParam.classLoader);
+            } catch (Throwable ignored) {
+            }
+            try {
                 AppRestart.install(loadPackageParam);
             } catch (Throwable ignored) {
             }
