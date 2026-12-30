@@ -1085,15 +1085,36 @@ public final class KillBack {
     private static android.widget.TextView bubble(Context ctx, String text) {
         android.widget.TextView view = new android.widget.TextView(ctx);
         view.setText(text);
-        view.setTextColor(0xFFFFFFFF);
-        view.setTextSize(15f);
+        String look = LiveFlag.get("plate_look", "dark");
+        boolean light = "light".equals(look);
+        view.setTextColor(light ? 0xFF1A1A1A : 0xFFFFFFFF);
+        int sp = 15;
+        String size = LiveFlag.get("plate_size", "15");
+        if ("13".equals(size)) {
+            sp = 13;
+        } else if ("18".equals(size)) {
+            sp = 18;
+        }
+        view.setTextSize(sp);
+        if ("1".equals(LiveFlag.get("plate_bold", "0"))) {
+            view.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        }
         float density = ctx.getResources().getDisplayMetrics().density;
         int pad = Math.round(16f * density);
         view.setPadding(pad, pad / 2, pad, pad / 2);
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xF21C1C1C);
-        bg.setCornerRadius(20f * density);
-        bg.setStroke(Math.max(1, Math.round(density)), 0x99FFFFFF);
+        bg.setColor(light ? 0xF5F5F5F5 : 0xF21C1C1C);
+        float radius = 20f;
+        String round = LiveFlag.get("plate_round", "20");
+        if ("8".equals(round)) {
+            radius = 8f;
+        } else if ("28".equals(round)) {
+            radius = 28f;
+        }
+        bg.setCornerRadius(radius * density);
+        if (!"0".equals(LiveFlag.get("plate_frame", "1"))) {
+            bg.setStroke(Math.max(1, Math.round(density)), light ? 0xFF8A8A8A : 0x99FFFFFF);
+        }
         view.setBackground(bg);
         view.setElevation(24f * density);
         return view;

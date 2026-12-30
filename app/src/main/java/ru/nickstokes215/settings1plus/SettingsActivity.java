@@ -1095,6 +1095,19 @@ public class SettingsActivity extends Activity {
         choiceRow(card, "Где рисовать", "plate_at", "bottom",
                 new String[]{"bottom", "top", "mid"},
                 new String[]{"Снизу по центру", "Сверху по центру", "По центру"});
+        choiceRow(card, "Рамка", "plate_frame", "1",
+                new String[]{"1", "0"},
+                new String[]{"Есть", "Нет"});
+        choiceRow(card, "Вид", "plate_look", "dark",
+                new String[]{"dark", "light"},
+                new String[]{"Тёмная", "Светлая"});
+        choiceRow(card, "Размер текста", "plate_size", "15",
+                new String[]{"13", "15", "18"},
+                new String[]{"Мельче", "Обычно", "Крупнее"});
+        choiceRow(card, "Скругление", "plate_round", "20",
+                new String[]{"8", "20", "28"},
+                new String[]{"Почти квадрат", "Как системная", "Сильнее"});
+        card.addView(devSwitch("plate_bold", "Жирный текст надписи", "0"));
         card.addView(body("В тексте {name} заменяется именем приложения. Пустое поле вернёт фразу «Приложение {name} закрыто.». Время и место общие с надписью «Без VPN»."));
         EditText toastText = field(TargetStore.get(this, "kill_toast", ""));
         toastText.setSingleLine(false);
@@ -4142,7 +4155,13 @@ public class SettingsActivity extends Activity {
             button.setText("Копировать строку перед закрытием" + (checked ? ": включено" : ": отключено"));
         });
         card.addView(copy);
-        card.addView(body("Текст из строки ввода кладётся в буфер до закрытия. Быстро это делает служба «Строка ввода» в спецвозможностях. Если она выключена, модуль снимает экран через root, это медленнее. Парольные поля не копируются."));
+        card.addView(body("Текст из строки ввода кладётся в буфер до закрытия. Ниже список пакетов, у которых строка есть: Grok, Gemini и другие. Пустой список копирует у всех, кого закрывает маскировка. Парольные поля не копируются."));
+        EditText copyPkgs = field(TargetStore.get(this, "vpn_copy_pkgs", ""));
+        copyPkgs.setSingleLine(false);
+        copyPkgs.setMinLines(2);
+        copyPkgs.setHint("ai.x.grok\ncom.google.android.apps.bard");
+        remember(copyPkgs, "vpn_copy_pkgs");
+        card.addView(copyPkgs, topGap());
         Button access = button("Служба «Строка ввода»", Look.onAccent, Look.accent);
         access.setOnClickListener(v -> {
             try {
@@ -4151,7 +4170,10 @@ public class SettingsActivity extends Activity {
             }
         });
         card.addView(access, topGap());
-        card.addView(body("Перед возвратом в приложение можно пинговать адреса. Пиши по одному в строке или через запятую. Пустое поле ничего не проверяет. Если адрес молчит, приложение не открывается и пишется, что стоит выбрать другую страну."));
+        card.addView(body("Пинг идёт через root, поэтому его видно. Сначала пауза, потом проверка. «Когда приложение на экране» проверяет при открытии. «Перед возвратом» проверяет после того, как VPN поднялся, и молчащий адрес приложение не открывает. Пустое поле ничего не проверяет. Надпись скажет «Жду» и «Проверяю»."));
+        choiceRow(card, "Когда пинговать", "vpn_ping_when", "both",
+                new String[]{"both", "front", "back"},
+                new String[]{"Оба случая", "Когда приложение на экране", "Перед возвратом"});
         EditText ping = field(TargetStore.get(this, "vpn_ping", ""));
         ping.setSingleLine(false);
         ping.setMinLines(2);
