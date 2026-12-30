@@ -28,7 +28,13 @@ public final class VpnToast {
     private static String waiting = "";
     private static volatile String moved = "";
     private static volatile long movedAt;
-    private static boolean hooked;
+    private static final int IDLE = 0;
+    private static final int CLOSING = 1;
+    private static final int AT_CLIENT = 2;
+    private static final int CHECKING = 3;
+    private static int phase = IDLE;
+    private static boolean pingDone;
+    private static volatile boolean gate;
 
     private VpnToast() {
     }
@@ -44,55 +50,60 @@ public final class VpnToast {
         String raw = LiveFlag.get("vpn_pkgs", "");
         if (raw.trim().length() == 0) {
             waiting = "";
+            phase = IDLE;
+            pingDone = false;
             return;
         }
         boolean mask = "1".equals(LiveFlag.get("vpn_mask", "0"));
-        if (mask && waiting.length() > 0 && vpnOn(ctx)) {
-            if (gate) {
-                return;
-            }
-            long now = SystemClock.uptimeMillis();
-            if (now - lastAt < Math.max(delayMs(), 2000)) {
-                return;
-            }
-            lastAt = now;
+        if (mask && phase == AT_CLIENT && !vpnOn(ctx)) {
+            pingDone = false;
+        }
+        if (mask && phase == AT_CLIENT && vpnOn(ctx) && !pingDone && !gate) {
             gate = true;
+            pingDone = true;
+            phase = CHECKING;
             final String back = waiting;
             final Context host = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
             new Thread(new Runnable() {
                 @Override
                 public void run() {
                     try {
-                        int sec = delayMs() / 1000;
+                        int settle = seconds("vpn_settle", 3, 0, 10);
+                        int window = seconds("vpn_ping_sec", 5, 1, 10);
                         String hosts = LiveFlag.get("vpn_ping", "").trim();
-                        String when = LiveFlag.get("vpn_ping_when", "both");
-                        boolean doPing = hosts.length() > 0 && !"front".equals(when);
-                        if (sec > 0) {
-                            say(host, doPing
-                                    ? "Жду " + sec + " с, затем проверяю " + firstHost(hosts) + "."
-                                    : "Жду " + sec + " с.");
-                        } else if (doPing) {
-                            say(host, "Проверяю " + firstHost(hosts) + ".");
-                        }
-                        pause();
-                        if (doPing) {
-                            String bad = pingFail();
-                            if (bad.length() > 0) {
+                        say(host, settle > 0
+                                ? "VPN включён. Жду " + settle + " с."
+                                : "VPN включён.");
+                        sleep(settle * 1000);
+                        boolean ok = true;
+                        if (hosts.length() > 0) {
+                            say(host, "Проверяю " + firstHost(hosts) + ", до " + window + " с.");
+                            String bad = pingFail(window);
+                            ok = bad.length() == 0;
+                            if (!ok) {
                                 say(host, "«" + bad + "» не отвечает. Выбери другую страну в VPN.");
                                 de.robv.android.xposed.XposedBridge.log("SettingsPlus: пинг молчит " + bad);
+                                phase = AT_CLIENT;
                                 return;
                             }
-                            say(host, "«" + firstHost(hosts) + "» отвечает.");
+                            say(host, "«" + firstHost(hosts) + "» отвечает. Открываю «" + label(host, back) + "».");
                             de.robv.android.xposed.XposedBridge.log("SettingsPlus: пинг отвечает " + firstHost(hosts));
+                        } else {
+                            say(host, "Открываю «" + label(host, back) + "».");
                         }
-                        waiting = "";
-                        ask(host, "", back);
-                        say(host, "VPN включён. Снова открываю «" + label(host, back) + "».");
+                        if (ok) {
+                            mask(host, "", back, "");
+                            waiting = "";
+                            phase = IDLE;
+                        }
                     } finally {
                         gate = false;
                     }
                 }
             }, "s1p-vpn-back").start();
+            return;
+        }
+        if (mask && (phase == CLOSING || phase == CHECKING || gate)) {
             return;
         }
         String pkg = front(ctx);
@@ -104,7 +115,6 @@ public final class VpnToast {
         }
         lastPkg = pkg;
         if (vpnOn(ctx)) {
-            pingFront(ctx, pkg);
             return;
         }
         long now = SystemClock.uptimeMillis();
@@ -112,11 +122,12 @@ public final class VpnToast {
             if (pkg.equals(client())) {
                 return;
             }
-            if (pkg.equals(waiting) && now - lastAt < 8000L) {
+            if (phase == AT_CLIENT && now - lastAt < 8000L) {
                 return;
             }
             waiting = pkg;
             lastAt = now;
+            phase = CLOSING;
             ask(ctx, pkg, client());
             return;
         }
@@ -129,52 +140,6 @@ public final class VpnToast {
             text = DEFAULT;
         }
         say(ctx, text);
-    }
-
-    private static String lastPingPkg = "";
-    private static long lastPingAt;
-
-    /** Приложение уже на экране и VPN включён. Один раз на появление, не каждую секунду. */
-    private static void pingFront(Context ctx, String pkg) {
-        String when = LiveFlag.get("vpn_ping_when", "both");
-        if ("back".equals(when)) {
-            return;
-        }
-        String hosts = LiveFlag.get("vpn_ping", "").trim();
-        if (hosts.length() == 0 || gate) {
-            return;
-        }
-        long now = SystemClock.uptimeMillis();
-        if (pkg.equals(lastPingPkg) && now - lastPingAt < 25000L) {
-            return;
-        }
-        lastPingPkg = pkg;
-        lastPingAt = now;
-        gate = true;
-        final Context host = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
-        final String list = hosts;
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    int sec = delayMs() / 1000;
-                    say(host, sec > 0
-                            ? "Жду " + sec + " с, затем проверяю " + firstHost(list) + "."
-                            : "Проверяю " + firstHost(list) + ".");
-                    pause();
-                    String bad = pingFail();
-                    if (bad.length() > 0) {
-                        say(host, "«" + bad + "» не отвечает. Выбери другую страну в VPN.");
-                        de.robv.android.xposed.XposedBridge.log("SettingsPlus: пинг молчит " + bad);
-                    } else {
-                        say(host, "«" + firstHost(list) + "» отвечает.");
-                        de.robv.android.xposed.XposedBridge.log("SettingsPlus: пинг отвечает " + firstHost(list));
-                    }
-                } finally {
-                    gate = false;
-                }
-            }
-        }, "s1p-vpn-ping").start();
     }
 
     private static String firstHost(String raw) {
@@ -191,25 +156,22 @@ public final class VpnToast {
         return raw.trim();
     }
 
-    private static volatile boolean gate;
-
-    private static int delayMs() {
+    private static int seconds(String key, int fallback, int min, int max) {
         try {
-            int sec = Integer.parseInt(LiveFlag.get("vpn_delay", "2"));
-            if (sec < 0) {
-                sec = 0;
+            int sec = Integer.parseInt(LiveFlag.get(key, String.valueOf(fallback)));
+            if (sec < min) {
+                return min;
             }
-            if (sec > 8) {
-                sec = 8;
+            if (sec > max) {
+                return max;
             }
-            return sec * 1000;
+            return sec;
         } catch (Throwable t) {
-            return 2000;
+            return fallback;
         }
     }
 
-    private static void pause() {
-        int ms = delayMs();
+    private static void sleep(int ms) {
         if (ms <= 0) {
             return;
         }
@@ -219,8 +181,8 @@ public final class VpnToast {
         }
     }
 
-    /** Пустая строка, если все адреса ответили или список пуст. Иначе первый молчащий адрес. */
-    private static String pingFail() {
+    /** Пустая строка, если все адреса ответили. Иначе первый молчащий. */
+    private static String pingFail(int windowSec) {
         String raw = LiveFlag.get("vpn_ping", "").trim();
         if (raw.length() == 0) {
             return "";
@@ -231,26 +193,48 @@ public final class VpnToast {
             if (!host.matches("[A-Za-z0-9._-]{1,80}")) {
                 continue;
             }
-            if (!ping(host)) {
+            if (!ping(host, windowSec)) {
                 return host;
             }
         }
         return "";
     }
 
-    private static boolean ping(String host) {
-        String out = RootCmd.read("ping -c 1 -W 3 " + host + "\nexit\n", 8000, 6000);
-        if (out.contains("bytes from") || out.contains("1 received") || out.contains("ttl=")) {
-            return true;
+    private static boolean ping(String host, int windowSec) {
+        int wait = windowSec < 1 ? 1 : windowSec;
+        String out = RootCmd.read("ping -c 1 -W " + wait + " " + host + "\nexit\n", 8000, (wait + 2) * 1000);
+        return out.contains("bytes from") || out.contains("1 received") || out.contains("ttl=");
+    }
+
+    private static void mask(Context ctx, String kill, String open, String cmd) {
+        if (ctx == null) {
+            return;
         }
         try {
-            Process process = new ProcessBuilder("/system/bin/ping", "-c", "1", "-W", "2", host)
-                    .redirectErrorStream(true).start();
-            boolean done = process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
-            return done && process.exitValue() == 0;
-        } catch (Throwable t) {
-            return false;
+            Intent intent = new Intent(VpnMask.ACTION);
+            intent.setPackage("ru.nickstokes215.settings1plus");
+            intent.putExtra("kill", kill == null ? "" : kill);
+            intent.putExtra("open", open == null ? "" : open);
+            intent.putExtra("cmd", cmd == null ? "" : cmd);
+            intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+            ctx.sendBroadcast(intent);
+        } catch (Throwable ignored) {
         }
+    }
+
+    private static String autoCmd() {
+        if (!"1".equals(LiveFlag.get("vpn_auto", "0"))) {
+            return "";
+        }
+        String raw = LiveFlag.get("vpn_auto_cmd", "").trim();
+        if (raw.length() == 0 || raw.length() > 180 || raw.indexOf('\n') >= 0) {
+            return "";
+        }
+        if (raw.indexOf(';') >= 0 || raw.indexOf('|') >= 0 || raw.indexOf('&') >= 0
+                || raw.indexOf('`') >= 0 || raw.indexOf('$') >= 0) {
+            return "";
+        }
+        return raw;
     }
 
     private static boolean copyThis(String pkg) {
@@ -293,42 +277,29 @@ public final class VpnToast {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                if (stop.length() > 0 && copyThis(stop)) {
-                    String typed = InputGrab.pull(host);
-                    if (typed.length() > 0) {
-                        InputGrab.copy(host, typed);
-                        say(host, "Строка скопирована.");
-                    } else {
-                        say(host, "Строку не удалось скопировать. Включи службу «Строка ввода» в спецвозможностях.");
+                try {
+                    if (stop.length() > 0 && copyThis(stop)) {
+                        say(host, "Копирую строку…");
+                        String typed = InputGrab.pull(host);
+                        if (typed.length() > 0) {
+                            InputGrab.copy(host, typed);
+                            say(host, "Строка скопирована.");
+                        } else {
+                            say(host, "Строку скопировать не удалось.");
+                        }
+                    }
+                    boolean auto = autoCmd().length() > 0;
+                    if (stop.length() > 0) {
+                        say(host, auto
+                                ? "Закрываю «" + label(host, stop) + "». Открываю «" + label(host, start) + "» и подключаю."
+                                : "Закрываю «" + label(host, stop) + "». Открываю «" + label(host, start) + "». Выбери страну.");
+                    }
+                    mask(host, stop, start, stop.length() > 0 ? autoCmd() : "");
+                } finally {
+                    if (stop.length() > 0) {
+                        phase = AT_CLIENT;
                     }
                 }
-                int sec = delayMs() / 1000;
-                if (sec > 0 && stop.length() > 0) {
-                    say(host, "Жду " + sec + " с.");
-                    pause();
-                }
-                if (stop.length() > 0 && host != null) {
-                    say(host, "«" + label(host, stop) + "» закрыто: VPN не включён. Открываю «"
-                            + label(host, start) + "».");
-                }
-                StringBuilder script = new StringBuilder();
-                String safeStop = RootCmd.clean(stop);
-                String safeOpen = RootCmd.clean(start);
-                if (safeStop.length() > 0) {
-                    script.append("am force-stop ").append(safeStop).append('\n');
-                    if (sec > 0) {
-                        script.append("sleep ").append(sec).append('\n');
-                    }
-                }
-                if (safeOpen.length() > 0) {
-                    script.append("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ")
-                            .append(safeOpen).append('\n');
-                }
-                if (script.length() == 0) {
-                    return;
-                }
-                script.append("exit\n");
-                RootCmd.run(script.toString());
             }
         }, "s1p-vpn").start();
     }

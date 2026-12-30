@@ -19,20 +19,21 @@ public final class VpnMask extends BroadcastReceiver {
         }
         final String kill = clean(intent.getStringExtra("kill"));
         final String open = clean(intent.getStringExtra("open"));
+        final String cmd = command(intent.getStringExtra("cmd"));
         if (kill.length() == 0 && open.length() == 0) {
             return;
         }
         final PendingResult pending = goAsync();
         new Thread(() -> {
             try {
-                run(script(kill, open));
+                run(script(kill, open, cmd));
             } finally {
                 pending.finish();
             }
         }, "vpn-mask").start();
     }
 
-    private static String script(String kill, String open) {
+    private static String script(String kill, String open, String cmd) {
         StringBuilder out = new StringBuilder("set +e\n");
         if (kill.length() > 0) {
             out.append("am force-stop ").append(kill).append('\n');
@@ -43,8 +44,26 @@ public final class VpnMask extends BroadcastReceiver {
             out.append("monkey -p ").append(open)
                     .append(" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1\n");
         }
+        if (cmd.length() > 0) {
+            out.append(cmd).append('\n');
+        }
         out.append("echo MASK_DONE\n");
         return out.toString();
+    }
+
+    private static String command(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String cmd = raw.trim();
+        if (cmd.length() == 0 || cmd.length() > 180 || cmd.indexOf('\n') >= 0) {
+            return "";
+        }
+        if (cmd.indexOf(';') >= 0 || cmd.indexOf('|') >= 0 || cmd.indexOf('&') >= 0
+                || cmd.indexOf('`') >= 0 || cmd.indexOf('$') >= 0) {
+            return "";
+        }
+        return cmd;
     }
 
     private static void run(String script) {

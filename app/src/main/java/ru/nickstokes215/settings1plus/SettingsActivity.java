@@ -1001,6 +1001,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Верхняя полоса"));
         card.addView(title("Статус-бар", 20, true));
+        card.addView(devSwitch("sb_stock", "Полоса как в системе", "0"));
+        card.addView(body("Включённый тумблер больше не двигает значки, не поднимает предел уведомлений и не рисует свой индикатор звука. Полоса остаётся такой, какой её сделала прошивка. Остальные шкалы ниже при этом не применяются."));
         card.addView(body("Макет ниже показывает видимую полосу и серую зону за её краем. Если точка ушла в серое, на телефоне значок тоже за пределами экрана: крути вертикаль обратно к нулю или смотри подпись под макетом. Минус по горизонтали у уведомлений тянет их влево, к часам и к вырезу камеры, в том числе в двух строках."));
         statusLive = new StatusBoard(this);
         card.addView(statusLive, topGap());
@@ -4139,10 +4141,6 @@ public class SettingsActivity extends Activity {
         client.setHint("com.adguard.vpn");
         remember(client, "vpn_client");
         card.addView(client, topGap());
-        choiceRow(card, "Пауза между переключениями", "vpn_delay", "2",
-                new String[]{"0", "2", "3", "5"},
-                new String[]{"Без паузы", "2 с", "3 с", "5 с"});
-        card.addView(body("Пауза перед закрытием и перед тем, как открыть следующее приложение. По умолчанию 2 секунды: туннель успевает подняться, строка успевает скопироваться."));
         boolean copyOn = !"0".equals(TargetStore.get(this, "vpn_copy", "1"));
         Switch copy = new Switch(this);
         copy.setChecked(copyOn);
@@ -4170,10 +4168,22 @@ public class SettingsActivity extends Activity {
             }
         });
         card.addView(access, topGap());
-        card.addView(body("Пинг идёт через root, поэтому его видно. Сначала пауза, потом проверка. «Когда приложение на экране» проверяет при открытии. «Перед возвратом» проверяет после того, как VPN поднялся, и молчащий адрес приложение не открывает. Пустое поле ничего не проверяет. Надпись скажет «Жду» и «Проверяю»."));
-        choiceRow(card, "Когда пинговать", "vpn_ping_when", "both",
-                new String[]{"both", "front", "back"},
-                new String[]{"Оба случая", "Когда приложение на экране", "Перед возвратом"});
+        card.addView(body("Порядок такой. Сначала копируется строка, потом приложение закрывается и открывается VPN-клиент. Страну выбираешь сам, если ниже не включено своё подключение. Когда туннель поднялся, модуль ждёт, потом проверяет адрес один раз и пишет результат. Если адрес ответил, приложение открывается. Если молчит, повтора нет, пока VPN снова не выключится. Зацикливания больше нет."));
+        choiceRow(card, "После включения VPN ждать", "vpn_settle", "3",
+                new String[]{"0", "3", "5"},
+                new String[]{"Сразу", "3 с", "5 с"});
+        choiceRow(card, "Пинг не дольше", "vpn_ping_sec", "5",
+                new String[]{"3", "5", "8"},
+                new String[]{"3 с", "5 с", "8 с"});
+        choiceRow(card, "Подключение", "vpn_auto", "0",
+                new String[]{"0", "1"},
+                new String[]{"Выбираю страну сам", "Своя команда после открытия"});
+        card.addView(body("Команда уходит один раз, сразу после открытия клиента. Например нажатие кнопки «Подключить»: input tap 540 1600. Пустая команда ничего не жмёт. Знаки ; | & $ и перенос строки отбрасываются."));
+        EditText auto = field(TargetStore.get(this, "vpn_auto_cmd", ""));
+        auto.setSingleLine(true);
+        auto.setHint("input tap 540 1600");
+        remember(auto, "vpn_auto_cmd");
+        card.addView(auto, topGap());
         EditText ping = field(TargetStore.get(this, "vpn_ping", ""));
         ping.setSingleLine(false);
         ping.setMinLines(2);

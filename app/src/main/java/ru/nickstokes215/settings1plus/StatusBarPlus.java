@@ -160,7 +160,7 @@ public final class StatusBarPlus {
             }
             try {
                 ViewGroup sys = lastSys == null ? null : lastSys.get();
-                if (sys != null) {
+                if (sys != null && !stock()) {
                     paintRinger(sys);
                 }
             } catch (Throwable ignored) {
@@ -244,7 +244,31 @@ public final class StatusBarPlus {
         }
     }
 
+    private static boolean stock() {
+        return "1".equals(flag("sb_stock", "0"));
+    }
+
+    /** Сбрасывает сдвиги, которые модуль уже успел поставить. */
+    private static void restore(ViewGroup group) {
+        if (group == null) {
+            return;
+        }
+        group.setTranslationX(0f);
+        group.setTranslationY(0f);
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            child.setTranslationX(0f);
+            child.setTranslationY(0f);
+            child.setScaleX(1f);
+            child.setScaleY(1f);
+        }
+    }
+
     private static void layoutIcons(ViewGroup group) {
+        if (stock()) {
+            restore(group);
+            return;
+        }
         boolean notif = group.getClass().getName().toLowerCase(java.util.Locale.ROOT).contains("notif");
         if (notif) {
             layoutNotes(group);
@@ -258,6 +282,12 @@ public final class StatusBarPlus {
 
     /** Уведомления рисуются целиком. Точка остаётся только когда ряд уже некуда растить. */
     private static void layoutNotes(ViewGroup group) {
+        if (stock()) {
+            restore(group);
+            shiftBar(group, 0);
+            fitBar(group, 0);
+            return;
+        }
         if (!"1".equals(flag("sb_notes_all", "1"))) {
             return;
         }
@@ -393,6 +423,12 @@ public final class StatusBarPlus {
 
     /** Индикаторы в две строки встают столбцами: нижний ровно под верхним, а не сбоку. */
     private static void layoutSys(ViewGroup group) {
+        if (stock()) {
+            restore(group);
+            shiftBar(group, 0);
+            fitBar(group, 0);
+            return;
+        }
         lastSys = new java.lang.ref.WeakReference<ViewGroup>(group);
         paintRinger(group);
         boolean two = "1".equals(flag("sb_two", "0")) && !"notes".equals(flag("sb_two_what", "both"));
@@ -1470,7 +1506,7 @@ public final class StatusBarPlus {
             XposedBridge.hookAllMethods(android.content.res.Resources.class, "getInteger", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    if (!"1".equals(flag("sb_notes_all", "1"))) {
+                    if (!"1".equals(flag("sb_notes_all", "1")) || stock()) {
                         return;
                     }
                     if (!(param.getResult() instanceof Integer) || param.args == null || param.args.length == 0) {
