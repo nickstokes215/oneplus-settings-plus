@@ -684,10 +684,8 @@ public final class KillBack {
         MAIN.post(new Runnable() {
             @Override
             public void run() {
-                try {
-                    Toast.makeText(host, line, Toast.LENGTH_LONG).show();
-                } catch (Throwable t) {
-                    XposedBridge.log(TAG + " тост " + t.getClass().getSimpleName());
+                if (!paint(host, line)) {
+                    XposedBridge.log(TAG + " надпись не встала");
                 }
             }
         });

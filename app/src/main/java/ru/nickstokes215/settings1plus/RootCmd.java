@@ -171,46 +171,6 @@ public final class RootCmd extends BroadcastReceiver {
     }
 
     private static void tell(Context ctx, String pkg, int display) {
-        String label = pkg;
-        try {
-            android.content.pm.PackageManager pm = ctx.getPackageManager();
-            android.content.pm.ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
-            CharSequence name = pm.getApplicationLabel(info);
-            if (name != null && name.toString().trim().length() > 0) {
-                label = name.toString();
-            }
-        } catch (Throwable ignored) {
-        }
-        final String text = "Приложение " + label + " закрыто.";
-        final Context app = ctx;
-        final int screen = display;
-        new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    android.app.NotificationManager nm = (android.app.NotificationManager)
-                            app.getSystemService(Context.NOTIFICATION_SERVICE);
-                    if (nm != null) {
-                    String channel = "s1p-kill2";
-                    if (android.os.Build.VERSION.SDK_INT >= 26) {
-                        android.app.NotificationChannel pipe = new android.app.NotificationChannel(
-                                channel, "Закрытие", android.app.NotificationManager.IMPORTANCE_HIGH);
-                        pipe.setSound(null, null);
-                        nm.createNotificationChannel(pipe);
-                    }
-                    android.app.Notification note = new android.app.Notification.Builder(app, channel)
-                            .setSmallIcon(android.R.drawable.ic_menu_close_clear_cancel)
-                            .setContentTitle(text)
-                            .setTicker(text)
-                            .setTimeoutAfter(4000L)
-                            .setAutoCancel(true)
-                            .build();
-                    nm.notify(0x51a710, note);
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-        });
     }
 
     private static String focusPkgOld() {

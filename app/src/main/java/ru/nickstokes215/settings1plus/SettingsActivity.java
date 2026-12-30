@@ -1078,7 +1078,7 @@ public class SettingsActivity extends Activity {
         choiceRow(card, "Сколько держать", KillBack.KEY_MS, "300",
                 new String[]{"300", "500", "700", "1000"},
                 new String[]{"300 мс", "500 мс", "700 мс", "1 с"});
-        card.addView(body("Белый список и защита системных пакетов закрытие отменяют и пишут тост: приложение в белом списке, закрыто не будет. Тост о закрытии — обычный системный, не отдельная плашка."));
+        card.addView(body("Белый список и защита системных пакетов закрытие отменяют и пишут надпись: приложение в белом списке, закрыто не будет. Надпись своя, внизу экрана, не системный тост."));
         Button list = button("Белый список приложений", Look.onAccent, Look.accent);
         list.setOnClickListener(v -> startActivity(new Intent(this, KillListActivity.class)));
         card.addView(list, topGap());

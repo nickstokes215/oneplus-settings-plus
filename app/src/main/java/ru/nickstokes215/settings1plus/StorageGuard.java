@@ -54,9 +54,14 @@ public final class StorageGuard {
             XposedBridge.hookAllMethods(clazz, "refreshUi", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
+                    if (ready(param.thisObject)) {
+                        return;
+                    }
+                    wake(param.thisObject);
                     ensure(param.thisObject);
                     if (!ready(param.thisObject)) {
-                        param.setResult(Boolean.FALSE);
+                        // false здесь Настройки читают как «экрана нет» и сразу закрывают его.
+                        param.setResult(Boolean.TRUE);
                     }
                 }
             });
@@ -66,6 +71,7 @@ public final class StorageGuard {
             XposedBridge.hookAllMethods(clazz, "onLoadFinished", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
+                    wake(param.thisObject);
                     ensure(param.thisObject);
                     if (!ready(param.thisObject)) {
                         param.setResult(null);
@@ -106,6 +112,18 @@ public final class StorageGuard {
             type = type.getSuperclass();
         }
         return true;
+    }
+
+    private static void wake(Object fragment) {
+        if (fragment == null) {
+            return;
+        }
+        try {
+            java.lang.reflect.Method setup = fragment.getClass().getDeclaredMethod("setupViews");
+            setup.setAccessible(true);
+            setup.invoke(fragment);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void ensure(Object fragment) {
