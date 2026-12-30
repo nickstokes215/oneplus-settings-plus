@@ -71,12 +71,13 @@ public final class VpnToast {
                         int settle = seconds("vpn_settle", 5, 0, 15);
                         int window = seconds("vpn_ping_sec", 5, 1, 10);
                         String hosts = LiveFlag.get("vpn_ping", "").trim();
+                        boolean pingOn = "1".equals(LiveFlag.get("vpn_ping_on", "0"));
                         say(host, settle > 0
                                 ? "VPN включён. Жду " + settle + " с."
                                 : "VPN включён.");
                         sleep(settle * 1000);
                         boolean ok = true;
-                        if (hosts.length() > 0) {
+                        if (pingOn && hosts.length() > 0) {
                             say(host, "Проверяю " + firstHost(hosts) + ", до " + window + " с.");
                             String bad = pingFail(window);
                             ok = bad.length() == 0;

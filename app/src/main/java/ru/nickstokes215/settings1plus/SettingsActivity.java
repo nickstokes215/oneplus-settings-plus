@@ -3580,13 +3580,17 @@ public class SettingsActivity extends Activity {
             final LinearLayout chips = row;
             boolean picked = value.equals(current);
             Button item = button(labels[i], picked ? Look.onAccent : Look.text, picked ? Look.accent : Look.chip);
-            item.setSingleLine(false);
-            item.setMaxLines(2);
-            item.setTextSize(TypedValue.COMPLEX_UNIT_SP, per >= 5 ? 11 : 16);
-            item.setMinHeight(dp(per >= 5 ? 28 : per >= 4 ? 34 : 40));
-            if (per >= 5) {
-                item.setPadding(dp(2), dp(2), dp(2), dp(2));
-            }
+            item.setSingleLine(true);
+            item.setMaxLines(1);
+            item.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            int maxSp = per >= 5 ? 9 : per >= 4 ? 11 : 14;
+            int minSp = per >= 5 ? 6 : 8;
+            item.setTextSize(TypedValue.COMPLEX_UNIT_SP, maxSp);
+            item.setAutoSizeTextTypeUniformWithConfiguration(minSp, maxSp, 1, TypedValue.COMPLEX_UNIT_SP);
+            int h = dp(per >= 5 ? 30 : per >= 4 ? 36 : 44);
+            item.setMinHeight(h);
+            item.setMinimumHeight(h);
+            item.setPadding(dp(per >= 5 ? 1 : 4), 0, dp(per >= 5 ? 1 : 4), 0);
             item.setTag(key);
             item.setOnClickListener(v -> {
                 TargetStore.put(this, key, value);
@@ -3622,8 +3626,7 @@ public class SettingsActivity extends Activity {
                     }
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, "2 строки".equals(labels[i]) ? 1.35f : 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, h, 1f);
             if (i % per != 0) {
                 lp.leftMargin = dp(per >= 4 ? 4 : 8);
             }
@@ -4220,10 +4223,12 @@ public class SettingsActivity extends Activity {
             }
         });
         card.addView(access, topGap());
-        card.addView(body("Порядок такой. Сначала копируется строка, потом приложение закрывается и открывается VPN-клиент. Страну выбираешь сам, если ниже не включено своё подключение. Когда туннель поднялся, модуль ждёт, потом проверяет адрес один раз и пишет результат. Если адрес ответил, приложение открывается. Если молчит, повтора нет, пока VPN снова не выключится. Зацикливания больше нет."));
+        card.addView(body("Порядок такой. Сначала копируется строка, потом приложение закрывается и открывается VPN-клиент. Страну выбираешь сам, если ниже не включено своё подключение. Когда туннель поднялся, модуль ждёт и открывает приложение. Проверка адреса выключена, пока не включишь тумблер ниже: ICMP через туннель часто молчит, даже если сайт открывается."));
         choiceRow(card, "После включения VPN ждать", "vpn_settle", "5",
                 new String[]{"3", "5", "8", "10"},
                 new String[]{"3 с", "5 с", "8 с", "10 с"});
+        card.addView(devSwitch("vpn_ping_on", "Проверять адрес перед возвратом", "0"));
+        card.addView(body("Выключено — после паузы приложение просто открывается, без пинга. Включено — перед открытием проверяются адреса ниже. Если адрес молчит, приложение не открывается."));
         choiceRow(card, "Пинг не дольше", "vpn_ping_sec", "5",
                 new String[]{"3", "5", "8"},
                 new String[]{"3 с", "5 с", "8 с"});
@@ -4232,14 +4237,14 @@ public class SettingsActivity extends Activity {
                 new String[]{"Без паузы", "1 с", "2 с"});
         choiceRow(card, "Подключение", "vpn_auto", "0",
                 new String[]{"0", "1"},
-                new String[]{"Выбираю страну сам", "Своя команда после открытия"});
-        card.addView(body("Команда после открытия клиента не обязательна. Это не адрес сайта. Если клиент сам не жмёт «Подключить», сюда пишется касание экрана: первое число — сколько пикселей слева, второе — сколько сверху. Пример: input tap 540 1600. Пустое поле ничего не нажимает."));
+                new String[]{"Сам", "Команда"});
+        card.addView(body("«Сам» — страну выбираешь руками. «Команда» — после открытия клиента можно нажать точку на экране. Первое число — пиксели слева, второе — сверху. Пример: input tap 540 1600. Пустое поле ничего не нажимает."));
         EditText auto = field(TargetStore.get(this, "vpn_auto_cmd", ""));
         auto.setSingleLine(true);
         auto.setHint("касание, если нужно");
         remember(auto, "vpn_auto_cmd");
         card.addView(auto, topGap());
-        card.addView(body("Адреса по одному в строке или через запятую. Проверка идёт через root и через интерфейс туннеля, иначе пакет обходит VPN. Сначала пауза после включения, потом каждый адрес, между ними своя пауза."));
+        card.addView(body("Адреса пишутся по одному в строке или через запятую. Кнопка ниже проверяет их сейчас, через root и интерфейс туннеля. В цепочке «Без VPN» эта проверка используется только если тумблер выше включён."));
         EditText ping = field(TargetStore.get(this, "vpn_ping", ""));
         ping.setSingleLine(false);
         ping.setMinLines(2);
