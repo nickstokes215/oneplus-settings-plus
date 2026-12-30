@@ -107,6 +107,11 @@ public final class NavKeys {
         XposedBridge.log("SettingsPlus: кнопки навигации слушаются");
     }
 
+    /** Только точка слева снизу. Лаунчер зовёт это отдельно: на внутреннем экране кнопки живут в панели задач. */
+    public static void installChrome(ClassLoader loader) {
+        hookNavBars(loader);
+    }
+
     private static void hookButtons(Class<?> clazz) {
         if (clazz == null || !View.class.isAssignableFrom(clazz)) {
             return;
@@ -737,29 +742,74 @@ public final class NavKeys {
         panel(ctx, true);
     }
 
+    private static boolean barsHooked;
+
     private static void hookNavBars(ClassLoader loader) {
+        if (barsHooked || loader == null) {
+            return;
+        }
+        barsHooked = true;
+        String[] names = {
+                "com.android.systemui.navigationbar.views.NavigationBarView",
+                "com.android.systemui.navigationbar.NavigationBarView",
+                "com.oplus.systemui.navigationbar.OplusNavigationBarView",
+                "com.oplus.systemui.navigationbar.views.OplusNavigationBarView",
+                "com.android.launcher3.taskbar.TaskbarView",
+                "com.android.launcher3.taskbar.NavbarButtonsViewController",
+                "com.oplus.launcher.taskbar.OplusTaskbarView",
+                "com.android.launcher3.taskbar.navbutton.NearestTouchFrame"
+        };
+        for (int i = 0; i < names.length; i++) {
+            try {
+                hookBar(Class.forName(names[i], false, loader));
+            } catch (Throwable ignored) {
+            }
+        }
         try {
-            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
+            XposedBridge.hookAllMethods(View.class, "onAttachedToWindow", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    Object result = param.getResult();
-                    if (!(result instanceof Class)) {
+                    if (!(param.thisObject instanceof View)) {
                         return;
                     }
-                    Class<?> clazz = (Class<?>) result;
-                    if (!barClass(clazz.getName()) || !View.class.isAssignableFrom(clazz)) {
+                    View view = (View) param.thisObject;
+                    if (!barClass(view.getClass().getName())) {
                         return;
                     }
-                    try {
-                        XposedBridge.hookAllMethods(clazz, "onLayout", new XC_MethodHook() {
+                    view.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                syncDot(view);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void hookBar(Class<?> clazz) {
+        if (clazz == null || !View.class.isAssignableFrom(clazz)) {
+            return;
+        }
+        try {
+            XposedBridge.hookAllMethods(clazz, "onAttachedToWindow", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam hook) {
+                    if (hook.thisObject instanceof View) {
+                        final View view = (View) hook.thisObject;
+                        view.post(new Runnable() {
                             @Override
-                            protected void afterHookedMethod(MethodHookParam hook) {
-                                if (hook.thisObject instanceof View) {
-                                    syncDot((View) hook.thisObject);
+                            public void run() {
+                                try {
+                                    syncDot(view);
+                                } catch (Throwable ignored) {
                                 }
                             }
                         });
-                    } catch (Throwable ignored) {
                     }
                 }
             });
@@ -768,7 +818,13 @@ public final class NavKeys {
     }
 
     private static boolean barClass(String name) {
-        if (name == null || name.contains("Button") || name.contains("Inflater") || name.contains("Fragment")) {
+        if (name == null || name.contains("Inflater") || name.contains("Fragment")) {
+            return false;
+        }
+        if (name.endsWith("TaskbarView") || name.contains("NavbarButtons") || name.contains("NavButtonContainer")) {
+            return true;
+        }
+        if (name.contains("Button")) {
             return false;
         }
         return name.endsWith("NavigationBarView") || name.endsWith("NavigationBar");
@@ -798,6 +854,15 @@ public final class NavKeys {
             return;
         }
         if (dot == null) {
+            if (bar.isInLayout()) {
+                bar.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        syncDot(bar);
+                    }
+                });
+                return;
+            }
             dot = new View(bar.getContext());
             dot.setTag("s1p-dot");
             GradientDrawable oval = new GradientDrawable();

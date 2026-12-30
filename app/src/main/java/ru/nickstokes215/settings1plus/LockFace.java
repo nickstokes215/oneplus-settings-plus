@@ -35,24 +35,7 @@ public final class LockFace {
     }
 
     public static void install(ClassLoader loader) {
-        if (hooked) {
-            return;
-        }
-        String[] names = {
-                "com.android.systemui.statusbar.phone.KeyguardStatusBarView",
-                "com.oplus.systemui.keyguard.OplusKeyguardStatusBarView",
-                "com.android.systemui.keyguard.ui.view.KeyguardRootView",
-                "com.android.keyguard.KeyguardStatusView",
-                "com.oplus.keyguard.OplusKeyguardStatusView"
-        };
-        boolean any = false;
-        for (int i = 0; i < names.length; i++) {
-            any = hook(loader, names[i]) || any;
-        }
-        if (any) {
-            hooked = true;
-            XposedBridge.log("SettingsPlus: экран блокировки слушается");
-        }
+        XposedBridge.log("SettingsPlus: экран блокировки не трогаем");
     }
 
     public static String temperature() {

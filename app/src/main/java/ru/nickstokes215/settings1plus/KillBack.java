@@ -307,14 +307,20 @@ public final class KillBack {
                 return;
             }
             View view = (View) param.thisObject;
-            if (!backView(view)) {
-                Object parent = view.getParent();
-                if (parent instanceof View && backView((View) parent)) {
-                    view = (View) parent;
-                } else {
-                    return;
+            View hit = null;
+            View cur = view;
+            for (int i = 0; i < 8 && cur != null; i++) {
+                if (backView(cur)) {
+                    hit = cur;
+                    break;
                 }
+                Object parent = cur.getParent();
+                cur = parent instanceof View ? (View) parent : null;
             }
+            if (hit == null) {
+                return;
+            }
+            view = hit;
             if (!(param.args[0] instanceof MotionEvent)) {
                 return;
             }
@@ -444,7 +450,15 @@ public final class KillBack {
     }
 
     private static int keyCode(Object view) {
-        String[] fields = {"mCode", "mKeyCode", "keyCode"};
+        try {
+            Method method = view.getClass().getMethod("getCode");
+            Object code = method.invoke(view);
+            if (code instanceof Integer && ((Integer) code).intValue() > 0) {
+                return ((Integer) code).intValue();
+            }
+        } catch (Throwable ignored) {
+        }
+        String[] fields = {"mCode", "mKeyCode", "keyCode", "mButtonType"};
         for (int i = 0; i < fields.length; i++) {
             try {
                 Object value = XposedHelpers.getObjectField(view, fields[i]);
@@ -535,16 +549,12 @@ public final class KillBack {
                 ctx = anyContext();
             }
             String pkg = ctx == null ? "" : topPackage(ctx, displayId);
+            if (pkg.length() > 0 && shielded(ctx, pkg)) {
+                XposedBridge.log(TAG + " пакет=" + pkg + " пропуск, ищем через root");
+                pkg = "";
+            }
             XposedBridge.log(TAG + " displayId=" + displayId + " хук=" + hook + " пакет="
-                    + (pkg.length() == 0 ? "не найден" : pkg));
-            if (pkg.length() == 0) {
-                XposedBridge.log(TAG + " пакет пустой, закрывать нечего");
-                return;
-            }
-            if (shielded(ctx, pkg)) {
-                XposedBridge.log(TAG + " displayId=" + displayId + " хук=" + hook + " пакет=" + pkg + " пропуск");
-                return;
-            }
+                    + (pkg.length() == 0 ? "узнает модуль" : pkg));
             lastKill = now;
             stopLater(ctx, displayId, pkg);
         } catch (Throwable t) {
@@ -632,17 +642,50 @@ public final class KillBack {
     /** Только root модуля. Binder forceStop с системного сервера вешает телефон. */
     private static void stopLater(Context ctx, int displayId, String pkg) {
         final Context host = ctx == null ? anyContext() : ctx;
-        final String safe = RootCmd.clean(pkg);
-        if (safe.length() == 0 || host == null) {
+        if (host == null) {
             return;
         }
-        askModule(host, safe);
+        final String safe = RootCmd.clean(pkg);
+        if (safe.length() > 0) {
+            askModule(host, safe);
+        }
+        askFront(host);
+        if (safe.length() == 0) {
+            MAIN.post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Toast.makeText(host, "Закрываю переднее приложение.", Toast.LENGTH_SHORT).show();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            return;
+        }
         MAIN.post(new Runnable() {
             @Override
             public void run() {
                 toast(host, displayId, safe);
             }
         });
+    }
+
+    private static void askFront(Context ctx) {
+        if (ctx == null) {
+            return;
+        }
+        try {
+            Intent intent = new Intent(RootCmd.ACTION);
+            intent.setPackage("ru.nickstokes215.settings1plus");
+            intent.putExtra("kind", "front");
+            intent.addFlags(0x00000020);
+            ctx.sendBroadcast(intent);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static boolean blocked(Context ctx, String pkg) {
+        return shielded(ctx, pkg);
     }
 
     private static void askModule(Context ctx, String pkg) {

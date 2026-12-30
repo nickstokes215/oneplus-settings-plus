@@ -294,6 +294,10 @@ IXposedHookZygoteInit {
                 } catch (Throwable ignored) {
                 }
                 try {
+                    NavKeys.installChrome(loadPackageParam.classLoader);
+                } catch (Throwable ignored) {
+                }
+                try {
                     TaskReboot.install(loadPackageParam.classLoader);
                 } catch (Throwable ignored) {
                 }

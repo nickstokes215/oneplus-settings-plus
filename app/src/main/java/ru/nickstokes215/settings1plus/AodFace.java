@@ -232,7 +232,7 @@ public final class AodFace {
             return;
         }
         boolean named = name.contains("aod") || name.contains("doze") || name.contains("dream");
-        if (!named) {
+        if (!named || screenOn(view)) {
             return;
         }
         // Мелкие служебные виды (одна иконка, подпись) холстом не берём.
@@ -570,6 +570,20 @@ public final class AodFace {
         }
     }
 
+    /** Включённый экран — не AOD, даже если класс вида содержит «aod». */
+    private static boolean screenOn(View view) {
+        try {
+            android.view.Display display = view.getDisplay();
+            if (display != null && display.getState() == android.view.Display.STATE_ON) {
+                android.os.PowerManager pm = (android.os.PowerManager) view.getContext()
+                        .getSystemService(Context.POWER_SERVICE);
+                return pm == null || pm.isInteractive();
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
     /** Обычный включённый экран не холст. Короткий провал яркости не сбрасывает уже нарисованное. */
     private static long ambientAt;
 
@@ -583,6 +597,9 @@ public final class AodFace {
         } catch (Throwable ignored) {
         }
         if ((own.contains("aod") || own.contains("doze") || own.contains("dream")) && view.isAttachedToWindow()) {
+            if (screenOn(view)) {
+                return false;
+            }
             return true;
         }
         int state = -1;
