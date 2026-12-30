@@ -100,6 +100,7 @@ public final class ScenePreview {
         if ("lock".equals(kind)) return "Экран блокировки";
         if ("pass".equals(kind)) return "Пароль Wi-Fi";
         if ("aodnotes".equals(kind)) return "Значки на AOD";
+        if ("recents".equals(kind)) return "Недавние";
         return "Как это выглядит";
     }
 
@@ -130,6 +131,9 @@ public final class ScenePreview {
         }
         if ("side".equals(kind)) {
             return "Внизу умной боковой панели есть кнопка «Все». По умолчанию модуль её убирает. Подписи кнопок можно сделать мельче или крупнее.";
+        }
+        if ("recents".equals(kind)) {
+            return "После загрузки карточки уезжают, как от кнопки «Закрыть все». Открытое приложение обычно остаётся. Это схема, не сам список.";
         }
         if ("pct".equals(kind)) {
             return "На ползунке яркости и громкости появляется цифра. На тонкой полоске её нет: не помещается. Можно показывать только пока палец двигает.";
@@ -227,8 +231,25 @@ public final class ScenePreview {
             else if ("sticky".equals(kind)) drawSticky(canvas, w, h, phase);
             else if ("alias".equals(kind)) drawAlias(canvas, w, h, phase);
             else if ("aodnotes".equals(kind)) drawAodNotes(canvas, w, h, phase);
+            else if ("recents".equals(kind)) drawRecents(canvas, w, h, phase);
             else drawPlain(canvas, w, h);
             postInvalidateDelayed(40L);
+        }
+
+        private void drawRecents(Canvas canvas, int w, int h, float phase) {
+            String[] names = {"Хром", "Почта", "Карты"};
+            float leave = phase < 0.45f ? 0f : Math.min(1f, (phase - 0.45f) / 0.4f);
+            for (int i = 0; i < names.length; i++) {
+                float slide = leave * w * (0.35f + i * 0.12f);
+                float left = w * (0.08f + i * 0.3f) + slide;
+                float alpha = 1f - leave;
+                paint.setColor(Color.argb((int) (255 * alpha), 42, 46, 54));
+                canvas.drawRoundRect(left, h * 0.28f, left + w * 0.26f, h * 0.72f, 24, 24, paint);
+                paint.setColor(Color.argb((int) (255 * alpha), 255, 255, 255));
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(h * 0.08f);
+                canvas.drawText(names[i], left + w * 0.13f, h * 0.54f, paint);
+            }
         }
 
         private void drawIdle(Canvas canvas, int w, int h) {

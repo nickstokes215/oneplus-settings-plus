@@ -48,12 +48,21 @@ public final class Diag {
                     if (line == null || line.indexOf("SettingsPlus") < 0) {
                         return;
                     }
-                    BUSY.set(Boolean.TRUE);
-                    try {
-                        ship(line);
-                    } finally {
-                        BUSY.set(Boolean.FALSE);
-                    }
+                    final String copy = line;
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (Boolean.TRUE.equals(BUSY.get())) {
+                                return;
+                            }
+                            BUSY.set(Boolean.TRUE);
+                            try {
+                                ship(copy);
+                            } finally {
+                                BUSY.set(Boolean.FALSE);
+                            }
+                        }
+                    });
                 }
             });
         } catch (Throwable ignored) {
@@ -61,6 +70,9 @@ public final class Diag {
     }
 
     private static void ship(String line) {
+        if ("1".equals(LiveFlag.get(KEY_FILE, "0"))) {
+            append(downloadFile(), line);
+        }
         Context ctx = app();
         if (ctx == null) {
             return;
@@ -69,13 +81,10 @@ public final class Diag {
         extra.putString("line", line);
         try {
             ContentResolver resolver = ctx.getContentResolver();
-            if (resolver != null && resolver.call(URI, "diag", null, extra) != null) {
-                return;
+            if (resolver != null) {
+                resolver.call(URI, "diag", null, extra);
             }
         } catch (Throwable ignored) {
-        }
-        if ("1".equals(LiveFlag.get(KEY_FILE, "0"))) {
-            append(downloadFile(), line);
         }
     }
 
@@ -91,6 +100,19 @@ public final class Diag {
             line = line.substring(0, 4000);
         }
         append(new File(ctx.getFilesDir(), "diag.log"), line);
+        try {
+            android.content.SharedPreferences prefs = ctx.getSharedPreferences(TargetStore.PREF, Context.MODE_PRIVATE);
+            String prev = prefs.getString("diag_tail", "");
+            if (prev == null) {
+                prev = "";
+            }
+            String next = prev + line + "\n";
+            if (next.length() > 24000) {
+                next = next.substring(next.length() - 18000);
+            }
+            prefs.edit().putString("diag_tail", next).commit();
+        } catch (Throwable ignored) {
+        }
         if ("1".equals(ctx.getSharedPreferences(TargetStore.PREF, Context.MODE_PRIVATE)
                 .getString(KEY_FILE, "0"))) {
             append(downloadFile(), line);
@@ -101,10 +123,18 @@ public final class Diag {
     public static String read(Context ctx) {
         String inner = readFile(ctx == null ? null : new File(ctx.getFilesDir(), "diag.log"));
         String outer = readFile(downloadFile());
-        if (outer.length() > inner.length()) {
-            return outer;
+        String best = outer.length() > inner.length() ? outer : inner;
+        if (ctx != null) {
+            try {
+                String tail = ctx.getSharedPreferences(TargetStore.PREF, Context.MODE_PRIVATE)
+                        .getString("diag_tail", "");
+                if (tail != null && tail.length() > best.length()) {
+                    best = tail;
+                }
+            } catch (Throwable ignored) {
+            }
         }
-        return inner;
+        return best;
     }
 
     public static void clear(Context ctx) {
@@ -112,6 +142,13 @@ public final class Diag {
         wipe(downloadFile());
         File old = new File(downloadFile().getParentFile(), "Settings1+.old.log");
         wipe(old);
+        if (ctx != null) {
+            try {
+                ctx.getSharedPreferences(TargetStore.PREF, Context.MODE_PRIVATE)
+                        .edit().remove("diag_tail").commit();
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private static Context app() {

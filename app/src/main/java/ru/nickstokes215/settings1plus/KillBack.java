@@ -605,20 +605,21 @@ public final class KillBack {
             String pkg = ctx == null ? "" : topPackage(ctx, displayId);
             if (pkg.length() > 0 && shielded(ctx, pkg)) {
                 XposedBridge.log(TAG + " пакет=" + pkg + " в белом списке, не закрываю");
-                if (toastHere(ctx)) {
-                    say(ctx, "«" + labelOf(ctx, pkg) + "» в белом списке, не закрываю.");
+                if (uiProcess()) {
+                    say(uiContext(), "«" + labelOf(ctx, pkg) + "» в белом списке, не закрываю.");
                 }
                 return;
             }
             XposedBridge.log(TAG + " displayId=" + displayId + " хук=" + hook + " пакет="
                     + (pkg.length() == 0 ? "узнает модуль" : pkg));
             lastKill = now;
-            if (toastHere(ctx)) {
-                if (pkg.length() > 0) {
-                    say(ctx, "Приложение " + labelOf(ctx, pkg) + " закрыто.");
-                } else {
-                    say(ctx, "Приложение закрыто.");
+            if (uiProcess()) {
+                String name = pkg.length() == 0 ? "" : labelOf(ctx, pkg);
+                String pattern = LiveFlag.get("kill_toast", "").trim();
+                if (pattern.length() == 0) {
+                    pattern = "Приложение {name} закрыто.";
                 }
+                say(uiContext(), pattern.replace("{name}", name.length() == 0 ? "приложение" : name));
             }
             stopLater(ctx, displayId, pkg);
             if (pkg.length() > 0) {
@@ -697,39 +698,84 @@ public final class KillBack {
     }
 
     public static void say(Context ctx, String text) {
-        if (ctx == null || text == null || text.length() == 0) {
+        if (text == null || text.length() == 0) {
             return;
         }
-        final Context host = ctx;
+        final Context host = uiContext() != null ? uiContext() : ctx;
+        if (host == null) {
+            return;
+        }
         final String line = text;
         XposedBridge.log(TAG + " надпись: " + line);
         MAIN.post(new Runnable() {
             @Override
             public void run() {
-                boolean systemUi = false;
-                try {
-                    String pkg = host.getPackageName();
-                    systemUi = pkg != null && pkg.contains("systemui");
-                } catch (Throwable ignored) {
-                }
-                if (systemUi) {
-                    if (!showWindow(host, line)) {
-                        XposedBridge.log(TAG + " надпись не встала");
-                    }
-                    return;
-                }
-                try {
-                    Intent intent = new Intent(TOAST);
-                    intent.setPackage("com.android.systemui");
-                    intent.putExtra("text", line);
-                    intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
-                    host.sendBroadcast(intent);
-                    XposedBridge.log(TAG + " надпись передана в Интерфейс");
-                } catch (Throwable t) {
-                    XposedBridge.log(TAG + " надпись " + t.getClass().getSimpleName());
+                if (!showWindow(host, line)) {
+                    XposedBridge.log(TAG + " надпись не встала");
                 }
             }
         });
+    }
+
+    private static boolean uiProcess() {
+        Context ctx = uiContext();
+        if (ctx == null) {
+            return false;
+        }
+        try {
+            String pkg = ctx.getPackageName();
+            return pkg != null && pkg.contains("systemui");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static Context uiContext() {
+        try {
+            Object app = Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
+            if (app instanceof Context) {
+                return (Context) app;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static int plateMs() {
+        try {
+            int sec = Integer.parseInt(LiveFlag.get("plate_sec", "4"));
+            if (sec < 2) {
+                sec = 2;
+            }
+            if (sec > 10) {
+                sec = 10;
+            }
+            return sec * 1000;
+        } catch (Throwable t) {
+            return 4000;
+        }
+    }
+
+    private static int plateGravity() {
+        String at = LiveFlag.get("plate_at", "bottom");
+        if ("top".equals(at)) {
+            return android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
+        }
+        if ("mid".equals(at)) {
+            return android.view.Gravity.CENTER;
+        }
+        return android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL;
+    }
+
+    private static int plateOffset(float density) {
+        String at = LiveFlag.get("plate_at", "bottom");
+        if ("mid".equals(at)) {
+            return 0;
+        }
+        if ("top".equals(at)) {
+            return Math.round(72f * density);
+        }
+        return Math.round(88f * density);
     }
 
     private static boolean plateOn;
@@ -802,8 +848,8 @@ public final class KillBack {
                                 | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                                 | android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
                         android.graphics.PixelFormat.TRANSLUCENT);
-                lp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL;
-                lp.y = Math.round(128f * density);
+                lp.gravity = plateGravity();
+                lp.y = plateOffset(density);
                 lp.setTitle("s1p-toast");
                 try {
                     lp.getClass().getMethod("setTrustedOverlay").invoke(lp);
@@ -812,6 +858,7 @@ public final class KillBack {
                 wm.addView(view, lp);
                 plate = view;
                 plateWm = wm;
+                int hold = plateMs();
                 view.postDelayed(new Runnable() {
                     @Override
                     public void run() {
@@ -819,7 +866,7 @@ public final class KillBack {
                             hidePlate();
                         }
                     }
-                }, 2800L);
+                }, hold);
                 XposedBridge.log(TAG + " надпись тип " + types[i]);
                 return true;
             } catch (Throwable t) {

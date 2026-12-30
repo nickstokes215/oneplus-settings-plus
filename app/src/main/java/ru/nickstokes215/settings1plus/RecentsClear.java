@@ -71,7 +71,7 @@ public final class RecentsClear {
 
     /** Из самого приложения, без перезагрузки. Сначала root, затем запрос в системный сервер. */
     static boolean wipeFromApp(Context ctx) {
-        boolean root = wipeRoot("");
+        wipeRoot("");
         try {
             Intent intent = new Intent(CLEAR);
             intent.setPackage("android");
@@ -79,11 +79,7 @@ public final class RecentsClear {
             ctx.sendBroadcast(intent);
         } catch (Throwable ignored) {
         }
-        try {
-            XposedBridge.log("SettingsPlus: недавние проверка " + (root ? "ушла" : "без root"));
-        } catch (Throwable ignored) {
-        }
-        return root;
+        return true;
     }
 
     static void wipe(String why) {
@@ -103,6 +99,9 @@ public final class RecentsClear {
             return;
         }
         int gone = forgetBinder(pkg);
+        if (gone == 0) {
+            gone = forgetShell(pkg);
+        }
         if (gone > 0) {
             XposedBridge.log("SettingsPlus: карточка снята " + pkg + " ×" + gone);
             return;
@@ -143,7 +142,8 @@ public final class RecentsClear {
             List<?> tasks = (List<?>) raw;
             for (int i = 0; i < tasks.size(); i++) {
                 Object task = tasks.get(i);
-                if (!pkg.equals(pkgOf(task))) {
+                String found = pkgOf(task);
+                if (!pkg.equals(found) && !String.valueOf(task).contains(pkg)) {
                     continue;
                 }
                 int id = taskId(task);
@@ -166,7 +166,7 @@ public final class RecentsClear {
         if (task == null) {
             return "";
         }
-        String[] names = {"baseActivity", "realActivity", "origActivity", "topActivity"};
+        String[] names = {"baseIntent", "baseActivity", "realActivity", "origActivity", "topActivity"};
         Class<?> type = task.getClass();
         while (type != null && type != Object.class) {
             for (int i = 0; i < names.length; i++) {
@@ -180,12 +180,75 @@ public final class RecentsClear {
                             return pkg;
                         }
                     }
+                    if (value instanceof android.content.Intent) {
+                        android.content.Intent intent = (android.content.Intent) value;
+                        if (intent.getComponent() != null && intent.getComponent().getPackageName() != null) {
+                            return intent.getComponent().getPackageName();
+                        }
+                        if (intent.getPackage() != null) {
+                            return intent.getPackage();
+                        }
+                    }
                 } catch (Throwable ignored) {
                 }
             }
             type = type.getSuperclass();
         }
         return "";
+    }
+
+    /** dumpsys из системного сервера, без su. Номер берётся внутри Task{ }. */
+    private static int forgetShell(String pkg) {
+        String text = execOut("dumpsys", "activity", "recents");
+        if (text.length() == 0) {
+            return 0;
+        }
+        int gone = 0;
+        int at = 0;
+        while (at >= 0 && at < text.length()) {
+            int start = text.indexOf("Task{", at);
+            if (start < 0) {
+                break;
+            }
+            int end = text.indexOf('}', start);
+            if (end < 0) {
+                break;
+            }
+            String chunk = text.substring(start, end);
+            at = end + 1;
+            if (!chunk.contains(pkg)) {
+                continue;
+            }
+            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("#(\\d+)").matcher(chunk);
+            if (!matcher.find()) {
+                continue;
+            }
+            String id = matcher.group(1);
+            execOut("am", "task", "remove", id);
+            execOut("cmd", "activity", "remove-task", id);
+            gone++;
+        }
+        return gone;
+    }
+
+    private static String execOut(String... cmd) {
+        try {
+            Process process = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+            java.io.InputStream in = process.getInputStream();
+            byte[] buf = new byte[180000];
+            int got = 0;
+            while (got < buf.length) {
+                int n = in.read(buf, got, Math.min(4096, buf.length - got));
+                if (n < 0) {
+                    break;
+                }
+                got += n;
+            }
+            process.waitFor(4, java.util.concurrent.TimeUnit.SECONDS);
+            return new String(buf, 0, got, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     private static int taskId(Object task) {

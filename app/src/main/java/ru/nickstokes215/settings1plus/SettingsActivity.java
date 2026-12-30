@@ -1088,7 +1088,20 @@ public class SettingsActivity extends Activity {
         choiceRow(card, "Сколько держать", KillBack.KEY_MS, "300",
                 new String[]{"300", "500", "700", "1000"},
                 new String[]{"300 мс", "500 мс", "700 мс", "1 с"});
-        card.addView(body("Белый список и защита системных пакетов закрытие отменяют и пишут свою надпись внизу экрана. Системный тост этот мод больше не показывает."));
+        card.addView(body("Белый список и защита системных пакетов закрытие отменяют и пишут свою надпись. Системный тост этот мод не показывает. Надпись та же, что у «Без VPN»: снизу по центру, своим текстом."));
+        choiceRow(card, "Сколько держать надпись", "plate_sec", "4",
+                new String[]{"2", "4", "6", "8"},
+                new String[]{"2 с", "4 с", "6 с", "8 с"});
+        choiceRow(card, "Где рисовать", "plate_at", "bottom",
+                new String[]{"bottom", "top", "mid"},
+                new String[]{"Снизу по центру", "Сверху по центру", "По центру"});
+        card.addView(body("В тексте {name} заменяется именем приложения. Пустое поле вернёт фразу «Приложение {name} закрыто.». Время и место общие с надписью «Без VPN»."));
+        EditText toastText = field(TargetStore.get(this, "kill_toast", ""));
+        toastText.setSingleLine(false);
+        toastText.setMinLines(2);
+        toastText.setHint("Приложение {name} закрыто.");
+        remember(toastText, "kill_toast");
+        card.addView(toastText, topGap());
         Button list = button("Белый список приложений", Look.onAccent, Look.accent);
         list.setOnClickListener(v -> startActivity(new Intent(this, KillListActivity.class)));
         card.addView(list, topGap());
@@ -4014,60 +4027,22 @@ public class SettingsActivity extends Activity {
         card.addView(title("Недавние", 20, true));
         card.addView(body("После загрузки недавние очищаются так же, как штатной кнопкой «Закрыть все». Открытое в этот момент приложение обычно остаётся. Карточка, закрытая удержанием «Назад», снимается отдельно: номер задачи берётся из Task{#}, а не из порядкового Recent #0."));
         card.addView(flagSwitch(RecentsClear.KEY, "Очищать недавние при загрузке"));
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        String[] names = {"Хром", "Почта", "Карты", "Музыка"};
-        for (int i = 0; i < names.length; i++) {
-            TextView chip = new TextView(this);
-            chip.setText(names[i]);
-            chip.setTextColor(0xFFFFFFFF);
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            chip.setGravity(android.view.Gravity.CENTER);
-            chip.setPadding(dp(10), dp(16), dp(10), dp(16));
-            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setColor(0xFF2A2E36);
-            bg.setCornerRadius(dp(12));
-            chip.setBackground(bg);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(72), 1f);
-            lp.setMarginEnd(dp(6));
-            row.addView(chip, lp);
-        }
-        card.addView(row, topGap());
-        Button demo = button("Демонстрация", Look.onAccent, Look.accent);
-        demo.setOnClickListener(v -> {
-            int count = row.getChildCount();
-            for (int i = 0; i < count; i++) {
-                View child = row.getChildAt(i);
-                child.animate().cancel();
-                child.setTranslationX(0f);
-                child.setAlpha(1f);
-                child.animate().translationX(dp(80)).alpha(0f).setStartDelay(i * 80L).setDuration(260).start();
-            }
-            row.postDelayed(() -> {
-                for (int i = 0; i < row.getChildCount(); i++) {
-                    View child = row.getChildAt(i);
-                    child.setTranslationX(0f);
-                    child.setAlpha(1f);
-                }
-            }, 1600L);
-        });
-        card.addView(demo, topGap());
+        addPreview(card, "recents");
         Button now = button("Очистить недавние сейчас", Look.text, Look.chip);
         now.setOnClickListener(v -> {
             now.setEnabled(false);
             new Thread(() -> {
-                boolean ok = RecentsClear.wipeFromApp(SettingsActivity.this);
+                RecentsClear.wipeFromApp(SettingsActivity.this);
                 runOnUiThread(() -> {
                     now.setEnabled(true);
                     Toast.makeText(SettingsActivity.this,
-                            ok ? "Команда ушла. Карточки, кроме открытого экрана, должны исчезнуть."
-                                    : "Root не ответил. После перезагрузки это сделает системный сервер, если тумблер включён.",
+                            "Готово. Открытый экран остаётся, остальные карточки уходят.",
                             Toast.LENGTH_LONG).show();
                 });
             }, "s1p-recents").start();
         });
         card.addView(now, topGap());
-        card.addView(body("«Демонстрация» только рисует, как карточки уезжают. «Очистить сейчас» делает это по-настоящему, без перезагрузки."));
+        card.addView(body("«Демонстрация» только схема. «Очистить сейчас» делает это по-настоящему, без перезагрузки, той же командой, что и загрузка."));
         return card;
     }
 
@@ -4075,7 +4050,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Модуль"));
         card.addView(title("Диагностика", 20, true));
-        card.addView(body("Сюда стекаются строки модуля: надписи, недавние, память, ошибки. Их можно скопировать и отдать в Грок. Файл дописывается, а не перезаписывается. Если он станет больше 2 МБ, начало уйдёт в Settings1+.old.log, хвост останется в Settings1+.log."));
+        card.addView(body("Сюда стекаются строки модуля: надписи, недавние, память, ошибки. Файл дописывается, а не перезаписывается. Если он станет больше 2 МБ, начало уйдёт в Settings1+.old.log, хвост останется в Settings1+.log. Если терминал пуст, закрой что-нибудь кнопкой «Назад» и нажми «Обновить»: строки приходят из Интерфейса."));
         card.addView(flagSwitch(Diag.KEY_FILE, "Писать /sdcard/Download/Settings1+.log"));
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -4103,14 +4078,14 @@ public class SettingsActivity extends Activity {
         Button update = button("Обновить", Look.onAccent, Look.accent);
         update.setOnClickListener(v -> refresh.run());
         card.addView(update, topGap());
-        Button copy = button("Копировать для Грок", Look.text, Look.chip);
+        Button copy = button("Копировать", Look.text, Look.chip);
         copy.setOnClickListener(v -> {
             android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
                     getSystemService(android.content.Context.CLIPBOARD_SERVICE);
             if (clipboard != null) {
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Settings1+", term.getText()));
             }
-            Toast.makeText(this, "Журнал в буфере. Вставь его в Грок.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Журнал скопирован.", Toast.LENGTH_SHORT).show();
         });
         card.addView(copy, topGap());
         Button wipe = button("Очистить журнал", Look.text, Look.chip);
@@ -4135,6 +4110,10 @@ public class SettingsActivity extends Activity {
         toastText.setHint("Без VPN это приложение не заработает. Включи VPN и открой его снова.");
         remember(toastText, "vpn_toast");
         card.addView(toastText, topGap());
+        choiceRow(card, "Сколько держать надпись", "plate_sec", "4",
+                new String[]{"2", "4", "6", "8"},
+                new String[]{"2 с", "4 с", "6 с", "8 с"});
+        card.addView(body("Время общее с надписью закрытия кнопкой «Назад». По умолчанию 4 секунды."));
         EditText pkgs = field(TargetStore.get(this, "vpn_pkgs", ""));
         pkgs.setSingleLine(false);
         pkgs.setMinLines(4);
