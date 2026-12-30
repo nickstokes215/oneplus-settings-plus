@@ -127,19 +127,48 @@ public final class RecentsClear {
 
     private static int forgetBinder(String pkg) {
         int gone = 0;
+        long token = android.os.Binder.clearCallingIdentity();
         try {
             Class<?> atm = Class.forName("android.app.ActivityTaskManager");
             Object service = atm.getMethod("getService").invoke(null);
-            Object raw = null;
+            java.util.ArrayList<Object> tasks = new java.util.ArrayList<Object>();
+            int[] flags = {0, 2, 1};
+            int[] users = {0, -2};
+            for (int f = 0; f < flags.length; f++) {
+                for (int u = 0; u < users.length; u++) {
+                    try {
+                        Object raw = service.getClass().getMethod("getRecentTasks", int.class, int.class, int.class)
+                                .invoke(service, Integer.valueOf(50), Integer.valueOf(flags[f]), Integer.valueOf(users[u]));
+                        if (raw instanceof List) {
+                            tasks.addAll((List<?>) raw);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
             try {
-                raw = service.getClass().getMethod("getRecentTasks", int.class, int.class, int.class)
-                        .invoke(service, Integer.valueOf(40), Integer.valueOf(0), Integer.valueOf(0));
+                Object raw = null;
+                java.lang.reflect.Method[] methods = service.getClass().getMethods();
+                for (int i = 0; i < methods.length; i++) {
+                    Class<?>[] params = methods[i].getParameterTypes();
+                    if (!"getTasks".equals(methods[i].getName()) || params.length < 1 || params[0] != int.class) {
+                        continue;
+                    }
+                    if (params.length == 1) {
+                        raw = methods[i].invoke(service, Integer.valueOf(20));
+                    } else if (params.length == 2) {
+                        raw = methods[i].invoke(service, Integer.valueOf(20), Boolean.FALSE);
+                    } else {
+                        raw = methods[i].invoke(service, Integer.valueOf(20), Boolean.FALSE, Boolean.FALSE);
+                    }
+                    break;
+                }
+                if (raw instanceof List) {
+                    tasks.addAll((List<?>) raw);
+                }
             } catch (Throwable ignored) {
             }
-            if (!(raw instanceof List)) {
-                return 0;
-            }
-            List<?> tasks = (List<?>) raw;
+            java.util.HashSet<Integer> seen = new java.util.HashSet<Integer>();
             for (int i = 0; i < tasks.size(); i++) {
                 Object task = tasks.get(i);
                 String found = pkgOf(task);
@@ -147,17 +176,21 @@ public final class RecentsClear {
                     continue;
                 }
                 int id = taskId(task);
-                if (id < 0) {
+                if (id < 0 || !seen.add(Integer.valueOf(id))) {
                     continue;
                 }
                 try {
                     service.getClass().getMethod("removeTask", int.class).invoke(service, Integer.valueOf(id));
                     gone++;
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    XposedBridge.log("SettingsPlus: карточка снять " + id + " " + t.getClass().getSimpleName());
                 }
             }
+            XposedBridge.log("SettingsPlus: карточка список " + tasks.size() + " снято " + gone + " " + pkg);
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: карточка api " + t.getClass().getSimpleName());
+        } finally {
+            android.os.Binder.restoreCallingIdentity(token);
         }
         return gone;
     }
@@ -286,5 +319,114 @@ public final class RecentsClear {
                 + "cmd activity remove-task \"$id\"\n"
                 + "done\nexit\n";
         return RootCmd.run(script);
+    }
+
+    private static boolean launcherOn;
+
+    /** Лаунчер имеет право снимать карточки. Системный сервер часто видит чужой uid и молча отказывает. */
+    static void watchLauncher(Context ctx) {
+        if (launcherOn || ctx == null) {
+            return;
+        }
+        launcherOn = true;
+        try {
+            IntentFilter filter = new IntentFilter(FORGET);
+            ctx.registerReceiver(new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (intent == null) {
+                        return;
+                    }
+                    String pkg = intent.getStringExtra("pkg");
+                    if (pkg == null || pkg.length() == 0) {
+                        return;
+                    }
+                    int gone = launcherRemove(pkg);
+                    XposedBridge.log("SettingsPlus: лаунчер карточка " + pkg + " ×" + gone);
+                }
+            }, filter, Context.RECEIVER_EXPORTED);
+        } catch (Throwable t) {
+            launcherOn = false;
+            XposedBridge.log("SettingsPlus: лаунчер приём " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static int launcherRemove(String pkg) {
+        String[] wrappers = {
+                "com.android.systemui.shared.system.ActivityManagerWrapper",
+                "com.android.quickstep.SystemUiProxy"
+        };
+        for (int i = 0; i < wrappers.length; i++) {
+            try {
+                Class<?> type = Class.forName(wrappers[i]);
+                Object inst = type.getMethod("getInstance").invoke(null);
+                if (inst == null) {
+                    continue;
+                }
+                java.lang.reflect.Method remove = null;
+                java.lang.reflect.Method[] methods = type.getMethods();
+                for (int m = 0; m < methods.length; m++) {
+                    Class<?>[] params = methods[m].getParameterTypes();
+                    if ("removeTask".equals(methods[m].getName()) && params.length == 1 && params[0] == int.class) {
+                        remove = methods[m];
+                        break;
+                    }
+                }
+                if (remove == null) {
+                    continue;
+                }
+                int gone = 0;
+                int id = taskFromWrapper(inst, pkg);
+                if (id >= 0) {
+                    remove.invoke(inst, Integer.valueOf(id));
+                    gone++;
+                }
+                if (gone > 0) {
+                    return gone;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return forgetBinder(pkg);
+    }
+
+    private static int taskFromWrapper(Object inst, String pkg) {
+        try {
+            java.lang.reflect.Method[] methods = inst.getClass().getMethods();
+            for (int i = 0; i < methods.length; i++) {
+                String name = methods[i].getName();
+                if (!"getRecentTasks".equals(name) && !"getTasks".equals(name)) {
+                    continue;
+                }
+                Class<?>[] params = methods[i].getParameterTypes();
+                if (params.length < 1 || params[0] != int.class) {
+                    continue;
+                }
+                Object raw;
+                if (params.length == 1) {
+                    raw = methods[i].invoke(inst, Integer.valueOf(30));
+                } else if (params.length == 2 && params[1] == int.class) {
+                    raw = methods[i].invoke(inst, Integer.valueOf(30), Integer.valueOf(0));
+                } else {
+                    continue;
+                }
+                if (!(raw instanceof List)) {
+                    continue;
+                }
+                List<?> tasks = (List<?>) raw;
+                for (int t = 0; t < tasks.size(); t++) {
+                    Object task = tasks.get(t);
+                    if (!pkg.equals(pkgOf(task)) && !String.valueOf(task).contains(pkg)) {
+                        continue;
+                    }
+                    int id = taskId(task);
+                    if (id >= 0) {
+                        return id;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1;
     }
 }

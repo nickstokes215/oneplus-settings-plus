@@ -28,6 +28,20 @@ public class PrefsProvider extends ContentProvider {
         if ("run_cmd".equals(method)) {
             return RestartWork.runCommand(this, arg);
         }
+        if ("input_get".equals(method) && getContext() != null) {
+            android.content.SharedPreferences prefs = getContext()
+                    .getSharedPreferences(TargetStore.PREF, android.content.Context.MODE_PRIVATE);
+            long at = prefs.getLong("input_at", 0L);
+            Bundle out = new Bundle();
+            if (System.currentTimeMillis() - at < 120000L) {
+                String text = prefs.getString("input_text", "");
+                if (text != null) {
+                    out.putString("text", text);
+                }
+                out.putString("pkg", prefs.getString("input_pkg", ""));
+            }
+            return out;
+        }
         if ("diag".equals(method)) {
             return Diag.accept(getContext(), extras);
         }

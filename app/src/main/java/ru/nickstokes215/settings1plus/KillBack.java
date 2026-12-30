@@ -109,6 +109,23 @@ public final class KillBack {
 
     /** Интерфейс и лаунчер: панель задач, кнопки навигации, жест края. */
     public static void installBars(ClassLoader loader) {
+        android.os.Handler handler = MAIN;
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                Context app = uiContext();
+                if (app == null) {
+                    return;
+                }
+                try {
+                    String pkg = app.getPackageName();
+                    if (pkg != null && pkg.contains("launcher")) {
+                        RecentsClear.watchLauncher(app);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        });
         if (barsHooked) {
             return;
         }
@@ -624,17 +641,45 @@ public final class KillBack {
             stopLater(ctx, displayId, pkg);
             if (pkg.length() > 0) {
                 dropCard(ctx, pkg);
-                try {
-                    Intent forget = new Intent(RecentsClear.FORGET);
-                    forget.setPackage("android");
-                    forget.putExtra("pkg", pkg);
-                    forget.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
-                    ctx.sendBroadcast(forget);
-                } catch (Throwable ignored) {
-                }
+                final Context host = ctx;
+                final String target = pkg;
+                sendForget(host, target);
+                MAIN.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        sendForget(host, target);
+                    }
+                }, 700L);
+                MAIN.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        sendForget(host, target);
+                    }
+                }, 1600L);
             }
         } catch (Throwable t) {
             XposedBridge.log(TAG + " закрытие " + t.getClass().getSimpleName() + " " + t.getMessage());
+        }
+    }
+
+    private static void sendForget(Context ctx, String pkg) {
+        if (ctx == null || pkg == null || pkg.length() == 0) {
+            return;
+        }
+        try {
+            Intent forget = new Intent(RecentsClear.FORGET);
+            forget.setPackage("android");
+            forget.putExtra("pkg", pkg);
+            forget.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+            ctx.sendBroadcast(forget);
+        } catch (Throwable ignored) {
+        }
+        try {
+            Intent launcher = new Intent(RecentsClear.FORGET);
+            launcher.putExtra("pkg", pkg);
+            launcher.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+            ctx.sendBroadcast(launcher);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -1046,8 +1091,9 @@ public final class KillBack {
         int pad = Math.round(16f * density);
         view.setPadding(pad, pad / 2, pad, pad / 2);
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xF0242424);
-        bg.setCornerRadius(pad);
+        bg.setColor(0xF21C1C1C);
+        bg.setCornerRadius(20f * density);
+        bg.setStroke(Math.max(1, Math.round(density)), 0x99FFFFFF);
         view.setBackground(bg);
         view.setElevation(24f * density);
         return view;

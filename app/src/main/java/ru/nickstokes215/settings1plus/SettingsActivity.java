@@ -4126,6 +4126,38 @@ public class SettingsActivity extends Activity {
         client.setHint("com.adguard.vpn");
         remember(client, "vpn_client");
         card.addView(client, topGap());
+        choiceRow(card, "Пауза между переключениями", "vpn_delay", "2",
+                new String[]{"0", "2", "3", "5"},
+                new String[]{"Без паузы", "2 с", "3 с", "5 с"});
+        card.addView(body("Пауза перед закрытием и перед тем, как открыть следующее приложение. По умолчанию 2 секунды: туннель успевает подняться, строка успевает скопироваться."));
+        boolean copyOn = !"0".equals(TargetStore.get(this, "vpn_copy", "1"));
+        Switch copy = new Switch(this);
+        copy.setChecked(copyOn);
+        copy.setText("Копировать строку перед закрытием" + (copyOn ? ": включено" : ": отключено"));
+        copy.setTextColor(titleColor);
+        copy.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        copy.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "vpn_copy", checked ? "1" : "0");
+            PrefsBus.send(this);
+            button.setText("Копировать строку перед закрытием" + (checked ? ": включено" : ": отключено"));
+        });
+        card.addView(copy);
+        card.addView(body("Текст из строки ввода кладётся в буфер до закрытия. Быстро это делает служба «Строка ввода» в спецвозможностях. Если она выключена, модуль снимает экран через root, это медленнее. Парольные поля не копируются."));
+        Button access = button("Служба «Строка ввода»", Look.onAccent, Look.accent);
+        access.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            } catch (Throwable ignored) {
+            }
+        });
+        card.addView(access, topGap());
+        card.addView(body("Перед возвратом в приложение можно пинговать адреса. Пиши по одному в строке или через запятую. Пустое поле ничего не проверяет. Если адрес молчит, приложение не открывается и пишется, что стоит выбрать другую страну."));
+        EditText ping = field(TargetStore.get(this, "vpn_ping", ""));
+        ping.setSingleLine(false);
+        ping.setMinLines(2);
+        ping.setHint("grok.com");
+        remember(ping, "vpn_ping");
+        card.addView(ping, topGap());
         return card;
     }
 

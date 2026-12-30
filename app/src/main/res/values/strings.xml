@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Настройки 1+</string>
     <string name="kill_back_toast">Приложение %1$s закрыто.</string>
+    <string name="input_watch">Запоминает текст в строке ввода, чтобы «Без VPN» успел скопировать его перед закрытием приложения.</string>
 </resources>

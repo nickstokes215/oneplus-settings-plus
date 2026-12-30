@@ -27,7 +27,7 @@ public final class RootCmd extends BroadcastReceiver {
                 try {
                     String front = focusPkg(screen);
                     if (front.length() > 0 && !KillBack.blocked(app, front)) {
-                        if (stopAndForget(front)) {
+                if (stopAndForget(app, front)) {
                             tell(app, front, screen);
                         }
                     }
@@ -49,7 +49,7 @@ public final class RootCmd extends BroadcastReceiver {
         PendingResult pending = goAsync();
         new Thread(() -> {
             try {
-                if (stopAndForget(target)) {
+                if (stopAndForget(app, target)) {
                     tell(app, target, screen);
                 }
             } finally {
@@ -126,45 +126,120 @@ public final class RootCmd extends BroadcastReceiver {
                 || low.contains("launcher") || "android".equals(pkg) || low.contains("inputmethod");
     }
 
-    /** force-stop на Oxygen оставляет карточку. Номер задачи снимаем отдельно. */
-    private static boolean stopAndForget(String pkg) {
-        String recents = capture("dumpsys activity recents 2>/dev/null | head -n 240\nexit\n");
-        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<String>();
-        String[] lines = recents.split("\n");
-        java.util.regex.Pattern taskPattern = java.util.regex.Pattern.compile("Task\\{[^#]*#(\\d+)");
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i];
-            if (!line.contains(pkg)) {
-                continue;
-            }
-            java.util.regex.Matcher taskMatch = taskPattern.matcher(line);
-            if (taskMatch.find()) {
-                ids.add(taskMatch.group(1));
-            }
-        }
+    /** force-stop на Oxygen оставляет карточку. Номер задачи снимаем до и после. */
+    private static boolean stopAndForget(Context ctx, String pkg) {
         String safe = clean(pkg);
+        java.util.LinkedHashSet<String> ids = taskIds(read(
+                "dumpsys activity recents 2>/dev/null | head -n 400\nexit\n", 120000, 5000), safe);
+        note(ctx, "недавние до " + safe + " id=" + ids);
         StringBuilder script = new StringBuilder();
-        script.append("for id in $(dumpsys activity recents 2>/dev/null | grep -F '")
-                .append(safe)
-                .append("' | sed -n 's/.*Task{[^#]*#\\([0-9][0-9]*\\).*/\\1/p' | sort -u); do\n");
-        script.append("am task remove \"$id\"\n");
-        script.append("cmd activity remove-task \"$id\"\n");
-        script.append("done\n");
         java.util.Iterator<String> it = ids.iterator();
         while (it.hasNext()) {
             String id = it.next();
-            script.append("am task remove ").append(id).append("\n");
-            script.append("cmd activity remove-task ").append(id).append("\n");
+            script.append("am task remove ").append(id).append('\n');
+            script.append("cmd activity remove-task ").append(id).append('\n');
         }
-        script.append("am force-stop ").append(safe).append("\n");
-        it = ids.iterator();
-        while (it.hasNext()) {
-            String id = it.next();
-            script.append("am task remove ").append(id).append("\n");
-            script.append("cmd activity remove-task ").append(id).append("\n");
-        }
+        script.append("am force-stop ").append(safe).append('\n');
+        script.append("sleep 0.4\n");
         script.append("exit\n");
-        return run(script.toString());
+        boolean ok = run(script.toString());
+        java.util.LinkedHashSet<String> again = taskIds(read(
+                "dumpsys activity recents 2>/dev/null | head -n 400\nexit\n", 120000, 5000), safe);
+        note(ctx, "недавние после " + safe + " id=" + again);
+        if (!again.isEmpty()) {
+            StringBuilder second = new StringBuilder();
+            it = again.iterator();
+            while (it.hasNext()) {
+                String id = it.next();
+                second.append("am task remove ").append(id).append('\n');
+                second.append("cmd activity remove-task ").append(id).append('\n');
+            }
+            second.append("exit\n");
+            run(second.toString());
+        }
+        return ok;
+    }
+
+    private static java.util.LinkedHashSet<String> taskIds(String dump, String pkg) {
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<String>();
+        if (dump == null || pkg == null || pkg.length() == 0) {
+            return ids;
+        }
+        String[] lines = dump.split("\n");
+        String last = "";
+        java.util.regex.Pattern hash = java.util.regex.Pattern.compile("Task\\{[^#\\n]*#(\\d+)");
+        java.util.regex.Pattern tid = java.util.regex.Pattern.compile("taskId=(\\d+)");
+        boolean seen = false;
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            java.util.regex.Matcher hashMatch = hash.matcher(line);
+            if (hashMatch.find()) {
+                last = hashMatch.group(1);
+            }
+            java.util.regex.Matcher idMatch = tid.matcher(line);
+            if (idMatch.find()) {
+                last = idMatch.group(1);
+            }
+            if (line.contains(pkg) && last.length() > 0) {
+                ids.add(last);
+                if (!seen) {
+                    seen = true;
+                }
+            }
+        }
+        return ids;
+    }
+
+    private static void note(Context ctx, String line) {
+        try {
+            android.os.Bundle extra = new android.os.Bundle();
+            extra.putString("line", "SettingsPlus: " + line);
+            Diag.accept(ctx, extra);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static String read(String script, int maxBytes, int waitMs) {
+        String[] bins = {
+                "su",
+                "/system/bin/su",
+                "/debug_ramdisk/su",
+                "/data/adb/ksu/bin/su",
+                "/data/adb/magisk/su"
+        };
+        byte[] body = script.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        for (int i = 0; i < bins.length; i++) {
+            try {
+                Process process = new ProcessBuilder(bins[i]).redirectErrorStream(true).start();
+                process.getOutputStream().write(body);
+                process.getOutputStream().flush();
+                process.getOutputStream().close();
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                byte[] chunk = new byte[4096];
+                java.io.InputStream in = process.getInputStream();
+                long until = android.os.SystemClock.uptimeMillis() + waitMs;
+                while (android.os.SystemClock.uptimeMillis() < until) {
+                    int n = in.read(chunk);
+                    if (n < 0) {
+                        break;
+                    }
+                    if (n == 0) {
+                        continue;
+                    }
+                    buf.write(chunk, 0, n);
+                    if (buf.size() >= maxBytes) {
+                        break;
+                    }
+                }
+                process.destroy();
+                String text = buf.toString(java.nio.charset.StandardCharsets.UTF_8.name());
+                if (text.length() > 0) {
+                    return text;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return "";
     }
 
     private static void tell(Context ctx, String pkg, int display) {

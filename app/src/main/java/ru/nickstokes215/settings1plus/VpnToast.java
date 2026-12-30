@@ -48,10 +48,35 @@ public final class VpnToast {
         }
         boolean mask = "1".equals(LiveFlag.get("vpn_mask", "0"));
         if (mask && waiting.length() > 0 && vpnOn(ctx)) {
-            String back = waiting;
-            waiting = "";
-            say(ctx, "VPN включён. Снова открываю «" + label(ctx, back) + "».");
-            ask(ctx, "", back);
+            if (gate) {
+                return;
+            }
+            long now = SystemClock.uptimeMillis();
+            if (now - lastAt < Math.max(delayMs(), 2000)) {
+                return;
+            }
+            lastAt = now;
+            gate = true;
+            final String back = waiting;
+            final Context host = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        pause();
+                        String bad = pingFail();
+                        if (bad.length() > 0) {
+                            say(host, "«" + bad + "» не отвечает. Выбери другую страну в VPN.");
+                            return;
+                        }
+                        waiting = "";
+                        ask(host, "", back);
+                        say(host, "VPN включён. Снова открываю «" + label(host, back) + "».");
+                    } finally {
+                        gate = false;
+                    }
+                }
+            }, "s1p-vpn-back").start();
             return;
         }
         String pkg = front(ctx);
@@ -87,6 +112,64 @@ public final class VpnToast {
             text = DEFAULT;
         }
         say(ctx, text);
+    }
+
+    private static volatile boolean gate;
+
+    private static int delayMs() {
+        try {
+            int sec = Integer.parseInt(LiveFlag.get("vpn_delay", "2"));
+            if (sec < 0) {
+                sec = 0;
+            }
+            if (sec > 8) {
+                sec = 8;
+            }
+            return sec * 1000;
+        } catch (Throwable t) {
+            return 2000;
+        }
+    }
+
+    private static void pause() {
+        int ms = delayMs();
+        if (ms <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException ignored) {
+        }
+    }
+
+    /** Пустая строка, если все адреса ответили или список пуст. Иначе первый молчащий адрес. */
+    private static String pingFail() {
+        String raw = LiveFlag.get("vpn_ping", "").trim();
+        if (raw.length() == 0) {
+            return "";
+        }
+        String[] parts = raw.split("[,;\\s]+");
+        for (int i = 0; i < parts.length; i++) {
+            String host = parts[i].trim();
+            if (!host.matches("[A-Za-z0-9._-]{1,80}")) {
+                continue;
+            }
+            if (!ping(host)) {
+                return host;
+            }
+        }
+        return "";
+    }
+
+    private static boolean ping(String host) {
+        try {
+            Process process = new ProcessBuilder("/system/bin/ping", "-c", "1", "-W", "2", host)
+                    .redirectErrorStream(true).start();
+            boolean done = process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+            return done && process.exitValue() == 0;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private static void say(Context ctx, String text) {
@@ -127,11 +210,28 @@ public final class VpnToast {
         new Thread(new Runnable() {
             @Override
             public void run() {
+                if (stop.length() > 0 && "1".equals(LiveFlag.get("vpn_copy", "1"))) {
+                    String typed = InputGrab.pull(host);
+                    if (typed.length() > 0) {
+                        InputGrab.copy(host, typed);
+                        say(host, "Строка скопирована.");
+                    } else {
+                        say(host, "Строку не удалось скопировать. Включи службу «Строка ввода» в спецвозможностях.");
+                    }
+                    pause();
+                }
+                if (stop.length() > 0 && host != null) {
+                    say(host, "«" + label(host, stop) + "» закрыто: VPN не включён. Открываю «"
+                            + label(host, start) + "».");
+                }
                 StringBuilder script = new StringBuilder();
                 String safeStop = RootCmd.clean(stop);
                 String safeOpen = RootCmd.clean(start);
                 if (safeStop.length() > 0) {
                     script.append("am force-stop ").append(safeStop).append('\n');
+                    if (delayMs() > 0) {
+                        script.append("sleep ").append(delayMs() / 1000).append('\n');
+                    }
                 }
                 if (safeOpen.length() > 0) {
                     script.append("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ")
@@ -144,10 +244,6 @@ public final class VpnToast {
                 RootCmd.run(script.toString());
             }
         }, "s1p-vpn").start();
-        if (host != null && stop.length() > 0) {
-            say(host, "«" + label(host, stop) + "» закрыто: VPN не включён. Открываю «"
-                    + label(host, start) + "».");
-        }
     }
 
     private static String client() {
