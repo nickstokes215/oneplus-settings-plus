@@ -77,7 +77,8 @@ public final class StatusBarPlus {
         }
         hookIconState(loader, "com.android.systemui.statusbar.StatusBarIconView");
         hookIconState(loader, "com.oplus.systemui.statusbar.phone.OplusStatusBarIconView");
-        XposedBridge.hookAllMethods(ViewGroup.class, "onLayout", new XC_MethodHook() {
+        try {
+            XposedBridge.hookAllMethods(ViewGroup.class, "onLayout", new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
                 if (laying || !(param.thisObject instanceof ViewGroup)) {
@@ -100,6 +101,9 @@ public final class StatusBarPlus {
                 }
             }
         });
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: общий onLayout не встал, " + t.getClass().getSimpleName());
+        }
         hookMaxCount();
         String[] shades = {
                 "com.android.systemui.shade.NotificationsQuickSettingsContainer",
@@ -196,11 +200,12 @@ public final class StatusBarPlus {
                     if (!(param.thisObject instanceof ViewGroup)) {
                         return;
                     }
-                    String low = param.thisObject.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+                    ViewGroup group = (ViewGroup) param.thisObject;
+                    pullRinger(group);
+                    String low = group.getClass().getName().toLowerCase(java.util.Locale.ROOT);
                     if (!low.contains("notif")) {
                         return;
                     }
-                    ViewGroup group = (ViewGroup) param.thisObject;
                     openLimit(group);
                     group.setMinimumWidth(Math.max(group.getMinimumWidth(), dp(group, 220)));
                 }
@@ -1680,14 +1685,48 @@ public final class StatusBarPlus {
     private static int ringerColor;
     private static boolean ringerWanted;
 
-    /** Значок звука живёт в контейнере индикаторов. Рисунок меняется только со сменой режима, иначе раскладка зацикливается. */
+    /** Контейнер индикаторов приводит каждого ребёнка к StatusIconDisplayable. Обычная картинка его роняет. */
+    private static void pullRinger(ViewGroup group) {
+        String name = group.getClass().getName();
+        if (!name.contains("StatusIcon")) {
+            return;
+        }
+        for (int i = group.getChildCount() - 1; i >= 0; i--) {
+            View child = group.getChildAt(i);
+            if ("s1p-ringer".equals(String.valueOf(child.getTag()))) {
+                group.removeViewAt(i);
+            }
+        }
+    }
+
+    private static ViewGroup ringerHost(ViewGroup group) {
+        pullRinger(group);
+        String name = group.getClass().getName();
+        if (name.contains("StatusIcon") || name.contains("IconContainer")) {
+            View bar = statusBarOf(group);
+            if (bar instanceof ViewGroup) {
+                String host = bar.getClass().getName();
+                if (!host.contains("StatusIcon") && !host.contains("IconContainer")) {
+                    return (ViewGroup) bar;
+                }
+            }
+            return null;
+        }
+        return group;
+    }
+
+    /** Значок звука рисуется на самой полосе, не внутри контейнера индикаторов. Иначе onMeasure роняет Интерфейс. */
     private static void paintRinger(ViewGroup group) {
         if (group == null) {
             return;
         }
+        ViewGroup host = ringerHost(group);
+        if (host == null) {
+            return;
+        }
         ImageView mark = null;
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View child = group.getChildAt(i);
+        for (int i = 0; i < host.getChildCount(); i++) {
+            View child = host.getChildAt(i);
             if ("s1p-ringer".equals(String.valueOf(child.getTag())) && child instanceof ImageView) {
                 mark = (ImageView) child;
                 break;
@@ -1701,19 +1740,17 @@ public final class StatusBarPlus {
             if (ringerWanted) {
                 ringerWanted = false;
                 ringerMode = Integer.MIN_VALUE;
-                View host = statusBarOf(group);
-                muteSystem(host == null ? group : host, false);
+                muteSystem(host, false);
             }
             return;
         }
         if (!ringerWanted) {
             ringerWanted = true;
-            View host = statusBarOf(group);
-            muteSystem(host == null ? group : host, true);
+            muteSystem(host, true);
         }
         int mode = 2;
         try {
-            android.media.AudioManager am = (android.media.AudioManager) group.getContext()
+            android.media.AudioManager am = (android.media.AudioManager) host.getContext()
                     .getSystemService(Context.AUDIO_SERVICE);
             if (am != null) {
                 mode = am.getRingerMode();
@@ -1721,8 +1758,8 @@ public final class StatusBarPlus {
         } catch (Throwable ignored) {
         }
         if (mark == null) {
-            if (group.isInLayout()) {
-                group.post(new Runnable() {
+            if (host.isInLayout()) {
+                host.post(new Runnable() {
                     @Override
                     public void run() {
                         paintRinger(group);
@@ -1730,23 +1767,51 @@ public final class StatusBarPlus {
                 });
                 return;
             }
-            mark = new ImageView(group.getContext());
+            mark = new ImageView(host.getContext());
             mark.setTag("s1p-ringer");
             mark.setId(0x51a71081);
-            int size = dp(group, 18);
-            group.addView(mark, new ViewGroup.LayoutParams(size, size));
+            int size = dp(host, 18);
+            host.addView(mark, new ViewGroup.LayoutParams(size, size));
         }
-        int color = ringerColor != 0 ? ringerColor : clockColor(group);
-        if (mode == ringerMode && color == ringerColor && mark.getDrawable() != null) {
-            if (mark.getVisibility() != View.VISIBLE) {
-                mark.setVisibility(View.VISIBLE);
+        int color = ringerColor != 0 ? ringerColor : clockColor(host);
+        boolean same = mode == ringerMode && color == ringerColor && mark.getDrawable() != null;
+        if (!same) {
+            ringerMode = mode;
+            ringerColor = color;
+            mark.setImageDrawable(new BitmapDrawable(host.getResources(), ringerBitmap(dp(host, 18), mode, color)));
+        }
+        if (mark.getVisibility() != View.VISIBLE) {
+            mark.setVisibility(View.VISIBLE);
+        }
+        seatRinger(group, host, mark);
+    }
+
+    private static void seatRinger(ViewGroup icons, ViewGroup host, View mark) {
+        View battery = null;
+        for (int i = 0; i < icons.getChildCount(); i++) {
+            View child = icons.getChildAt(i);
+            if (child != mark && slotOf(child).contains("battery") && child.getWidth() > 0) {
+                battery = child;
+                break;
             }
-            return;
         }
-        ringerMode = mode;
-        ringerColor = color;
-        mark.setVisibility(View.VISIBLE);
-        mark.setImageDrawable(new BitmapDrawable(group.getResources(), ringerBitmap(dp(group, 18), mode, color)));
+        int dx = num(flag("sb_ringer_dx", "0"), 0, -160, 80);
+        int dy = num(flag("sb_ringer_dy", "0"), 0, -40, 40);
+        float x;
+        float y;
+        if (battery != null && battery.isShown()) {
+            int[] at = new int[2];
+            int[] bar = new int[2];
+            battery.getLocationOnScreen(at);
+            host.getLocationOnScreen(bar);
+            x = at[0] - bar[0] - mark.getWidth() - dp(host, 2);
+            y = at[1] - bar[1];
+        } else {
+            x = host.getWidth() - dp(host, 78);
+            y = dp(host, 4);
+        }
+        mark.setX(x + dp(host, dx));
+        mark.setY(y + dp(host, dy));
     }
 
     private static void nudgeRinger(ViewGroup group) {
