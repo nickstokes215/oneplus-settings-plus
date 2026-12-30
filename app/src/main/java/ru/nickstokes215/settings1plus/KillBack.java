@@ -186,7 +186,8 @@ public final class KillBack {
                 || name.contains("SideGesture")
                 || name.contains("TaskbarNav")
                 || name.contains("NavbarButtons")
-                || name.contains("NavButtonController");
+                || name.contains("NavButtonController")
+                || name.contains("Taskbar");
     }
 
     private static void hookPolicy(ClassLoader loader, String name) {
@@ -309,7 +310,7 @@ public final class KillBack {
             View view = (View) param.thisObject;
             View hit = null;
             View cur = view;
-            for (int i = 0; i < 8 && cur != null; i++) {
+            for (int i = 0; i < 12 && cur != null; i++) {
                 if (backView(cur)) {
                     hit = cur;
                     break;
@@ -429,6 +430,29 @@ public final class KillBack {
                 return true;
             }
         }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                CharSequence tip = view.getTooltipText();
+                if (tip != null) {
+                    String text = tip.toString().trim().toLowerCase(Locale.ROOT);
+                    if (text.contains("назад") || text.contains("back")) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        String id = "";
+        try {
+            if (view.getId() != View.NO_ID) {
+                id = view.getResources().getResourceEntryName(view.getId()).toLowerCase(Locale.ROOT);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (id.contains("back") && !id.contains("background") && !id.contains("backdrop")
+                && !id.contains("backlight") && !id.contains("feedback")) {
+            return true;
+        }
         String name = view.getClass().getName().toLowerCase(Locale.ROOT);
         if (!(name.contains("button") || name.contains("key") || name.contains("nav")
                 || name.contains("back") || name.contains("taskbar"))) {
@@ -437,13 +461,6 @@ public final class KillBack {
         int code = keyCode(view);
         if (code == KeyEvent.KEYCODE_BACK) {
             return true;
-        }
-        String id = "";
-        try {
-            if (view.getId() != View.NO_ID) {
-                id = view.getResources().getResourceEntryName(view.getId());
-            }
-        } catch (Throwable ignored) {
         }
         String blob = (view.getClass().getName() + " " + id).toLowerCase(Locale.ROOT);
         return blob.contains("back") && (blob.contains("key") || blob.contains("nav") || blob.contains("button") || blob.contains("task"));
@@ -550,8 +567,8 @@ public final class KillBack {
             }
             String pkg = ctx == null ? "" : topPackage(ctx, displayId);
             if (pkg.length() > 0 && shielded(ctx, pkg)) {
-                XposedBridge.log(TAG + " пакет=" + pkg + " пропуск, ищем через root");
-                pkg = "";
+                XposedBridge.log(TAG + " пакет=" + pkg + " в белом списке, не закрываю");
+                return;
             }
             XposedBridge.log(TAG + " displayId=" + displayId + " хук=" + hook + " пакет="
                     + (pkg.length() == 0 ? "узнает модуль" : pkg));
@@ -646,31 +663,18 @@ public final class KillBack {
             return;
         }
         final String safe = RootCmd.clean(pkg);
-        if (safe.length() > 0) {
-            askModule(host, safe);
-        }
-        askFront(host);
-        if (safe.length() == 0) {
-            MAIN.post(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        Toast.makeText(host, "Закрываю переднее приложение.", Toast.LENGTH_SHORT).show();
-                    } catch (Throwable ignored) {
-                    }
-                }
-            });
+        if (safe.length() > 0 && shielded(host, safe)) {
+            XposedBridge.log(TAG + " пакет=" + safe + " в белом списке, не закрываю");
             return;
         }
-        MAIN.post(new Runnable() {
-            @Override
-            public void run() {
-                toast(host, displayId, safe);
-            }
-        });
+        if (safe.length() > 0) {
+            askModule(host, safe, displayId);
+        } else {
+            askFront(host, displayId);
+        }
     }
 
-    private static void askFront(Context ctx) {
+    private static void askFront(Context ctx, int displayId) {
         if (ctx == null) {
             return;
         }
@@ -678,6 +682,7 @@ public final class KillBack {
             Intent intent = new Intent(RootCmd.ACTION);
             intent.setPackage("ru.nickstokes215.settings1plus");
             intent.putExtra("kind", "front");
+            intent.putExtra("display", displayId);
             intent.addFlags(0x00000020);
             ctx.sendBroadcast(intent);
         } catch (Throwable ignored) {
@@ -685,10 +690,17 @@ public final class KillBack {
     }
 
     public static boolean blocked(Context ctx, String pkg) {
-        return shielded(ctx, pkg);
+        String raw = "";
+        if (ctx != null) {
+            raw = TargetStore.get(ctx, KEY_PKGS, "");
+        }
+        if (raw.length() == 0) {
+            raw = LiveFlag.get(KEY_PKGS, "");
+        }
+        return shieldedList(ctx, pkg, raw);
     }
 
-    private static void askModule(Context ctx, String pkg) {
+    private static void askModule(Context ctx, String pkg, int displayId) {
         if (ctx == null) {
             return;
         }
@@ -701,6 +713,7 @@ public final class KillBack {
             intent.setPackage("ru.nickstokes215.settings1plus");
             intent.putExtra("kind", "stop");
             intent.putExtra("pkg", safe);
+            intent.putExtra("display", displayId);
             intent.addFlags(0x00000020);
             ctx.sendBroadcast(intent);
         } catch (Throwable ignored) {
@@ -899,6 +912,25 @@ public final class KillBack {
         return listed(LiveFlag.get(KEY_PKGS, ""), pkg);
     }
 
+    private static boolean shieldedList(Context ctx, String pkg, String raw) {
+        if (pkg == null || pkg.length() == 0 || "android".equals(pkg)) {
+            return true;
+        }
+        String low = pkg.toLowerCase(Locale.ROOT);
+        if (low.contains("systemui") || "com.android.launcher".equals(pkg)
+                || "com.android.launcher3".equals(pkg) || "com.oplus.launcher".equals(pkg)
+                || "com.google.android.apps.nexuslauncher".equals(pkg)) {
+            return true;
+        }
+        if (pkg.equals(launcherPackage(ctx)) || pkg.equals(imePackage(ctx))) {
+            return true;
+        }
+        if (low.contains("inputmethod") || low.endsWith(".ime")) {
+            return true;
+        }
+        return listed(raw, pkg);
+    }
+
     private static boolean listed(String raw, String pkg) {
         if (raw == null || raw.trim().length() == 0) {
             return false;
@@ -1005,10 +1037,14 @@ public final class KillBack {
 
     /** Клавиша «Назад» из кнопок навигации. Короткое нажатие не съедается. */
     public static void noteDown() {
+        noteDown(Display.DEFAULT_DISPLAY);
+    }
+
+    public static void noteDown(int displayId) {
         if (!on()) {
             return;
         }
-        arm(Display.DEFAULT_DISPLAY, "клавиша назад");
+        arm(displayId, "клавиша назад");
     }
 
     public static void noteUp() {

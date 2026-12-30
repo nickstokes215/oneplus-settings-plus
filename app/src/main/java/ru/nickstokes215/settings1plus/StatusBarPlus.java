@@ -1700,19 +1700,25 @@ public final class StatusBarPlus {
     }
 
     private static ViewGroup ringerHost(ViewGroup group) {
-        pullRinger(group);
-        String name = group.getClass().getName();
-        if (name.contains("StatusIcon") || name.contains("IconContainer")) {
-            View bar = statusBarOf(group);
-            if (bar instanceof ViewGroup) {
-                String host = bar.getClass().getName();
-                if (!host.contains("StatusIcon") && !host.contains("IconContainer")) {
-                    return (ViewGroup) bar;
-                }
-            }
-            return null;
+        dropRinger(group);
+        View bar = statusBarOf(group);
+        if (bar instanceof ViewGroup) {
+            dropRinger((ViewGroup) bar);
         }
-        return group;
+        return null;
+    }
+
+    /** Свой значок звука снят: в ряду индикаторов он ронял Интерфейс. Остаётся штатный. */
+    private static void dropRinger(ViewGroup group) {
+        if (group == null) {
+            return;
+        }
+        for (int i = group.getChildCount() - 1; i >= 0; i--) {
+            View child = group.getChildAt(i);
+            if ("s1p-ringer".equals(String.valueOf(child.getTag()))) {
+                group.removeViewAt(i);
+            }
+        }
     }
 
     /** Значок звука рисуется на самой полосе, не внутри контейнера индикаторов. Иначе onMeasure роняет Интерфейс. */

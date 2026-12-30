@@ -267,7 +267,15 @@ public final class NavKeys {
             }
             if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 if (kill) {
-                    KillBack.noteDown();
+                    int display = android.view.Display.INVALID_DISPLAY;
+                    try {
+                        Object value = event.getClass().getMethod("getDisplayId").invoke(event);
+                        if (value instanceof Integer) {
+                            display = ((Integer) value).intValue();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    KillBack.noteDown(display);
                 }
                 if (other) {
                     armBack(back);
@@ -745,50 +753,6 @@ public final class NavKeys {
     private static boolean barsHooked;
 
     private static void hookNavBars(ClassLoader loader) {
-        if (barsHooked || loader == null) {
-            return;
-        }
-        barsHooked = true;
-        String[] names = {
-                "com.android.systemui.navigationbar.views.NavigationBarView",
-                "com.android.systemui.navigationbar.NavigationBarView",
-                "com.oplus.systemui.navigationbar.OplusNavigationBarView",
-                "com.oplus.systemui.navigationbar.views.OplusNavigationBarView",
-                "com.android.launcher3.taskbar.TaskbarView",
-                "com.android.launcher3.taskbar.NavbarButtonsViewController",
-                "com.oplus.launcher.taskbar.OplusTaskbarView",
-                "com.android.launcher3.taskbar.navbutton.NearestTouchFrame"
-        };
-        for (int i = 0; i < names.length; i++) {
-            try {
-                hookBar(Class.forName(names[i], false, loader));
-            } catch (Throwable ignored) {
-            }
-        }
-        try {
-            XposedBridge.hookAllMethods(View.class, "onAttachedToWindow", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof View)) {
-                        return;
-                    }
-                    View view = (View) param.thisObject;
-                    if (!barClass(view.getClass().getName())) {
-                        return;
-                    }
-                    view.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            try {
-                                syncDot(view);
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                    });
-                }
-            });
-        } catch (Throwable ignored) {
-        }
     }
 
     private static void hookBar(Class<?> clazz) {
@@ -902,23 +866,6 @@ public final class NavKeys {
     }
 
     private static boolean samsungSwipe(View bar, MotionEvent event) {
-        if (!"1".equals(flag("nav_samsung", "0")) || !(bar instanceof ViewGroup)) {
-            return false;
-        }
-        if (!"1".equals(String.valueOf(bar.getTag(0x51a71091)))) {
-            return false;
-        }
-        Object start = bar.getTag(0x51a71094);
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            bar.setTag(0x51a71094, Float.valueOf(event.getRawY()));
-            return false;
-        }
-        if (event.getActionMasked() == MotionEvent.ACTION_UP && start instanceof Float) {
-            if (((Float) start).floatValue() - event.getRawY() > dp(bar, 28)) {
-                restoreNav((ViewGroup) bar);
-                return true;
-            }
-        }
         return false;
     }
 
