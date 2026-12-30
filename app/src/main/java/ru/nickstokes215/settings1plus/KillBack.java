@@ -171,6 +171,18 @@ public final class KillBack {
             XposedBridge.log(TAG + " поздний класс " + t.getClass().getSimpleName());
         }
         XposedBridge.log(TAG + " панели слушают удержание");
+        try {
+            Object app = Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
+            if (app instanceof Context) {
+                Context ctx = (Context) app;
+                String pkg = ctx.getPackageName();
+                if (pkg != null && pkg.contains("systemui")) {
+                    registerPlate(ctx);
+                }
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " надпись " + t.getClass().getSimpleName());
+        }
     }
 
     private static boolean policyName(String name) {
@@ -684,11 +696,119 @@ public final class KillBack {
         MAIN.post(new Runnable() {
             @Override
             public void run() {
-                if (!paint(host, line)) {
-                    XposedBridge.log(TAG + " надпись не встала");
+                boolean systemUi = false;
+                try {
+                    String pkg = host.getPackageName();
+                    systemUi = pkg != null && pkg.contains("systemui");
+                } catch (Throwable ignored) {
+                }
+                if (systemUi && showWindow(host, line)) {
+                    return;
+                }
+                try {
+                    Intent intent = new Intent(TOAST);
+                    intent.setPackage("com.android.systemui");
+                    intent.putExtra("text", line);
+                    intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+                    host.sendBroadcast(intent);
+                    XposedBridge.log(TAG + " надпись передана в Интерфейс");
+                } catch (Throwable t) {
+                    XposedBridge.log(TAG + " надпись " + t.getClass().getSimpleName());
                 }
             }
         });
+    }
+
+    private static boolean plateOn;
+    private static View plate;
+    private static android.view.WindowManager plateWm;
+
+    private static void registerPlate(Context ctx) {
+        if (plateOn || ctx == null) {
+            return;
+        }
+        plateOn = true;
+        try {
+            IntentFilter filter = new IntentFilter(TOAST);
+            ctx.registerReceiver(new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (intent == null) {
+                        return;
+                    }
+                    String text = intent.getStringExtra("text");
+                    if (text == null || text.length() == 0) {
+                        return;
+                    }
+                    if (!showWindow(context, text)) {
+                        XposedBridge.log(TAG + " надпись в Интерфейсе не встала");
+                    }
+                }
+            }, filter, Context.RECEIVER_EXPORTED);
+            XposedBridge.log(TAG + " надпись слушает Интерфейс");
+        } catch (Throwable t) {
+            plateOn = false;
+            XposedBridge.log(TAG + " надпись не встала " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static void hidePlate() {
+        View view = plate;
+        android.view.WindowManager wm = plateWm;
+        plate = null;
+        plateWm = null;
+        if (view == null || wm == null) {
+            return;
+        }
+        try {
+            wm.removeView(view);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean showWindow(Context ctx, String text) {
+        if (ctx == null || text == null || text.length() == 0) {
+            return false;
+        }
+        hidePlate();
+        android.view.WindowManager wm = (android.view.WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
+        if (wm == null) {
+            return false;
+        }
+        int[] types = {2005, 2020, 2010, 2038};
+        float density = ctx.getResources().getDisplayMetrics().density;
+        for (int i = 0; i < types.length; i++) {
+            final android.widget.TextView view = bubble(ctx, text);
+            try {
+                android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        types[i],
+                        android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        android.graphics.PixelFormat.TRANSLUCENT);
+                lp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL;
+                lp.y = Math.round(96f * density);
+                lp.setTitle("s1p-toast");
+                wm.addView(view, lp);
+                plate = view;
+                plateWm = wm;
+                view.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (plate == view) {
+                            hidePlate();
+                        }
+                    }
+                }, 2800L);
+                XposedBridge.log(TAG + " надпись тип " + types[i]);
+                return true;
+            } catch (Throwable t) {
+                XposedBridge.log(TAG + " тип " + types[i] + " " + t.getClass().getSimpleName());
+            }
+        }
+        return false;
     }
 
     private static boolean paint(Context ctx, String text) {
@@ -892,7 +1012,7 @@ public final class KillBack {
                         forgetTasks(pkg);
                     }
                     if (text != null && text.length() > 0) {
-                        banner(context, display, text);
+                        showWindow(context, text);
                     }
                 }
             }, filter, Context.RECEIVER_EXPORTED);
@@ -987,10 +1107,7 @@ public final class KillBack {
                         }
                     }, 2600L);
                 } catch (Throwable first) {
-                    try {
-                        Toast.makeText(ctx, text, Toast.LENGTH_SHORT).show();
-                    } catch (Throwable ignored) {
-                    }
+                    XposedBridge.log(TAG + " окно " + first.getClass().getSimpleName());
                 }
             }
         });
@@ -1348,29 +1465,12 @@ public final class KillBack {
 
     private static void toast(Context ctx, int displayId, String pkg) {
         final Context host = ctx;
-        final int display = displayId;
         final String label = labelOf(ctx, pkg);
         MAIN.post(new Runnable() {
             @Override
             public void run() {
                 String text = toastText(host, label);
-                try {
-                    Context shown = host;
-                    if (display != Display.INVALID_DISPLAY && display != Display.DEFAULT_DISPLAY) {
-                        DisplayManager manager = (DisplayManager) host.getSystemService(Context.DISPLAY_SERVICE);
-                        Display screen = manager == null ? null : manager.getDisplay(display);
-                        if (screen != null) {
-                            shown = host.createDisplayContext(screen);
-                        }
-                    }
-                    Toast.makeText(shown, text, Toast.LENGTH_SHORT).show();
-                } catch (Throwable first) {
-                    try {
-                        Toast.makeText(host.getApplicationContext(), text, Toast.LENGTH_SHORT).show();
-                    } catch (Throwable second) {
-                        XposedBridge.log(TAG + " тост " + second.getClass().getSimpleName());
-                    }
-                }
+                say(host, text);
             }
         });
     }

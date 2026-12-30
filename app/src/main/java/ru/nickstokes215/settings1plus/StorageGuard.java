@@ -17,19 +17,7 @@ public final class StorageGuard {
     }
 
     public static void install(ClassLoader loader) {
-        if (hooked || loader == null) {
-            return;
-        }
-        hooked = true;
-        String[] names = {
-                "com.android.settings.applications.AppStorageSettings",
-                "com.oplus.settings.feature.storage.apps.OplusAppStorageSettings",
-                "com.oplus.settings.feature.appmanager.details.OplusAppStorageSettings",
-                "com.coloros.settings.feature.storage.apps.ColorAppStorageSettings"
-        };
-        for (int i = 0; i < names.length; i++) {
-            hook(loader, names[i]);
-        }
+        // «Использование памяти» не трогаем. Хук refreshUi ломал штатный экран.
     }
 
     private static void hook(ClassLoader loader, String name) {

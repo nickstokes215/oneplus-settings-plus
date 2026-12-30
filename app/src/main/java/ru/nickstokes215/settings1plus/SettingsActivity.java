@@ -1042,12 +1042,12 @@ public class SettingsActivity extends Activity {
         card.addView(title("Кнопки навигации", 20, true));
         card.addView(body("«Не трогать» не перехватывает «Домой» ни на внешнем, ни на внутреннем экране: штатное «Обведи и найди» остаётся как в системе, двойной тап и удержание модуля при этом не работают. «Обычное «Домой»» пропускает короткое нажатие, но если заданы двойной тап или удержание, клавиша сначала забирается модулем и длинное «Обведи и найди» пропадает. Удержание «Назад» со значением «Закрыть приложение» гасит приложение в фокусе: короткое нажатие остаётся обычным «Назад»."));
         addPreview(card, "nav");
-        choiceRow(card, "Обычное «Домой»", "nav_home", "home",
-                new String[]{"pass", "home", "shade", "qs", "power", "settings", "camera", "sleep", "recents", "circle"},
-                new String[]{"Не трогать", "Обычное «Домой»", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние", "Обведи и найди"});
         choiceRow(card, "Удержание «Недавние»", "nav_recent", "none",
                 new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep"},
                 new String[]{"Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон"});
+        choiceRow(card, "Обычное «Домой»", "nav_home", "home",
+                new String[]{"pass", "home", "shade", "qs", "power", "settings", "camera", "sleep", "recents", "circle"},
+                new String[]{"Не трогать", "Обычное «Домой»", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние", "Обведи и найди"});
         choiceRow(card, "Двойной тап «Домой»", "nav_home2", "none",
                 new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep", "recents"},
                 new String[]{"Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние"});
@@ -1078,7 +1078,7 @@ public class SettingsActivity extends Activity {
         choiceRow(card, "Сколько держать", KillBack.KEY_MS, "300",
                 new String[]{"300", "500", "700", "1000"},
                 new String[]{"300 мс", "500 мс", "700 мс", "1 с"});
-        card.addView(body("Белый список и защита системных пакетов закрытие отменяют и пишут надпись: приложение в белом списке, закрыто не будет. Надпись своя, внизу экрана, не системный тост."));
+        card.addView(body("Белый список и защита системных пакетов закрытие отменяют и пишут свою надпись внизу экрана. Системный тост этот мод больше не показывает."));
         Button list = button("Белый список приложений", Look.onAccent, Look.accent);
         list.setOnClickListener(v -> startActivity(new Intent(this, KillListActivity.class)));
         card.addView(list, topGap());
