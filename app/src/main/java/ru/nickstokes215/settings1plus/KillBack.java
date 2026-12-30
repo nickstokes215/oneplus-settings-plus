@@ -170,13 +170,6 @@ public final class KillBack {
         } catch (Throwable t) {
             XposedBridge.log(TAG + " поздний класс " + t.getClass().getSimpleName());
         }
-        hear(anyContext());
-        MAIN.post(new Runnable() {
-            @Override
-            public void run() {
-                hear(anyContext());
-            }
-        });
         XposedBridge.log(TAG + " панели слушают удержание");
     }
 
@@ -582,6 +575,12 @@ public final class KillBack {
             XposedBridge.log(TAG + " displayId=" + displayId + " хук=" + hook + " пакет="
                     + (pkg.length() == 0 ? "узнает модуль" : pkg));
             lastKill = now;
+            if (pkg.length() > 0) {
+                say(ctx, "Приложение " + labelOf(ctx, pkg) + " закрыто.");
+                dropCard(ctx, pkg);
+            } else {
+                say(ctx, "Приложение закрыто.");
+            }
             stopLater(ctx, displayId, pkg);
         } catch (Throwable t) {
             XposedBridge.log(TAG + " закрытие " + t.getClass().getSimpleName() + " " + t.getMessage());
@@ -633,6 +632,197 @@ public final class KillBack {
         } catch (Throwable t) {
             receiverOn = false;
             XposedBridge.log(TAG + " приём не встал " + t.getClass().getSimpleName());
+        }
+    }
+
+    /** Надпись на уже открытом окне этого процесса. Чужой приёмник на Android 14+ не встаёт. */
+    public static void say(Context ctx, String text) {
+        if (ctx == null || text == null || text.length() == 0) {
+            return;
+        }
+        final Context host = ctx;
+        final String line = text;
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!paint(host, line)) {
+                    try {
+                        Toast.makeText(host, line, Toast.LENGTH_LONG).show();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        });
+    }
+
+    private static boolean paint(Context ctx, String text) {
+        try {
+            Class<?> global = Class.forName("android.view.WindowManagerGlobal");
+            Object inst = global.getMethod("getInstance").invoke(null);
+            java.lang.reflect.Field field = global.getDeclaredField("mViews");
+            field.setAccessible(true);
+            Object raw = field.get(inst);
+            if (!(raw instanceof List)) {
+                return false;
+            }
+            List<?> views = (List<?>) raw;
+            View host = null;
+            for (int i = views.size() - 1; i >= 0; i--) {
+                Object item = views.get(i);
+                if (item instanceof View && ((View) item).getWindowToken() != null) {
+                    host = (View) item;
+                    if (host.isShown()) {
+                        break;
+                    }
+                }
+            }
+            if (!(host instanceof android.view.ViewGroup)) {
+                return overlay(ctx, text);
+            }
+            android.view.ViewGroup root = (android.view.ViewGroup) host;
+            android.widget.TextView view = bubble(root.getContext(), text);
+            float density = root.getResources().getDisplayMetrics().density;
+            int pad = Math.round(16f * density);
+            root.addView(view, new android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+            final android.view.ViewGroup parent = root;
+            view.post(new Runnable() {
+                @Override
+                public void run() {
+                    float y = parent.getHeight() - view.getHeight() - pad * 6f;
+                    if (y < pad) {
+                        y = pad;
+                    }
+                    view.setTranslationX((parent.getWidth() - view.getWidth()) / 2f);
+                    view.setTranslationY(y);
+                }
+            });
+            view.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        parent.removeView(view);
+                    } catch (Throwable ignored) {
+                        }
+                    }
+            }, 2800L);
+            return true;
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " надпись " + t.getClass().getSimpleName());
+            return overlay(ctx, text);
+        }
+    }
+
+    private static boolean overlay(Context ctx, String text) {
+        try {
+            android.view.WindowManager wm = (android.view.WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
+            if (wm == null) {
+                return false;
+            }
+            android.widget.TextView view = bubble(ctx, text);
+            int type = 2038;
+            android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    type,
+                    android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                    android.graphics.PixelFormat.TRANSLUCENT);
+            lp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL;
+            lp.y = Math.round(96f * ctx.getResources().getDisplayMetrics().density);
+            lp.setTitle("s1p-toast");
+            wm.addView(view, lp);
+            view.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        wm.removeView(view);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }, 2800L);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static android.widget.TextView bubble(Context ctx, String text) {
+        android.widget.TextView view = new android.widget.TextView(ctx);
+        view.setText(text);
+        view.setTextColor(0xFFFFFFFF);
+        view.setTextSize(15f);
+        float density = ctx.getResources().getDisplayMetrics().density;
+        int pad = Math.round(16f * density);
+        view.setPadding(pad, pad / 2, pad, pad / 2);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xF0242424);
+        bg.setCornerRadius(pad);
+        view.setBackground(bg);
+        view.setElevation(24f * density);
+        return view;
+    }
+
+    private static String labelOf(Context ctx, String pkg) {
+        if (ctx == null || pkg == null || pkg.length() == 0) {
+            return pkg == null ? "" : pkg;
+        }
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+            CharSequence name = pm.getApplicationLabel(info);
+            if (name != null && name.toString().trim().length() > 0) {
+                return name.toString();
+            }
+        } catch (Throwable ignored) {
+        }
+        return pkg;
+    }
+
+    private static void dropCard(Context ctx, String pkg) {
+        forgetTasks(pkg);
+        nudge(ctx);
+    }
+
+    private static void nudge(Context ctx) {
+        if (ctx == null) {
+            return;
+        }
+        try {
+            Class<?> launcherClass = Class.forName("com.android.launcher3.Launcher");
+            Object launcher = null;
+            java.lang.reflect.Method[] methods = launcherClass.getMethods();
+            for (int i = 0; i < methods.length; i++) {
+                if (!"getLauncher".equals(methods[i].getName()) || methods[i].getParameterTypes().length != 1) {
+                    continue;
+                }
+                launcher = methods[i].invoke(null, ctx);
+                break;
+            }
+            if (launcher == null) {
+                return;
+            }
+            Object panel = null;
+            try {
+                panel = launcher.getClass().getMethod("getOverviewPanel").invoke(launcher);
+            } catch (Throwable ignored) {
+            }
+            if (panel == null) {
+                return;
+            }
+            java.lang.reflect.Method[] panelMethods = panel.getClass().getMethods();
+            for (int i = 0; i < panelMethods.length; i++) {
+                String name = panelMethods[i].getName();
+                if (panelMethods[i].getParameterTypes().length != 0) {
+                    continue;
+                }
+                if ("reload".equals(name) || "reset".equals(name) || "onRecentTasksChanged".equals(name)) {
+                    panelMethods[i].invoke(panel);
+                }
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " карточка " + t.getClass().getSimpleName());
         }
     }
 
@@ -1159,19 +1349,6 @@ public final class KillBack {
         } catch (Throwable ignored) {
         }
         return "Приложение " + label + " закрыто.";
-    }
-
-    private static String labelOf(Context ctx, String pkg) {
-        try {
-            PackageManager pm = ctx.getPackageManager();
-            ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
-            CharSequence label = pm.getApplicationLabel(info);
-            if (label != null && label.toString().trim().length() > 0) {
-                return label.toString();
-            }
-        } catch (Throwable ignored) {
-        }
-        return pkg;
     }
 
     public static boolean wanted() {

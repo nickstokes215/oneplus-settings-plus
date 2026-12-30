@@ -147,6 +147,12 @@ public final class RootCmd extends BroadcastReceiver {
             }
         }
         StringBuilder script = new StringBuilder();
+        script.append("for id in $(dumpsys activity recents 2>/dev/null | grep -F '")
+                .append(pkg)
+                .append("' | grep -oE '#[0-9]+|taskId=[0-9]+' | grep -oE '[0-9]+' | sort -u); do\n");
+        script.append("am task remove \"$id\"\n");
+        script.append("cmd activity remove-task \"$id\"\n");
+        script.append("done\n");
         java.util.Iterator<String> it = ids.iterator();
         while (it.hasNext()) {
             String id = it.next();
@@ -217,12 +223,7 @@ public final class RootCmd extends BroadcastReceiver {
                 } catch (Throwable ignored) {
                 }
                 try {
-                    Intent toast = new Intent(KillBack.TOAST);
-                    toast.putExtra("text", text);
-                    toast.putExtra("pkg", pkg);
-                    toast.putExtra("display", screen);
-                    toast.addFlags(0x10000000);
-                    app.sendBroadcast(toast);
+                    KillBack.say(app, text);
                 } catch (Throwable ignored) {
                 }
             }

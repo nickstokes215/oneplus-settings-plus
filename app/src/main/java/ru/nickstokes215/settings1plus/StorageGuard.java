@@ -51,11 +51,20 @@ public final class StorageGuard {
             }
         }
         try {
-            XposedBridge.hookAllMethods(clazz, "refreshUi", new XC_MethodHook() {
+            XposedBridge.hookAllMethods(clazz, "onLoadFinished", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
+                    if (ready(param.thisObject)) {
+                        return;
+                    }
+                    try {
+                        java.lang.reflect.Method refresh = param.thisObject.getClass().getMethod("refreshUi");
+                        refresh.setAccessible(true);
+                        refresh.invoke(param.thisObject);
+                    } catch (Throwable ignored) {
+                    }
                     if (!ready(param.thisObject)) {
-                        param.setResult(Boolean.FALSE);
+                        param.setResult(null);
                     }
                 }
             });

@@ -86,7 +86,7 @@ public final class VpnToast {
             text = DEFAULT;
         }
         try {
-            Toast.makeText(ctx.getApplicationContext(), text, Toast.LENGTH_LONG).show();
+            KillBack.say(ctx.getApplicationContext(), text);
         } catch (Throwable ignored) {
         }
     }

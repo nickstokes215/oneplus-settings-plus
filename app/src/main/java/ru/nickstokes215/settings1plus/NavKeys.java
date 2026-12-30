@@ -162,6 +162,9 @@ public final class NavKeys {
         if (code != HOME) {
             return;
         }
+        if ("pass".equals(flag("nav_home", "home"))) {
+            return;
+        }
         String act = flag("nav_home2", "none");
         if ("none".equals(act)) {
             return;
@@ -289,6 +292,9 @@ public final class NavKeys {
             return;
         }
         if (code != HOME && code != RECENTS) {
+            return;
+        }
+        if (code == HOME && "pass".equals(flag("nav_home", "home"))) {
             return;
         }
         int flags = event.getFlags();
