@@ -16,8 +16,160 @@ public final class StorageGuard {
     private StorageGuard() {
     }
 
+    private static final ThreadLocal<Object> SCREEN = new ThreadLocal<Object>();
+
     public static void install(ClassLoader loader) {
-        // «Использование памяти» не трогаем. Хук refreshUi ломал штатный экран.
+        if (hooked || loader == null) {
+            return;
+        }
+        hooked = true;
+        try {
+            guardScreen(Class.forName("com.android.settings.applications.AppStorageSettings", false, loader));
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: память экран " + t.getClass().getSimpleName());
+        }
+        try {
+            guardBuilder(Class.forName(
+                    "com.android.settings.applications.AppStorageSizesController$Builder", false, loader));
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: память сборщик " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static void guardScreen(Class<?> clazz) {
+        XposedBridge.hookAllMethods(clazz, "setupViews", new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                SCREEN.set(param.thisObject);
+            }
+
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                SCREEN.remove();
+                Throwable thrown = param.getThrowable();
+                if (thrown != null) {
+                    XposedBridge.log("SettingsPlus: память setup " + thrown.getClass().getSimpleName());
+                    param.setThrowable(null);
+                }
+            }
+        });
+        XposedBridge.hookAllMethods(clazz, "refreshUi", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (param.getThrowable() == null) {
+                    return;
+                }
+                XposedBridge.log("SettingsPlus: память refresh " + param.getThrowable().getClass().getSimpleName());
+                param.setThrowable(null);
+                if (((java.lang.reflect.Method) param.method).getReturnType() == boolean.class) {
+                    param.setResult(Boolean.TRUE);
+                }
+            }
+        });
+        XposedBridge.hookAllMethods(clazz, "onLoadFinished", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (param.getThrowable() != null) {
+                    XposedBridge.log("SettingsPlus: память load " + param.getThrowable().getClass().getSimpleName());
+                    param.setThrowable(null);
+                }
+            }
+        });
+    }
+
+    private static void guardBuilder(Class<?> builder) {
+        XposedBridge.hookAllMethods(builder, "build", new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                fill(param.thisObject);
+            }
+        });
+    }
+
+    private static void fill(Object builder) {
+        Class<?> type = builder.getClass();
+        while (type != null && type != Object.class) {
+            Field[] fields = type.getDeclaredFields();
+            for (int i = 0; i < fields.length; i++) {
+                if (!fields[i].getType().getName().contains("Preference")) {
+                    continue;
+                }
+                fields[i].setAccessible(true);
+                try {
+                    if (fields[i].get(builder) != null) {
+                        continue;
+                    }
+                    Object pref = standIn(fields[i].getName());
+                    if (pref != null) {
+                        fields[i].set(builder, pref);
+                        XposedBridge.log("SettingsPlus: память добавлена строка " + fields[i].getName());
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            type = type.getSuperclass();
+        }
+    }
+
+    private static Object standIn(String field) {
+        Object screen = SCREEN.get();
+        if (screen == null) {
+            return null;
+        }
+        try {
+            Object context = screen.getClass().getMethod("getContext").invoke(screen);
+            if (context == null) {
+                return null;
+            }
+            ClassLoader loader = screen.getClass().getClassLoader();
+            Class<?> prefClass = Class.forName("androidx.preference.Preference", false, loader);
+            Object pref = prefClass.getConstructor(android.content.Context.class).newInstance(context);
+            String key = "s1p_" + field;
+            prefClass.getMethod("setKey", String.class).invoke(pref, key);
+            prefClass.getMethod("setTitle", CharSequence.class).invoke(pref, titleOf(field));
+            prefClass.getMethod("setSelectable", boolean.class).invoke(pref, Boolean.FALSE);
+            prefClass.getMethod("setPersistent", boolean.class).invoke(pref, Boolean.FALSE);
+            try {
+                Object root = screen.getClass().getMethod("getPreferenceScreen").invoke(screen);
+                if (root != null) {
+                    java.lang.reflect.Method add = null;
+                    Class<?> look = root.getClass();
+                    while (look != null && add == null) {
+                        try {
+                            add = look.getDeclaredMethod("addPreference", prefClass);
+                        } catch (Throwable ignored) {
+                        }
+                        look = look.getSuperclass();
+                    }
+                    if (add != null) {
+                        add.setAccessible(true);
+                        add.invoke(root, pref);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            return pref;
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: память строка " + t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private static String titleOf(String field) {
+        String low = field == null ? "" : field.toLowerCase(java.util.Locale.ROOT);
+        if (low.contains("cache")) {
+            return "Кэш";
+        }
+        if (low.contains("data")) {
+            return "Данные";
+        }
+        if (low.contains("app")) {
+            return "Приложение";
+        }
+        if (low.contains("total")) {
+            return "Всего";
+        }
+        return "Размер";
     }
 
     private static void hook(ClassLoader loader, String name) {

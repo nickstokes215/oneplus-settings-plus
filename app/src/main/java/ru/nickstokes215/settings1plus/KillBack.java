@@ -693,16 +693,14 @@ public final class KillBack {
         }
         final Context host = ctx;
         final String line = text;
+        XposedBridge.log(TAG + " надпись: " + line);
         MAIN.post(new Runnable() {
             @Override
             public void run() {
-                boolean systemUi = false;
-                try {
-                    String pkg = host.getPackageName();
-                    systemUi = pkg != null && pkg.contains("systemui");
-                } catch (Throwable ignored) {
+                if (stickLargest(host, line)) {
+                    return;
                 }
-                if (systemUi && showWindow(host, line)) {
+                if (showWindow(host, line)) {
                     return;
                 }
                 try {
@@ -809,6 +807,74 @@ public final class KillBack {
             }
         }
         return false;
+    }
+
+    private static boolean stickLargest(Context ctx, String text) {
+        try {
+            Class<?> global = Class.forName("android.view.WindowManagerGlobal");
+            Object inst = global.getMethod("getInstance").invoke(null);
+            java.lang.reflect.Field field = global.getDeclaredField("mViews");
+            field.setAccessible(true);
+            Object raw = field.get(inst);
+            if (!(raw instanceof List)) {
+                return false;
+            }
+            List<?> views = (List<?>) raw;
+            android.view.ViewGroup best = null;
+            int bestArea = 0;
+            for (int i = 0; i < views.size(); i++) {
+                Object item = views.get(i);
+                if (!(item instanceof android.view.ViewGroup)) {
+                    continue;
+                }
+                android.view.ViewGroup group = (android.view.ViewGroup) item;
+                if (!group.isShown() || group.getWindowToken() == null) {
+                    continue;
+                }
+                int area = group.getWidth() * group.getHeight();
+                if (area > bestArea) {
+                    bestArea = area;
+                    best = group;
+                }
+            }
+            if (best == null || best.getWidth() < 200 || best.getHeight() < 200) {
+                return false;
+            }
+            best.setClipChildren(false);
+            best.setClipToPadding(false);
+            final android.widget.TextView view = bubble(best.getContext(), text);
+            final android.view.ViewGroup parent = best;
+            parent.addView(view, new android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+            view.bringToFront();
+            view.post(new Runnable() {
+                @Override
+                public void run() {
+                    float density = parent.getResources().getDisplayMetrics().density;
+                    float y = parent.getHeight() - view.getHeight() - 96f * density;
+                    if (y < 0f) {
+                        y = 0f;
+                    }
+                    view.setTranslationX((parent.getWidth() - view.getWidth()) / 2f);
+                    view.setTranslationY(y);
+                }
+            });
+            view.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        parent.removeView(view);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }, 2800L);
+            XposedBridge.log(TAG + " надпись на окне " + best.getWidth() + "x" + best.getHeight());
+            return true;
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " надпись окно " + t.getClass().getSimpleName());
+            return false;
+        }
     }
 
     private static boolean paint(Context ctx, String text) {
