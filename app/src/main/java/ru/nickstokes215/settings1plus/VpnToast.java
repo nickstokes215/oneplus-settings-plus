@@ -69,35 +69,7 @@ public final class VpnToast {
                 @Override
                 public void run() {
                     try {
-                        int settle = seconds("vpn_settle", 5, 0, 15);
-                        int window = seconds("vpn_ping_sec", 5, 1, 10);
-                        String hosts = LiveFlag.get("vpn_ping", "").trim();
-                        boolean pingOn = "1".equals(LiveFlag.get("vpn_ping_on", "0"));
-                        say(host, settle > 0
-                                ? "VPN включён. Жду " + settle + " с."
-                                : "VPN включён.");
-                        sleep(settle * 1000);
-                        boolean ok = true;
-                        if (pingOn && hosts.length() > 0) {
-                            say(host, "Проверяю " + firstHost(hosts) + " по HTTPS, до " + window + " с.");
-                            String bad = pingFail(host, window);
-                            ok = bad.length() == 0;
-                            if (!ok) {
-                                say(host, "«" + bad + "» не открылся по HTTPS. Выбери другую страну в VPN.");
-                                de.robv.android.xposed.XposedBridge.log("SettingsPlus: https молчит " + bad);
-                                phase = AT_CLIENT;
-                                return;
-                            }
-                            say(host, "«" + firstHost(hosts) + "» открылся. Открываю «" + label(host, back) + "».");
-                            de.robv.android.xposed.XposedBridge.log("SettingsPlus: https отвечает " + firstHost(hosts));
-                        } else {
-                            say(host, "Открываю «" + label(host, back) + "».");
-                        }
-                        if (ok) {
-                            mask(host, "", back, "");
-                            waiting = "";
-                            phase = IDLE;
-                        }
+                        follow(host, back);
                     } finally {
                         gate = false;
                     }
@@ -130,6 +102,8 @@ public final class VpnToast {
             waiting = pkg;
             lastAt = now;
             phase = CLOSING;
+            failStreak = 0;
+            usedFallback = false;
             ask(ctx, pkg, client());
             return;
         }
@@ -142,6 +116,164 @@ public final class VpnToast {
             text = DEFAULT;
         }
         say(ctx, text);
+    }
+
+    private static int failStreak;
+    private static boolean usedFallback;
+    private static volatile String httpsLine = "";
+
+    /** Ждёт туннель, три проверки, потом запасной клиент и ещё три. Дальше спрашивает. */
+    private static void follow(Context host, String back) {
+        int settle = seconds("vpn_settle", 5, 0, 15);
+        int window = seconds("vpn_ping_sec", 5, 1, 10);
+        String hosts = LiveFlag.get("vpn_ping", "").trim();
+        boolean pingOn = "1".equals(LiveFlag.get("vpn_ping_on", "0"));
+        boolean live = !"0".equals(LiveFlag.get("vpn_ping_live", "1"));
+        if (!pingOn || hosts.length() == 0) {
+            say(host, settle > 0 ? "VPN включён. Жду " + settle + " с." : "VPN включён.");
+            sleep(settle * 1000);
+            say(host, "Открываю «" + label(host, back) + "».");
+            openBack(host, back);
+            return;
+        }
+        String current = client();
+        for (int round = 0; round < 2; round++) {
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                if (!back.equals(waiting)) {
+                    phase = IDLE;
+                    return;
+                }
+                if (attempt == 1 && round == 0) {
+                    say(host, settle > 0 ? "VPN включён. Жду " + settle + " с." : "VPN включён.");
+                    sleep(settle * 1000);
+                }
+                if (!vpnOn(host)) {
+                    say(host, "Жду включение VPN.");
+                    if (!waitVpn(host, 40, live)) {
+                        say(host, "VPN так и не включился.");
+                        break;
+                    }
+                    sleep(1000);
+                }
+                String bad = pingFail(host, window, live, attempt);
+                if (bad.length() == 0) {
+                    say(host, "«" + firstHost(hosts) + "» ответил. Открываю «" + label(host, back) + "».");
+                    XposedBridge.log("SettingsPlus: https отвечает " + firstHost(hosts));
+                    openBack(host, back);
+                    return;
+                }
+                XposedBridge.log("SettingsPlus: https молчит " + bad + " попытка " + attempt + " круг " + round);
+                say(host, "«" + bad + "» молчит. Попытка " + attempt + " из 3.");
+                if (attempt < 3) {
+                    say(host, "Смени страну в VPN.");
+                    waitNext(host, Math.max(settle, 3), live);
+                }
+            }
+            if (round == 1) {
+                break;
+            }
+            String next = fallbackClient(current);
+            if (next.length() == 0 || next.equals(current)) {
+                break;
+            }
+            say(host, "Три провала подряд. Закрываю «" + label(host, current)
+                    + "» и открываю «" + label(host, next) + "».");
+            mask(host, current, next, "");
+            usedFallback = true;
+            current = next;
+            say(host, "Подключи запасной VPN. Жду туннель.");
+            waitVpn(host, 45, live);
+            sleep(Math.max(settle, 3) * 1000);
+        }
+        say(host, "И запасной VPN не достучался. Выбери, что делать.");
+        String pick = KillBack.offer(host, "Адрес не ответил трижды и в запасном VPN. «"
+                + label(host, back) + "» скорее всего не заработает.");
+        if ("open".equals(pick)) {
+            say(host, "Открываю «" + label(host, back) + "». Скорее всего работать не будет.");
+            openBack(host, back);
+            return;
+        }
+        say(host, "Оставил закрытым. Попробуешь позже.");
+        waiting = "";
+        phase = IDLE;
+        failStreak = 0;
+        usedFallback = false;
+    }
+
+    private static void openBack(Context host, String back) {
+        if (back != null && back.length() > 0 && back.equals(waiting)) {
+            mask(host, "", back, "");
+        }
+        waiting = "";
+        phase = IDLE;
+        failStreak = 0;
+        usedFallback = false;
+    }
+
+    private static String fallbackClient(String current) {
+        String raw = LiveFlag.get("vpn_client_alt", "").trim();
+        int cut = raw.indexOf('\n');
+        if (cut > 0) {
+            raw = raw.substring(0, cut);
+        }
+        cut = raw.indexOf(',');
+        if (cut > 0) {
+            raw = raw.substring(0, cut);
+        }
+        raw = raw.trim();
+        if (raw.length() > 0 && !raw.equals(current)) {
+            return raw;
+        }
+        String happ = "su.happ.proxyutility";
+        String ad = "com.adguard.vpn";
+        if (happ.equals(current)) {
+            return ad;
+        }
+        if (ad.equals(current)) {
+            return happ;
+        }
+        return ad;
+    }
+
+    private static boolean waitVpn(Context ctx, int sec, boolean live) {
+        long until = SystemClock.uptimeMillis() + sec * 1000L;
+        int told = -1;
+        while (SystemClock.uptimeMillis() < until) {
+            if (vpnOn(ctx)) {
+                return true;
+            }
+            int left = (int) ((until - SystemClock.uptimeMillis()) / 1000L);
+            if (live && left != told && left % 2 == 0) {
+                told = left;
+                say(ctx, "Жду туннель… " + left + " с");
+            }
+            sleep(500);
+        }
+        return vpnOn(ctx);
+    }
+
+    private static void waitNext(Context ctx, int sec, boolean live) {
+        long until = SystemClock.uptimeMillis() + sec * 1000L;
+        boolean dropped = false;
+        int told = -1;
+        while (SystemClock.uptimeMillis() < until) {
+            if (!vpnOn(ctx)) {
+                dropped = true;
+            }
+            if (dropped && vpnOn(ctx)) {
+                if (live) {
+                    say(ctx, "Туннель снова поднялся. Проверяю.");
+                }
+                sleep(800);
+                return;
+            }
+            int left = (int) ((until - SystemClock.uptimeMillis()) / 1000L);
+            if (live && left != told && left >= 0 && left % 2 == 0) {
+                told = left;
+                say(ctx, dropped ? "Жду туннель… " + left + " с" : "Смени страну. Проверка через " + left + " с");
+            }
+            sleep(500);
+        }
     }
 
     private static String firstHost(String raw) {
@@ -184,10 +316,14 @@ public final class VpnToast {
     }
 
     /** Пустая строка, если HTTPS из приложения модуля получил любой код. Иначе первый молчащий. */
-    private static String pingFail(Context ctx, int windowSec) {
+    private static String pingFail(Context ctx, int windowSec, boolean live, int attempt) {
         String raw = LiveFlag.get("vpn_ping", "").trim();
         if (raw.length() == 0) {
             return "";
+        }
+        String name = firstHost(raw);
+        if (live) {
+            say(ctx, "Проверяю «" + name + "», попытка " + attempt + " из 3.");
         }
         if (ctx != null) {
             try {
@@ -199,6 +335,7 @@ public final class VpnToast {
         }
         httpsReady = false;
         httpsBad = null;
+        httpsLine = "";
         try {
             Intent ask = new Intent(HttpsProbe.ASK);
             ask.setPackage("ru.nickstokes215.settings1plus");
@@ -209,9 +346,18 @@ public final class VpnToast {
             }
         } catch (Throwable ignored) {
         }
-        long until = SystemClock.uptimeMillis() + (windowSec + 4L) * 1000L;
+        long began = SystemClock.uptimeMillis();
+        long until = began + (windowSec + 4L) * 1000L;
+        int told = 0;
         synchronized (HTTPS) {
             while (!httpsReady && SystemClock.uptimeMillis() < until) {
+                if (live) {
+                    int sec = (int) ((SystemClock.uptimeMillis() - began) / 1000L);
+                    if (sec >= 1 && sec != told) {
+                        told = sec;
+                        say(ctx, "Жду «" + name + "»… " + sec + " с");
+                    }
+                }
                 try {
                     HTTPS.wait(400L);
                 } catch (InterruptedException ignored) {
@@ -220,7 +366,24 @@ public final class VpnToast {
             }
         }
         if (!httpsReady) {
-            return firstHost(raw);
+            return name;
+        }
+        if (live && httpsLine != null && httpsLine.length() > 0) {
+            String one = httpsLine;
+            int nl = one.indexOf('\n');
+            if (nl > 0) {
+                String[] lines = one.split("\n");
+                for (int i = 0; i < lines.length; i++) {
+                    if (lines[i].contains(name) || lines[i].contains("МОЛЧИТ") || lines[i].contains("HTTP")) {
+                        one = lines[i].trim();
+                        break;
+                    }
+                }
+            }
+            if (one.length() > 90) {
+                one = one.substring(0, 90);
+            }
+            say(ctx, one);
         }
         return httpsBad == null ? "" : httpsBad;
     }
@@ -247,6 +410,8 @@ public final class VpnToast {
                     if (httpsBad == null) {
                         httpsBad = "";
                     }
+                    String line = intent.getStringExtra("line");
+                    httpsLine = line == null ? "" : line;
                     httpsReady = true;
                     synchronized (HTTPS) {
                         HTTPS.notifyAll();

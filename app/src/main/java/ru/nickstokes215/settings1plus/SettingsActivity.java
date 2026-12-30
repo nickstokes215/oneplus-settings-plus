@@ -3659,15 +3659,29 @@ public class SettingsActivity extends Activity {
                 item.setMinHeight(h);
                 item.setMinimumHeight(h);
                 item.setPadding(dp(1), 0, dp(1), 0);
+            } else if (pair) {
+                item.setSingleLine(false);
+                item.setMaxLines(2);
+                item.setGravity(Gravity.CENTER);
+                item.setMinWidth(0);
+                item.setMinimumWidth(0);
+                item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                item.setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, TypedValue.COMPLEX_UNIT_SP);
+                h = dp(64);
+                item.setMinHeight(h);
+                item.setMinimumHeight(h);
+                item.setPadding(dp(6), dp(4), dp(6), dp(4));
             } else {
                 item.setAutoSizeTextTypeWithDefaults(0);
                 item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
                 item.setSingleLine(false);
                 item.setMaxLines(2);
                 item.setEllipsize(null);
-                h = pair ? dp(58) : dp(per >= 4 ? 40 : 44);
+                h = dp(per >= 4 ? 40 : 44);
                 item.setMinHeight(h);
                 item.setMinimumHeight(dp(40));
+                item.setMinWidth(0);
+                item.setMinimumWidth(0);
                 item.setPadding(dp(8), dp(6), dp(8), dp(6));
             }
             item.setTag(key);
@@ -4308,6 +4322,13 @@ public class SettingsActivity extends Activity {
                 new String[]{"3", "5", "8", "10"},
                 new String[]{"3 с", "5 с", "8 с", "10 с"});
         card.addView(devSwitch("vpn_ping_on", "Проверять адрес перед возвратом", "0"));
+        card.addView(devSwitch("vpn_ping_live", "Подробный пинг", "1"));
+        card.addView(body("Подробный пинг пишет попытку и секунды ожидания. Три молчания подряд — модуль закрывает текущий VPN и открывает запасной. Если сейчас Happ, запасной будет AdGuard, и наоборот. Ещё три молчания — две кнопки: подождать или открыть приложение с предупреждением, что оно скорее всего не заработает."));
+        EditText alt = field(TargetStore.get(this, "vpn_client_alt", ""));
+        alt.setSingleLine(true);
+        alt.setHint("пусто — Happ или AdGuard, какой не основной");
+        remember(alt, "vpn_client_alt");
+        card.addView(alt, topGap());
         card.addView(body("Выключено — после паузы приложение просто открывается, без проверки. Включено — перед открытием модуль сам, не из-под root, спрашивает адрес по HTTPS. Любой ответ, даже 403, значит что сайт через VPN открывается. ICMP больше не используется: туннель его не возит."));
         choiceRow(card, "Пинг не дольше", "vpn_ping_sec", "5",
                 new String[]{"3", "5", "8"},

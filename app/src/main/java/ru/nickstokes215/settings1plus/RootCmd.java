@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
+import de.robv.android.xposed.XposedBridge;
+
 /**
  * Команды root из процесса модуля. Интерфейс часто не имеет права гасить чужие пакеты сам.
  */
@@ -19,6 +21,21 @@ public final class RootCmd extends BroadcastReceiver {
         String kind = intent.getStringExtra("kind");
         String pkg = clean(intent.getStringExtra("pkg"));
         int display = intent.getIntExtra("display", -1);
+        if ("card".equals(kind)) {
+            if (pkg.length() == 0) {
+                return;
+            }
+            final String target = pkg;
+            final PendingResult pending = goAsync();
+            new Thread(() -> {
+                try {
+                    dropCard(target);
+                } finally {
+                    pending.finish();
+                }
+            }, "s1p-card").start();
+            return;
+        }
         if ("front".equals(kind)) {
             final PendingResult pending = goAsync();
             final Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
@@ -126,7 +143,41 @@ public final class RootCmd extends BroadcastReceiver {
                 || low.contains("launcher") || "android".equals(pkg) || low.contains("inputmethod");
     }
 
-    /** force-stop на Oxygen оставляет карточку. Номер задачи снимаем до и после. */
+    /** Карточка недавних. Номер задачи ищется рядом с именем пакета, затем три команды снятия. */
+    private static void dropCard(String pkg) {
+        String dump = read("dumpsys activity recents 2>/dev/null | head -n 700\nexit\n", 180000, 7000);
+        java.util.LinkedHashSet<String> ids = taskIds(dump, pkg);
+        String sample = "";
+        if (ids.isEmpty() && dump.length() > 0) {
+            int at = dump.indexOf(pkg);
+            if (at >= 0) {
+                int from = Math.max(0, at - 80);
+                int to = Math.min(dump.length(), at + pkg.length() + 40);
+                sample = dump.substring(from, to).replace('\n', ' ');
+            }
+        }
+        XposedBridge.log("SettingsPlus: карточка root id=" + ids + " байт=" + dump.length()
+                + (sample.length() == 0 ? "" : " кусок=" + sample));
+        if (ids.isEmpty()) {
+            return;
+        }
+        StringBuilder script = new StringBuilder("set +e\n");
+        java.util.Iterator<String> it = ids.iterator();
+        while (it.hasNext()) {
+            String id = it.next();
+            script.append("am task remove ").append(id).append('\n');
+            script.append("cmd activity remove-task ").append(id).append('\n');
+            script.append("cmd activity task remove ").append(id).append('\n');
+        }
+        script.append("echo CARD_DONE\nexit\n");
+        String out = read(script.toString(), 8000, 8000);
+        String flat = out.replace('\n', ' ').trim();
+        if (flat.length() > 180) {
+            flat = flat.substring(0, 180);
+        }
+        XposedBridge.log("SettingsPlus: карточка root ответ " + flat);
+    }
+
     private static boolean stopAndForget(Context ctx, String pkg) {
         String safe = clean(pkg);
         java.util.LinkedHashSet<String> ids = taskIds(read(
@@ -217,21 +268,23 @@ public final class RootCmd extends BroadcastReceiver {
                 java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
                 byte[] chunk = new byte[4096];
                 java.io.InputStream in = process.getInputStream();
-                long until = android.os.SystemClock.uptimeMillis() + waitMs;
-                while (android.os.SystemClock.uptimeMillis() < until) {
-                    int n = in.read(chunk);
-                    if (n < 0) {
-                        break;
+                Thread reader = new Thread(() -> {
+                    try {
+                        int n;
+                        while ((n = in.read(chunk)) >= 0) {
+                            buf.write(chunk, 0, n);
+                            if (buf.size() >= maxBytes) {
+                                break;
+                            }
+                        }
+                    } catch (Throwable ignored) {
                     }
-                    if (n == 0) {
-                        continue;
-                    }
-                    buf.write(chunk, 0, n);
-                    if (buf.size() >= maxBytes) {
-                        break;
-                    }
-                }
+                }, "s1p-su");
+                reader.setDaemon(true);
+                reader.start();
+                reader.join(Math.max(waitMs, 500));
                 process.destroy();
+                reader.join(200L);
                 String text = buf.toString(java.nio.charset.StandardCharsets.UTF_8.name());
                 if (text.length() > 0) {
                     return text;

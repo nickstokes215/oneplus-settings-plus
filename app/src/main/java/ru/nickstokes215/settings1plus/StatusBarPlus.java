@@ -43,6 +43,9 @@ public final class StatusBarPlus {
     private static boolean laying;
     private static volatile boolean islandCapped;
     private static volatile long islandUntil;
+    private static java.lang.ref.WeakReference<ViewGroup> lastNotes;
+    private static int laidSig = Integer.MIN_VALUE;
+    private static int pendingSig = Integer.MIN_VALUE;
     private static Bitmap gpsOn;
     private static Bitmap gpsSeek;
     private static boolean gpsBlink;
@@ -87,10 +90,14 @@ public final class StatusBarPlus {
                     return;
                 }
                 String name = param.thisObject.getClass().getName();
+                String low = name.toLowerCase(java.util.Locale.ROOT);
+                if (low.contains("capsule") || low.contains("seedling") || low.contains("fluid")
+                        || low.contains("island") || low.contains("livealert")) {
+                    scheduleNotes();
+                }
                 if (!name.contains("NotificationIcon")) {
                     return;
                 }
-                String low = name.toLowerCase(java.util.Locale.ROOT);
                 if (low.contains("shade") || low.contains("aod") || low.contains("stack")) {
                     return;
                 }
@@ -151,6 +158,16 @@ public final class StatusBarPlus {
                         gpsFlip = now;
                         gpsBlink = !gpsBlink;
                         refreshGps();
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            try {
+                ViewGroup notes = lastNotes == null ? null : lastNotes.get();
+                if (notes != null && notes.isAttachedToWindow() && !stock() && notesCustom(notes)) {
+                    int sig = notesSig(notes);
+                    if (sig != laidSig) {
+                        scheduleNotes();
                     }
                 }
             } catch (Throwable ignored) {
@@ -321,6 +338,65 @@ public final class StatusBarPlus {
         return false;
     }
 
+    /** Капсула и музыка двигают значки после раскладки. Ждём, пока размер успокоится, и ставим строки снова. */
+    private static void scheduleNotes() {
+        MAIN.removeCallbacks(RELAY);
+        MAIN.postDelayed(RELAY, 180L);
+    }
+
+    private static final Runnable RELAY = new Runnable() {
+        @Override
+        public void run() {
+            ViewGroup group = lastNotes == null ? null : lastNotes.get();
+            if (group == null || !group.isAttachedToWindow() || laying) {
+                return;
+            }
+            if (stock() || !notesCustom(group)) {
+                return;
+            }
+            int sig;
+            try {
+                sig = notesSig(group);
+            } catch (Throwable t) {
+                return;
+            }
+            if (sig != pendingSig) {
+                pendingSig = sig;
+                MAIN.postDelayed(this, 320L);
+                return;
+            }
+            if (sig == laidSig) {
+                return;
+            }
+            laying = true;
+            try {
+                layoutNotes(group);
+            } catch (Throwable ignored) {
+            } finally {
+                laying = false;
+            }
+        }
+    };
+
+    private static int notesSig(ViewGroup group) {
+        int sig = group.getWidth() / 4 * 3 + group.getHeight() / 4 * 5 + group.getChildCount() * 17;
+        boolean island = false;
+        try {
+            island = islandOpen(group);
+        } catch (Throwable ignored) {
+        }
+        sig = sig * 2 + (island ? 1 : 0);
+        int shown = 0;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getVisibility() == View.VISIBLE) {
+                shown++;
+            }
+            sig += child.getWidth() + child.getLeft() / 8;
+        }
+        return sig + shown * 13;
+    }
+
     /** Уведомления рисуются целиком. Точка остаётся только когда ряд уже некуда растить. */
     private static void layoutNotes(ViewGroup group) {
         if (stock() || !notesCustom(group)) {
@@ -332,6 +408,7 @@ public final class StatusBarPlus {
             }
             return;
         }
+        lastNotes = new java.lang.ref.WeakReference<ViewGroup>(group);
         group.setTag(0x51a71091, Boolean.TRUE);
         if (!"1".equals(flag("sb_notes_all", "1"))) {
             islandCapped = false;
@@ -380,6 +457,7 @@ public final class StatusBarPlus {
             natural = Math.max(natural, Math.max(child.getWidth(), child.getHeight()));
         }
         if (natural < dp(group, 8)) {
+            scheduleNotes();
             return;
         }
         int slot = natural;
@@ -482,6 +560,11 @@ public final class StatusBarPlus {
         }
         if (!aside.isEmpty()) {
             placeHeld(group, aside, scale);
+        }
+        try {
+            laidSig = notesSig(group);
+            pendingSig = laidSig;
+        } catch (Throwable ignored) {
         }
     }
 
@@ -872,6 +955,7 @@ public final class StatusBarPlus {
 
     static void islandSeen() {
         islandUntil = android.os.SystemClock.uptimeMillis() + 1500L;
+        scheduleNotes();
     }
 
     private static boolean islandHeard;

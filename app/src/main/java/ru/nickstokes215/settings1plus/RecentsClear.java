@@ -21,6 +21,7 @@ public final class RecentsClear {
     static final String CLEAR = "ru.nickstokes215.settings1plus.CLEAR_RECENTS";
     static final String FORGET = "ru.nickstokes215.settings1plus.FORGET_PKG";
     private static boolean armed;
+    private static Context host;
 
     private RecentsClear() {
     }
@@ -31,6 +32,7 @@ public final class RecentsClear {
             return;
         }
         armed = true;
+        host = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
         try {
             IntentFilter filter = new IntentFilter();
             filter.addAction(Intent.ACTION_BOOT_COMPLETED);
@@ -98,18 +100,146 @@ public final class RecentsClear {
         if (pkg == null || pkg.length() == 0) {
             return;
         }
-        int gone = wipeRoot(pkg) ? 1 : 0;
+        int gone = 0;
+        try {
+            gone = forgetLocal(pkg);
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: карточка local " + t.getClass().getSimpleName());
+        }
         if (gone == 0) {
             gone = forgetBinder(pkg);
         }
-        if (gone == 0) {
-            gone = forgetShell(pkg);
-        }
+        askCard(pkg);
         if (gone > 0) {
             XposedBridge.log("SettingsPlus: карточка снята " + pkg + " ×" + gone);
             return;
         }
-        XposedBridge.log("SettingsPlus: карточка осталась " + pkg);
+        XposedBridge.log("SettingsPlus: карточка жду root " + pkg);
+    }
+
+    /** Снятие прямо из системного сервера, без su. Список недавних лежит в ActivityTaskManagerService. */
+    private static int forgetLocal(String pkg) throws Throwable {
+        Class<?> local = Class.forName("com.android.server.LocalServices");
+        Class<?> atmsClass = Class.forName("com.android.server.wm.ActivityTaskManagerService");
+        Object atms = local.getMethod("getService", Class.class).invoke(null, atmsClass);
+        if (atms == null) {
+            XposedBridge.log("SettingsPlus: карточка local нет службы");
+            return 0;
+        }
+        Object recent = null;
+        Class<?> type = atms.getClass();
+        while (type != null && type != Object.class && recent == null) {
+            java.lang.reflect.Field[] fields = type.getDeclaredFields();
+            for (int i = 0; i < fields.length; i++) {
+                if (fields[i].getType().getName().contains("RecentTasks")) {
+                    fields[i].setAccessible(true);
+                    recent = fields[i].get(atms);
+                    break;
+                }
+            }
+            type = type.getSuperclass();
+        }
+        if (recent == null) {
+            XposedBridge.log("SettingsPlus: карточка local нет списка");
+            return 0;
+        }
+        java.util.ArrayList<Object> tasks = new java.util.ArrayList<Object>();
+        try {
+            Object raw = recent.getClass().getMethod("getRawTasks").invoke(recent);
+            if (raw instanceof List) {
+                tasks.addAll((List<?>) raw);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (tasks.isEmpty()) {
+            Class<?> box = recent.getClass();
+            while (box != null && box != Object.class && tasks.isEmpty()) {
+                java.lang.reflect.Field[] fields = box.getDeclaredFields();
+                for (int i = 0; i < fields.length; i++) {
+                    if (!fields[i].getName().toLowerCase(java.util.Locale.ROOT).contains("task")) {
+                        continue;
+                    }
+                    fields[i].setAccessible(true);
+                    Object raw = fields[i].get(recent);
+                    if (raw instanceof List) {
+                        tasks.addAll((List<?>) raw);
+                    }
+                }
+                box = box.getSuperclass();
+            }
+        }
+        int gone = 0;
+        for (int i = 0; i < tasks.size(); i++) {
+            Object task = tasks.get(i);
+            if (task == null || !taskHit(task, pkg)) {
+                continue;
+            }
+            boolean removed = false;
+            java.lang.reflect.Method[] methods = recent.getClass().getMethods();
+            for (int m = 0; m < methods.length; m++) {
+                if (!"remove".equals(methods[m].getName())) {
+                    continue;
+                }
+                Class<?>[] params = methods[m].getParameterTypes();
+                if (params.length == 1 && params[0].isInstance(task)) {
+                    methods[m].invoke(recent, task);
+                    removed = true;
+                    break;
+                }
+            }
+            if (!removed) {
+                int id = taskId(task);
+                if (id >= 0) {
+                    Class<?> atm = Class.forName("android.app.ActivityTaskManager");
+                    Object service = atm.getMethod("getService").invoke(null);
+                    service.getClass().getMethod("removeTask", int.class).invoke(service, Integer.valueOf(id));
+                    removed = true;
+                }
+            }
+            if (removed) {
+                gone++;
+            }
+        }
+        XposedBridge.log("SettingsPlus: карточка local всего " + tasks.size() + " снято " + gone + " " + pkg);
+        return gone;
+    }
+
+    private static boolean taskHit(Object task, String pkg) {
+        if (String.valueOf(task).contains(pkg)) {
+            return true;
+        }
+        String[] names = {"intent", "mCallingPackage", "affinity", "origActivity", "realActivity", "mOrigActivity"};
+        Class<?> type = task.getClass();
+        while (type != null && type != Object.class) {
+            for (int i = 0; i < names.length; i++) {
+                try {
+                    java.lang.reflect.Field field = type.getDeclaredField(names[i]);
+                    field.setAccessible(true);
+                    Object value = field.get(task);
+                    if (value != null && String.valueOf(value).contains(pkg)) {
+                        return true;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            type = type.getSuperclass();
+        }
+        return false;
+    }
+
+    private static void askCard(String pkg) {
+        if (host == null || pkg == null || pkg.length() == 0) {
+            return;
+        }
+        try {
+            Intent intent = new Intent("ru.nickstokes215.settings1plus.ROOT_CMD");
+            intent.setPackage("ru.nickstokes215.settings1plus");
+            intent.putExtra("kind", "card");
+            intent.putExtra("pkg", pkg);
+            intent.addFlags(0x00000020);
+            host.sendBroadcast(intent);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static boolean wipeBinder() {
@@ -138,9 +268,7 @@ public final class RecentsClear {
                     try {
                         Object raw = service.getClass().getMethod("getRecentTasks", int.class, int.class, int.class)
                                 .invoke(service, Integer.valueOf(50), Integer.valueOf(flags[f]), Integer.valueOf(users[u]));
-                        if (raw instanceof List) {
-                            tasks.addAll((List<?>) raw);
-                        }
+                        tasks.addAll(asList(raw));
                     } catch (Throwable ignored) {
                     }
                 }
@@ -164,6 +292,8 @@ public final class RecentsClear {
                 }
                 if (raw instanceof List) {
                     tasks.addAll((List<?>) raw);
+                } else {
+                    tasks.addAll(asList(raw));
                 }
             } catch (Throwable ignored) {
             }
@@ -281,6 +411,23 @@ public final class RecentsClear {
         } catch (Throwable t) {
             return "";
         }
+    }
+
+    private static java.util.List<?> asList(Object raw) {
+        if (raw instanceof List) {
+            return (List<?>) raw;
+        }
+        if (raw == null) {
+            return java.util.Collections.emptyList();
+        }
+        try {
+            Object list = raw.getClass().getMethod("getList").invoke(raw);
+            if (list instanceof List) {
+                return (List<?>) list;
+            }
+        } catch (Throwable ignored) {
+        }
+        return java.util.Collections.emptyList();
     }
 
     private static int taskId(Object task) {
@@ -483,10 +630,10 @@ public final class RecentsClear {
                 } else {
                     continue;
                 }
-                if (!(raw instanceof List)) {
+                if (!(raw instanceof List) && asList(raw).isEmpty()) {
                     continue;
                 }
-                List<?> tasks = (List<?>) raw;
+                List<?> tasks = raw instanceof List ? (List<?>) raw : asList(raw);
                 for (int t = 0; t < tasks.size(); t++) {
                     Object task = tasks.get(t);
                     if (!pkg.equals(pkgOf(task)) && !String.valueOf(task).contains(pkg)) {

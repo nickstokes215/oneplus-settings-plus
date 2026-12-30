@@ -43,6 +43,7 @@ public final class HttpsProbe extends BroadcastReceiver {
                     back.setPackage("com.android.systemui");
                     back.putExtra("bad", bad == null ? "" : bad);
                     back.putExtra("report", lastReport);
+                    back.putExtra("line", lastReport);
                     app.sendBroadcast(back);
                 } catch (Throwable ignored) {
                 } finally {

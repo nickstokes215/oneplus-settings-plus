@@ -837,6 +837,10 @@ public final class KillBack {
     private static boolean plateOn;
     private static View plate;
     private static android.view.WindowManager plateWm;
+    private static final java.util.ArrayList<View> stuck = new java.util.ArrayList<View>();
+    private static final java.util.ArrayList<View> choiceViews = new java.util.ArrayList<View>();
+    private static final Object CHOICE_LOCK = new Object();
+    private static volatile String choicePick = "";
 
     private static void registerPlate(Context ctx) {
         if (plateOn || ctx == null) {
@@ -872,55 +876,197 @@ public final class KillBack {
         android.view.WindowManager wm = plateWm;
         plate = null;
         plateWm = null;
-        if (view == null || wm == null) {
-            return;
+        if (view != null && wm != null) {
+            try {
+                wm.removeView(view);
+            } catch (Throwable ignored) {
+            }
         }
-        try {
-            wm.removeView(view);
-        } catch (Throwable ignored) {
+        for (int i = stuck.size() - 1; i >= 0; i--) {
+            View extra = stuck.get(i);
+            try {
+                if (extra.getParent() instanceof android.view.ViewGroup) {
+                    ((android.view.ViewGroup) extra.getParent()).removeView(extra);
+                }
+            } catch (Throwable ignored) {
+            }
         }
+        stuck.clear();
     }
 
+    /** Надпись на каждом включённом экране: и на крышке, и на внутреннем. */
     private static boolean showWindow(Context ctx, String text, int displayId) {
         if (ctx == null || text == null || text.length() == 0) {
             return false;
         }
-        Context shown = ctx;
+        hidePlate();
+        java.util.HashSet<Integer> painted = paintDisplays(ctx, text);
+        boolean wm = addWindows(ctx, text, painted);
+        if (!painted.isEmpty() || wm) {
+            return true;
+        }
+        return false;
+    }
+
+    private static java.util.HashSet<Integer> paintDisplays(Context ctx, String text) {
+        java.util.HashSet<Integer> ids = new java.util.HashSet<Integer>();
+        try {
+            Class<?> global = Class.forName("android.view.WindowManagerGlobal");
+            Object inst = global.getMethod("getInstance").invoke(null);
+            java.lang.reflect.Field field = global.getDeclaredField("mViews");
+            field.setAccessible(true);
+            Object raw = field.get(inst);
+            if (!(raw instanceof List)) {
+                return ids;
+            }
+            java.util.HashMap<Integer, android.view.ViewGroup> best =
+                    new java.util.HashMap<Integer, android.view.ViewGroup>();
+            java.util.HashMap<Integer, Integer> area = new java.util.HashMap<Integer, Integer>();
+            List<?> views = (List<?>) raw;
+            for (int i = 0; i < views.size(); i++) {
+                Object item = views.get(i);
+                if (!(item instanceof android.view.ViewGroup)) {
+                    continue;
+                }
+                android.view.ViewGroup group = (android.view.ViewGroup) item;
+                if (!group.isShown() || group.getWindowToken() == null) {
+                    continue;
+                }
+                int w = group.getWidth();
+                int h = group.getHeight();
+                if (w < 200 || h < 200) {
+                    continue;
+                }
+                int id = 0;
+                try {
+                    if (group.getDisplay() != null) {
+                        id = group.getDisplay().getDisplayId();
+                    }
+                } catch (Throwable ignored) {
+                }
+                int space = w * h;
+                Integer prev = area.get(Integer.valueOf(id));
+                if (prev == null || space > prev.intValue()) {
+                    area.put(Integer.valueOf(id), Integer.valueOf(space));
+                    best.put(Integer.valueOf(id), group);
+                }
+            }
+            java.util.Iterator<Integer> it = best.keySet().iterator();
+            while (it.hasNext()) {
+                Integer id = it.next();
+                if (stickOn(best.get(id), text, id.intValue())) {
+                    ids.add(id);
+                }
+            }
+            if (!ids.isEmpty()) {
+                XposedBridge.log(TAG + " надпись экранов " + ids.size() + " id=" + ids);
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " надпись экраны " + t.getClass().getSimpleName());
+        }
+        return ids;
+    }
+
+    private static boolean stickOn(final android.view.ViewGroup parent, String text, int displayId) {
+        if (parent == null) {
+            return false;
+        }
+        try {
+            parent.setClipChildren(false);
+            parent.setClipToPadding(false);
+            final android.widget.TextView view = bubble(parent.getContext(), text);
+            parent.addView(view, new android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+            stuck.add(view);
+            view.bringToFront();
+            view.post(new Runnable() {
+                @Override
+                public void run() {
+                    float density = parent.getResources().getDisplayMetrics().density;
+                    int width = Math.max(parent.getWidth(), 1);
+                    int height = Math.max(parent.getHeight(), 1);
+                    float y = height - view.getHeight() - plateOffset(density);
+                    if ("top".equals(LiveFlag.get("plate_at", "bottom"))) {
+                        y = plateOffset(density);
+                    } else if ("mid".equals(LiveFlag.get("plate_at", "bottom"))) {
+                        y = (height - view.getHeight()) / 2f;
+                    }
+                    if (y < 0f) {
+                        y = 0f;
+                    }
+                    view.setTranslationX((width - view.getWidth()) / 2f);
+                    view.setTranslationY(y);
+                }
+            });
+            final int hold = plateMs();
+            view.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (!stuck.contains(view)) {
+                        return;
+                    }
+                    stuck.remove(view);
+                    try {
+                        parent.removeView(view);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }, hold);
+            XposedBridge.log(TAG + " надпись вклеена экран=" + displayId);
+            return true;
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " надпись вклейка " + displayId + " " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private static boolean addWindows(Context ctx, String text, java.util.HashSet<Integer> skip) {
+        boolean any = false;
         try {
             android.hardware.display.DisplayManager manager =
                     (android.hardware.display.DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
-            Display picked = null;
-            if (manager != null && displayId >= 0) {
-                Display asked = manager.getDisplay(displayId);
-                if (asked != null && asked.getState() == Display.STATE_ON) {
-                    picked = asked;
+            if (manager == null) {
+                return false;
+            }
+            Display[] all = manager.getDisplays();
+            if (all == null) {
+                return false;
+            }
+            for (int i = 0; i < all.length; i++) {
+                Display display = all[i];
+                if (display == null || display.getState() != Display.STATE_ON) {
+                    continue;
+                }
+                if (skip != null && skip.contains(Integer.valueOf(display.getDisplayId()))) {
+                    continue;
+                }
+                if (addWindow(ctx, text, display)) {
+                    any = true;
                 }
             }
-            if (picked == null && manager != null) {
-                Display[] all = manager.getDisplays();
-                if (all != null) {
-                    for (int i = 0; i < all.length; i++) {
-                        if (all[i] != null && all[i].getState() == Display.STATE_ON) {
-                            picked = all[i];
-                            break;
-                        }
-                    }
-                }
-            }
-            if (picked != null) {
-                shown = ctx.createDisplayContext(picked);
-                if (android.os.Build.VERSION.SDK_INT >= 30) {
-                    shown = shown.createWindowContext(2020, null);
-                }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + " надпись окна " + t.getClass().getSimpleName());
+        }
+        return any;
+    }
+
+    private static boolean addWindow(Context ctx, String text, Display display) {
+        Context shown = ctx;
+        try {
+            shown = ctx.createDisplayContext(display);
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                shown = shown.createWindowContext(display, 2020, null);
+            } else if (android.os.Build.VERSION.SDK_INT >= 30) {
+                shown = shown.createWindowContext(2020, null);
             }
         } catch (Throwable ignored) {
         }
-        hidePlate();
         android.view.WindowManager wm = (android.view.WindowManager) shown.getSystemService(Context.WINDOW_SERVICE);
         if (wm == null) {
             return false;
         }
-        int[] types = {2020, 2010, 2038, 2006, 2003, 2024, 2005};
+        int[] types = {2020, 2010, 2038, 2006, 2003};
         float density = shown.getResources().getDisplayMetrics().density;
         for (int i = 0; i < types.length; i++) {
             final android.widget.TextView view = bubble(shown, text);
@@ -944,22 +1090,222 @@ public final class KillBack {
                 wm.addView(view, lp);
                 plate = view;
                 plateWm = wm;
+                final android.view.WindowManager closer = wm;
                 int hold = plateMs();
                 view.postDelayed(new Runnable() {
                     @Override
                     public void run() {
                         if (plate == view) {
                             hidePlate();
+                        } else {
+                            try {
+                                closer.removeView(view);
+                            } catch (Throwable ignored) {
+                            }
                         }
                     }
                 }, hold);
-                XposedBridge.log(TAG + " надпись тип " + types[i] + " экран=" + displayId);
+                XposedBridge.log(TAG + " надпись тип " + types[i] + " экран=" + display.getDisplayId());
                 return true;
             } catch (Throwable t) {
-                XposedBridge.log(TAG + " тип " + types[i] + " " + t.getClass().getSimpleName());
+                XposedBridge.log(TAG + " тип " + types[i] + " экран=" + display.getDisplayId()
+                        + " " + t.getClass().getSimpleName());
             }
         }
         return false;
+    }
+
+    /** Две кнопки, когда запасной VPN тоже не достучался. Вызывать не с главного потока. */
+    public static String offer(Context ctx, String text) {
+        choicePick = "";
+        final Context host = ctx;
+        final String line = text == null ? "" : text;
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                showChoice(host, line);
+            }
+        });
+        long until = android.os.SystemClock.uptimeMillis() + 60000L;
+        synchronized (CHOICE_LOCK) {
+            while (choicePick.length() == 0 && android.os.SystemClock.uptimeMillis() < until) {
+                try {
+                    CHOICE_LOCK.wait(300L);
+                } catch (InterruptedException ignored) {
+                    break;
+                }
+            }
+        }
+        final String pick = choicePick;
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                hideChoice();
+            }
+        });
+        return pick;
+    }
+
+    private static void pick(String value) {
+        choicePick = value == null ? "" : value;
+        synchronized (CHOICE_LOCK) {
+            CHOICE_LOCK.notifyAll();
+        }
+    }
+
+    private static void hideChoice() {
+        for (int i = choiceViews.size() - 1; i >= 0; i--) {
+            View view = choiceViews.get(i);
+            try {
+                if (view.getParent() instanceof android.view.ViewGroup) {
+                    ((android.view.ViewGroup) view.getParent()).removeView(view);
+                } else if (view.getParent() instanceof android.view.WindowManager) {
+                    ((android.view.WindowManager) view.getParent()).removeView(view);
+                }
+            } catch (Throwable ignored) {
+            }
+            try {
+                android.view.WindowManager wm = (android.view.WindowManager)
+                        view.getContext().getSystemService(Context.WINDOW_SERVICE);
+                if (wm != null && view.isAttachedToWindow()) {
+                    wm.removeView(view);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        choiceViews.clear();
+    }
+
+    private static void showChoice(Context ctx, String text) {
+        hideChoice();
+        if (ctx == null) {
+            pick("later");
+            return;
+        }
+        boolean shown = false;
+        try {
+            android.hardware.display.DisplayManager manager =
+                    (android.hardware.display.DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
+            Display[] all = manager == null ? null : manager.getDisplays();
+            if (all != null) {
+                for (int i = 0; i < all.length; i++) {
+                    if (all[i] != null && all[i].getState() == Display.STATE_ON && addChoice(ctx, text, all[i])) {
+                        shown = true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!shown) {
+            pick("later");
+        }
+    }
+
+    private static boolean addChoice(Context ctx, String text, Display display) {
+        Context shown = ctx;
+        try {
+            shown = ctx.createDisplayContext(display);
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                shown = shown.createWindowContext(display, 2038, null);
+            }
+        } catch (Throwable ignored) {
+        }
+        android.view.WindowManager wm = (android.view.WindowManager) shown.getSystemService(Context.WINDOW_SERVICE);
+        if (wm == null) {
+            return false;
+        }
+        float density = shown.getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout box = new android.widget.LinearLayout(shown);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(Math.round(16f * density), Math.round(14f * density),
+                Math.round(16f * density), Math.round(12f * density));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        int[] ink = plateInk();
+        bg.setColor(ink[0]);
+        bg.setCornerRadius(20f * density);
+        bg.setStroke(Math.max(1, Math.round(density)), ink[2]);
+        box.setBackground(bg);
+        android.widget.TextView title = new android.widget.TextView(shown);
+        title.setText(text);
+        title.setTextColor(ink[1]);
+        title.setTextSize(15);
+        title.setGravity(android.view.Gravity.CENTER);
+        box.addView(title);
+        android.widget.LinearLayout row = new android.widget.LinearLayout(shown);
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        android.widget.Button later = choiceButton(shown, "Попытаться позже", ink);
+        android.widget.Button open = choiceButton(shown, "Всё равно открыть", ink);
+        later.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override
+            public void onClick(android.view.View v) {
+                pick("later");
+            }
+        });
+        open.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override
+            public void onClick(android.view.View v) {
+                pick("open");
+            }
+        });
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.topMargin = Math.round(10f * density);
+        android.widget.LinearLayout.LayoutParams gap = new android.widget.LinearLayout.LayoutParams(
+                0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        gap.topMargin = lp.topMargin;
+        gap.leftMargin = Math.round(8f * density);
+        row.addView(later, lp);
+        row.addView(open, gap);
+        box.addView(row);
+        int[] types = {2038, 2020, 2010, 2003};
+        for (int i = 0; i < types.length; i++) {
+            try {
+                android.view.WindowManager.LayoutParams params = new android.view.WindowManager.LayoutParams(
+                        Math.round(320f * density),
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        types[i],
+                        android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                                | android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
+                        android.graphics.PixelFormat.TRANSLUCENT);
+                params.gravity = android.view.Gravity.CENTER;
+                params.setTitle("s1p-choice");
+                try {
+                    params.getClass().getMethod("setTrustedOverlay").invoke(params);
+                } catch (Throwable ignored) {
+                }
+                wm.addView(box, params);
+                choiceViews.add(box);
+                XposedBridge.log(TAG + " выбор тип " + types[i] + " экран=" + display.getDisplayId());
+                return true;
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
+    }
+
+    private static android.widget.Button choiceButton(Context ctx, String text, int[] ink) {
+        android.widget.Button button = new android.widget.Button(ctx);
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setTextColor(ink[1]);
+        button.setTextSize(13);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(0);
+        button.setMinimumHeight(Math.round(48f * ctx.getResources().getDisplayMetrics().density));
+        button.setSingleLine(false);
+        button.setMaxLines(2);
+        button.setGravity(android.view.Gravity.CENTER);
+        try {
+            button.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        } catch (Throwable ignored) {
+        }
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0x33FFFFFF);
+        bg.setCornerRadius(16f * ctx.getResources().getDisplayMetrics().density);
+        button.setBackground(bg);
+        return button;
     }
 
     private static boolean stickLargest(Context ctx, String text) {
@@ -1311,10 +1657,23 @@ public final class KillBack {
                 raw = de.robv.android.xposed.XposedHelpers.callMethod(atm, "getRecentTasks", Integer.valueOf(40), Integer.valueOf(0), Integer.valueOf(user));
             } catch (Throwable ignored) {
             }
-            if (!(raw instanceof List)) {
+            if (raw == null) {
                 return;
             }
-            List<?> tasks = (List<?>) raw;
+            List<?> tasks;
+            if (raw instanceof List) {
+                tasks = (List<?>) raw;
+            } else {
+                try {
+                    Object list = raw.getClass().getMethod("getList").invoke(raw);
+                    if (!(list instanceof List)) {
+                        return;
+                    }
+                    tasks = (List<?>) list;
+                } catch (Throwable t) {
+                    return;
+                }
+            }
             for (int i = 0; i < tasks.size(); i++) {
                 Object task = tasks.get(i);
                 if (!pkg.equals(componentPackage(task))) {
