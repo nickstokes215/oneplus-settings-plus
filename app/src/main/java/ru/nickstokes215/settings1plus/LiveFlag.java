@@ -10,6 +10,14 @@ final class LiveFlag {
     }
 
     static String get(String key, String fallback) {
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            Object app = thread.getMethod("currentApplication").invoke(null);
+            if (app instanceof android.content.Context) {
+                PrefsBus.pull((android.content.Context) app);
+            }
+        } catch (Throwable ignored) {
+        }
         String live = PrefsBus.peek(key);
         if (live != null && live.length() > 0) {
             return live;
@@ -30,18 +38,6 @@ final class LiveFlag {
                     .invoke(xprefs, key, null);
             if (value instanceof String && ((String) value).length() > 0) {
                 return (String) value;
-            }
-        } catch (Throwable ignored) {
-        }
-        try {
-            Class<?> thread = Class.forName("android.app.ActivityThread");
-            Object app = thread.getMethod("currentApplication").invoke(null);
-            if (app instanceof android.content.Context) {
-                PrefsBus.pull((android.content.Context) app);
-                String again = PrefsBus.peek(key);
-                if (again != null && again.length() > 0) {
-                    return again;
-                }
             }
         } catch (Throwable ignored) {
         }

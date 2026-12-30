@@ -188,19 +188,6 @@ public final class RootCmd extends BroadcastReceiver {
             @Override
             public void run() {
                 try {
-                    Context shown = app;
-                    if (screen >= 0) {
-                        android.hardware.display.DisplayManager manager = (android.hardware.display.DisplayManager)
-                                app.getSystemService(Context.DISPLAY_SERVICE);
-                        android.view.Display panel = manager == null ? null : manager.getDisplay(screen);
-                        if (panel != null) {
-                            shown = app.createDisplayContext(panel);
-                        }
-                    }
-                    android.widget.Toast.makeText(shown, text, android.widget.Toast.LENGTH_SHORT).show();
-                } catch (Throwable ignored) {
-                }
-                try {
                     android.app.NotificationManager nm = (android.app.NotificationManager)
                             app.getSystemService(Context.NOTIFICATION_SERVICE);
                     if (nm != null) {
@@ -220,10 +207,6 @@ public final class RootCmd extends BroadcastReceiver {
                             .build();
                     nm.notify(0x51a710, note);
                     }
-                } catch (Throwable ignored) {
-                }
-                try {
-                    KillBack.say(app, text);
                 } catch (Throwable ignored) {
                 }
             }

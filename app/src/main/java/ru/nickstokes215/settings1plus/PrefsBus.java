@@ -70,7 +70,7 @@ public final class PrefsBus {
             return;
         }
         long now = android.os.SystemClock.uptimeMillis();
-        if (now - pulledAt < 2000L) {
+        if (now - pulledAt < 800L) {
             return;
         }
         pulledAt = now;

@@ -267,7 +267,7 @@ public final class KillBack {
             if (backSignal(param, className, method)) {
                 int display = displayOf(param);
                 XposedBridge.log(TAG + " displayId=" + display + " хук=" + className + "." + method + " пакет=ещё не выбран");
-                requestKill(contextOf(param), display, className + "." + method, true);
+                noteLong(contextOf(param), display, className + "." + method);
             }
         } catch (Throwable t) {
             XposedBridge.log(TAG + " сбой " + className + "." + method + " " + t.getClass().getSimpleName());
@@ -355,7 +355,7 @@ public final class KillBack {
             }
             int display = displayOfView(view);
             XposedBridge.log(TAG + " displayId=" + display + " хук=" + view.getClass().getName() + ".performLongClick пакет=ещё не выбран");
-            requestKill(view.getContext(), display, view.getClass().getName() + ".performLongClick", true);
+            noteLong(view.getContext(), display, view.getClass().getName() + ".performLongClick");
         } catch (Throwable t) {
             XposedBridge.log(TAG + " долгое " + t.getClass().getSimpleName());
         }
@@ -531,27 +531,49 @@ public final class KillBack {
         return blob.contains("back") && (blob.contains("long") || blob.contains("press"));
     }
 
+    private static long downAt;
+
     private static void arm(int displayId, String hook) {
         if (!on()) {
             return;
         }
+        long now = SystemClock.uptimeMillis();
+        if (downAt == 0L) {
+            downAt = now;
+        }
         final int mine = ++token;
         pendingDisplay = displayId;
         pendingHook = hook;
-        final int delay = holdMs();
+        final int total = holdMs();
+        int wait = total - (int) (now - downAt);
+        if (wait < 0) {
+            wait = 0;
+        }
+        XposedBridge.log(TAG + " жду " + wait + " мс, порог " + total);
+        final int delay = wait;
         MAIN.postDelayed(new Runnable() {
             @Override
             public void run() {
                 if (mine != token) {
                     return;
                 }
+                downAt = 0L;
                 requestKill(anyContext(), pendingDisplay, pendingHook, true);
             }
         }, delay);
     }
 
+    private static void noteLong(Context ctx, int display, String hook) {
+        if (!on() || downAt != 0L) {
+            return;
+        }
+        downAt = SystemClock.uptimeMillis() - 400L;
+        arm(display, hook);
+    }
+
     private static void disarm() {
         token++;
+        downAt = 0L;
     }
 
     private static void requestKill(Context ctx, int displayId, String hook, boolean relay) {
@@ -570,18 +592,25 @@ public final class KillBack {
             String pkg = ctx == null ? "" : topPackage(ctx, displayId);
             if (pkg.length() > 0 && shielded(ctx, pkg)) {
                 XposedBridge.log(TAG + " пакет=" + pkg + " в белом списке, не закрываю");
+                if (toastHere(ctx)) {
+                    say(ctx, "«" + labelOf(ctx, pkg) + "» в белом списке, не закрываю.");
+                }
                 return;
             }
             XposedBridge.log(TAG + " displayId=" + displayId + " хук=" + hook + " пакет="
                     + (pkg.length() == 0 ? "узнает модуль" : pkg));
             lastKill = now;
-            if (pkg.length() > 0) {
-                say(ctx, "Приложение " + labelOf(ctx, pkg) + " закрыто.");
-                dropCard(ctx, pkg);
-            } else {
-                say(ctx, "Приложение закрыто.");
+            if (toastHere(ctx)) {
+                if (pkg.length() > 0) {
+                    say(ctx, "Приложение " + labelOf(ctx, pkg) + " закрыто.");
+                } else {
+                    say(ctx, "Приложение закрыто.");
+                }
             }
             stopLater(ctx, displayId, pkg);
+            if (pkg.length() > 0) {
+                dropCard(ctx, pkg);
+            }
         } catch (Throwable t) {
             XposedBridge.log(TAG + " закрытие " + t.getClass().getSimpleName() + " " + t.getMessage());
         }
@@ -635,7 +664,17 @@ public final class KillBack {
         }
     }
 
-    /** Надпись на уже открытом окне этого процесса. Чужой приёмник на Android 14+ не встаёт. */
+    private static boolean toastHere(Context ctx) {
+        if (ctx == null) {
+            return false;
+        }
+        try {
+            return !"android".equals(ctx.getPackageName());
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
     public static void say(Context ctx, String text) {
         if (ctx == null || text == null || text.length() == 0) {
             return;
@@ -645,11 +684,10 @@ public final class KillBack {
         MAIN.post(new Runnable() {
             @Override
             public void run() {
-                if (!paint(host, line)) {
-                    try {
-                        Toast.makeText(host, line, Toast.LENGTH_LONG).show();
-                    } catch (Throwable ignored) {
-                    }
+                try {
+                    Toast.makeText(host, line, Toast.LENGTH_LONG).show();
+                } catch (Throwable t) {
+                    XposedBridge.log(TAG + " тост " + t.getClass().getSimpleName());
                 }
             }
         });
