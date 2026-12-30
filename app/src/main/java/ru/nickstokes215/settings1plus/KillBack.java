@@ -100,6 +100,7 @@ public final class KillBack {
             public void run() {
                 listen(systemContext);
                 hear(systemContext);
+                RecentsClear.install(systemContext);
             }
         });
         XposedBridge.log(TAG + " системный сервер слушает клавишу, контекст="
@@ -622,6 +623,14 @@ public final class KillBack {
             stopLater(ctx, displayId, pkg);
             if (pkg.length() > 0) {
                 dropCard(ctx, pkg);
+                try {
+                    Intent forget = new Intent(RecentsClear.FORGET);
+                    forget.setPackage("android");
+                    forget.putExtra("pkg", pkg);
+                    forget.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+                    ctx.sendBroadcast(forget);
+                } catch (Throwable ignored) {
+                }
             }
         } catch (Throwable t) {
             XposedBridge.log(TAG + " закрытие " + t.getClass().getSimpleName() + " " + t.getMessage());
@@ -697,10 +706,16 @@ public final class KillBack {
         MAIN.post(new Runnable() {
             @Override
             public void run() {
-                if (stickLargest(host, line)) {
-                    return;
+                boolean systemUi = false;
+                try {
+                    String pkg = host.getPackageName();
+                    systemUi = pkg != null && pkg.contains("systemui");
+                } catch (Throwable ignored) {
                 }
-                if (showWindow(host, line)) {
+                if (systemUi) {
+                    if (!showWindow(host, line)) {
+                        XposedBridge.log(TAG + " надпись не встала");
+                    }
                     return;
                 }
                 try {
@@ -773,7 +788,7 @@ public final class KillBack {
         if (wm == null) {
             return false;
         }
-        int[] types = {2005, 2020, 2010, 2038};
+        int[] types = {2020, 2010, 2038, 2006, 2003, 2024, 2005};
         float density = ctx.getResources().getDisplayMetrics().density;
         for (int i = 0; i < types.length; i++) {
             final android.widget.TextView view = bubble(ctx, text);
@@ -784,11 +799,16 @@ public final class KillBack {
                         types[i],
                         android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                                 | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                                | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                                | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                                | android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
                         android.graphics.PixelFormat.TRANSLUCENT);
                 lp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL;
-                lp.y = Math.round(96f * density);
+                lp.y = Math.round(128f * density);
                 lp.setTitle("s1p-toast");
+                try {
+                    lp.getClass().getMethod("setTrustedOverlay").invoke(lp);
+                } catch (Throwable ignored) {
+                }
                 wm.addView(view, lp);
                 plate = view;
                 plateWm = wm;

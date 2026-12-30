@@ -17,7 +17,7 @@ public final class ModuleOrderActivity extends Activity {
 
     private static final String KEY = "module_card_order";
     private static final String[] IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "killback", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "theme", "launcher", "diag", "order"
     };
 
     private ScrollView scroll;
@@ -309,6 +309,12 @@ public final class ModuleOrderActivity extends Activity {
         if (raw.length() > 0 && raw.indexOf("killback") < 0) {
             placeAfter(order, "nav", "killback");
         }
+        if (raw.length() > 0 && raw.indexOf("recents") < 0) {
+            placeAfter(order, "killback", "recents");
+        }
+        if (raw.length() > 0 && raw.indexOf("diag") < 0) {
+            placeAfter(order, "order", "diag");
+        }
         if (raw.length() > 0 && raw.indexOf("lock") < 0) {
             placeAfter(order, "nav", "lock");
         }
@@ -354,6 +360,8 @@ public final class ModuleOrderActivity extends Activity {
         if ("status".equals(id)) return "Статус-бар";
         if ("nav".equals(id)) return "Кнопки навигации";
         if ("killback".equals(id)) return "Закрытие кнопкой «Назад»";
+        if ("recents".equals(id)) return "Недавние";
+        if ("diag".equals(id)) return "Диагностика";
         if ("lock".equals(id)) return "Экран блокировки";
         if ("shade".equals(id)) return "Дата в шторке";
         if ("cast".equals(id)) return "Трансляция экрана";

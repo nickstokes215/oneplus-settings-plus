@@ -131,25 +131,22 @@ public final class RootCmd extends BroadcastReceiver {
         String recents = capture("dumpsys activity recents 2>/dev/null | head -n 240\nexit\n");
         java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<String>();
         String[] lines = recents.split("\n");
-        String lastId = "";
-        java.util.regex.Pattern idPattern = java.util.regex.Pattern.compile("#(\\d+)");
+        java.util.regex.Pattern taskPattern = java.util.regex.Pattern.compile("Task\\{[^#]*#(\\d+)");
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
-            java.util.regex.Matcher idMatch = idPattern.matcher(line);
-            java.util.regex.Matcher taskMatch = java.util.regex.Pattern.compile("taskId=(\\d+)").matcher(line);
-            if (taskMatch.find()) {
-                lastId = taskMatch.group(1);
-            } else if (idMatch.find() && (line.contains("Task") || line.contains("Recent"))) {
-                lastId = idMatch.group(1);
+            if (!line.contains(pkg)) {
+                continue;
             }
-            if (lastId.length() > 0 && line.contains(pkg)) {
-                ids.add(lastId);
+            java.util.regex.Matcher taskMatch = taskPattern.matcher(line);
+            if (taskMatch.find()) {
+                ids.add(taskMatch.group(1));
             }
         }
+        String safe = clean(pkg);
         StringBuilder script = new StringBuilder();
         script.append("for id in $(dumpsys activity recents 2>/dev/null | grep -F '")
-                .append(pkg)
-                .append("' | grep -oE '#[0-9]+|taskId=[0-9]+' | grep -oE '[0-9]+' | sort -u); do\n");
+                .append(safe)
+                .append("' | sed -n 's/.*Task{[^#]*#\\([0-9][0-9]*\\).*/\\1/p' | sort -u); do\n");
         script.append("am task remove \"$id\"\n");
         script.append("cmd activity remove-task \"$id\"\n");
         script.append("done\n");
@@ -159,7 +156,7 @@ public final class RootCmd extends BroadcastReceiver {
             script.append("am task remove ").append(id).append("\n");
             script.append("cmd activity remove-task ").append(id).append("\n");
         }
-        script.append("am force-stop ").append(pkg).append("\n");
+        script.append("am force-stop ").append(safe).append("\n");
         it = ids.iterator();
         while (it.hasNext()) {
             String id = it.next();

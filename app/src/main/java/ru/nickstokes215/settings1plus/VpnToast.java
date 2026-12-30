@@ -50,6 +50,7 @@ public final class VpnToast {
         if (mask && waiting.length() > 0 && vpnOn(ctx)) {
             String back = waiting;
             waiting = "";
+            say(ctx, "VPN включён. Снова открываю «" + label(ctx, back) + "».");
             ask(ctx, "", back);
             return;
         }
@@ -85,10 +86,29 @@ public final class VpnToast {
         if (text.length() == 0) {
             text = DEFAULT;
         }
+        say(ctx, text);
+    }
+
+    private static void say(Context ctx, String text) {
         try {
-            KillBack.say(ctx.getApplicationContext(), text);
+            KillBack.say(ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx, text);
         } catch (Throwable ignored) {
         }
+    }
+
+    private static String label(Context ctx, String pkg) {
+        if (pkg == null || pkg.length() == 0) {
+            return "";
+        }
+        try {
+            android.content.pm.PackageManager pm = ctx.getPackageManager();
+            CharSequence name = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+            if (name != null && name.toString().trim().length() > 0) {
+                return name.toString();
+            }
+        } catch (Throwable ignored) {
+        }
+        return pkg;
     }
 
     private static void ask(Context ctx, String kill, String open) {
@@ -124,8 +144,9 @@ public final class VpnToast {
                 RootCmd.run(script.toString());
             }
         }, "s1p-vpn").start();
-        if (host == null) {
-            return;
+        if (host != null && stop.length() > 0) {
+            say(host, "«" + label(host, stop) + "» закрыто: VPN не включён. Открываю «"
+                    + label(host, start) + "».");
         }
     }
 

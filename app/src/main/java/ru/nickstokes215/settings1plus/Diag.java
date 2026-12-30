@@ -1,0 +1,217 @@
+package ru.nickstokes215.settings1plus;
+
+import android.content.ContentResolver;
+import android.content.Context;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Environment;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+
+/**
+ * Журнал модуля. Строки из чужих процессов приходят в это приложение,
+ * а при тумблере ещё дописываются в /sdcard/Download/Settings1+.log.
+ */
+public final class Diag {
+
+    static final String KEY_FILE = "diag_file";
+    private static final Uri URI = Uri.parse("content://ru.nickstokes215.settings1plus.prefs");
+    private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
+    private static boolean hooked;
+
+    private Diag() {
+    }
+
+    /** Снимает копию каждой строки SettingsPlus. Вызывать только из хука модуля. */
+    public static void install() {
+        if (hooked) {
+            return;
+        }
+        hooked = true;
+        try {
+            XposedBridge.hookAllMethods(XposedBridge.class, "log", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (Boolean.TRUE.equals(BUSY.get()) || param.args == null || param.args.length == 0) {
+                        return;
+                    }
+                    if (!(param.args[0] instanceof String)) {
+                        return;
+                    }
+                    String line = (String) param.args[0];
+                    if (line == null || line.indexOf("SettingsPlus") < 0) {
+                        return;
+                    }
+                    BUSY.set(Boolean.TRUE);
+                    try {
+                        ship(line);
+                    } finally {
+                        BUSY.set(Boolean.FALSE);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void ship(String line) {
+        Context ctx = app();
+        if (ctx == null) {
+            return;
+        }
+        Bundle extra = new Bundle();
+        extra.putString("line", line);
+        try {
+            ContentResolver resolver = ctx.getContentResolver();
+            if (resolver != null && resolver.call(URI, "diag", null, extra) != null) {
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
+        if ("1".equals(LiveFlag.get(KEY_FILE, "0"))) {
+            append(downloadFile(), line);
+        }
+    }
+
+    static Bundle accept(Context ctx, Bundle extras) {
+        if (ctx == null || extras == null) {
+            return null;
+        }
+        String line = extras.getString("line");
+        if (line == null || line.length() == 0) {
+            return null;
+        }
+        if (line.length() > 4000) {
+            line = line.substring(0, 4000);
+        }
+        append(new File(ctx.getFilesDir(), "diag.log"), line);
+        if ("1".equals(ctx.getSharedPreferences(TargetStore.PREF, Context.MODE_PRIVATE)
+                .getString(KEY_FILE, "0"))) {
+            append(downloadFile(), line);
+        }
+        return new Bundle();
+    }
+
+    public static String read(Context ctx) {
+        String inner = readFile(ctx == null ? null : new File(ctx.getFilesDir(), "diag.log"));
+        String outer = readFile(downloadFile());
+        if (outer.length() > inner.length()) {
+            return outer;
+        }
+        return inner;
+    }
+
+    public static void clear(Context ctx) {
+        wipe(ctx == null ? null : new File(ctx.getFilesDir(), "diag.log"));
+        wipe(downloadFile());
+        File old = new File(downloadFile().getParentFile(), "Settings1+.old.log");
+        wipe(old);
+    }
+
+    private static Context app() {
+        try {
+            Object value = Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
+            if (value instanceof Context) {
+                return (Context) value;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    static File downloadFile() {
+        File dir;
+        try {
+            dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        } catch (Throwable t) {
+            dir = new File("/sdcard/Download");
+        }
+        if (dir == null) {
+            dir = new File("/sdcard/Download");
+        }
+        return new File(dir, "Settings1+.log");
+    }
+
+    private static void append(File file, String line) {
+        if (file == null || line == null) {
+            return;
+        }
+        synchronized (Diag.class) {
+            try {
+                File parent = file.getParentFile();
+                if (parent != null && !parent.exists()) {
+                    parent.mkdirs();
+                }
+                rotate(file);
+                FileOutputStream out = new FileOutputStream(file, true);
+                out.write(line.getBytes(StandardCharsets.UTF_8));
+                if (!line.endsWith("\n")) {
+                    out.write('\n');
+                }
+                out.close();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** Хвост остаётся. Начало уходит в соседний файл, текущий не затирается на каждой строке. */
+    private static void rotate(File file) throws Exception {
+        if (!file.exists() || file.length() < 2_000_000L) {
+            return;
+        }
+        File old = new File(file.getParentFile(), file.getName().endsWith(".log")
+                ? file.getName().replace(".log", ".old.log") : file.getName() + ".old");
+        if (old.exists()) {
+            old.delete();
+        }
+        file.renameTo(old);
+    }
+
+    private static String readFile(File file) {
+        if (file == null || !file.exists()) {
+            return "";
+        }
+        try {
+            long size = file.length();
+            int take = (int) Math.min(size, 120_000L);
+            FileInputStream in = new FileInputStream(file);
+            if (size > take) {
+                in.skip(size - take);
+            }
+            byte[] buf = new byte[take];
+            int got = 0;
+            while (got < take) {
+                int n = in.read(buf, got, take - got);
+                if (n < 0) {
+                    break;
+                }
+                got += n;
+            }
+            in.close();
+            String text = new String(buf, 0, got, StandardCharsets.UTF_8);
+            int cut = text.indexOf('\n');
+            if (size > take && cut >= 0 && cut < text.length() - 1) {
+                text = text.substring(cut + 1);
+            }
+            return text;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static void wipe(File file) {
+        if (file == null || !file.exists()) {
+            return;
+        }
+        try {
+            file.delete();
+        } catch (Throwable ignored) {
+        }
+    }
+}

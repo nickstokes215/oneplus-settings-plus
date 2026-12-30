@@ -28,6 +28,14 @@ public class PrefsProvider extends ContentProvider {
         if ("run_cmd".equals(method)) {
             return RestartWork.runCommand(this, arg);
         }
+        if ("diag".equals(method)) {
+            return Diag.accept(getContext(), extras);
+        }
+        if ("diag_read".equals(method) && getContext() != null) {
+            Bundle out = new Bundle();
+            out.putString("text", Diag.read(getContext()));
+            return out;
+        }
         if ("put".equals(method) && arg != null && extras != null && getContext() != null
                 && arg.startsWith("air_") && arg.length() < 24) {
             String value = extras.getString("value");

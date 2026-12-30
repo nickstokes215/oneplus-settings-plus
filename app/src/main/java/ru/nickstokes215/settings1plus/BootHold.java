@@ -22,6 +22,10 @@ public final class BootHold extends BroadcastReceiver {
                 } catch (InterruptedException ignored) {
                 }
                 DevHold.applyBoot(app);
+                if ("1".equals(app.getSharedPreferences(TargetStore.PREF, Context.MODE_PRIVATE)
+                        .getString(RecentsClear.KEY, "0"))) {
+                    RecentsClear.wipeFromApp(app);
+                }
             } finally {
                 pending.finish();
             }

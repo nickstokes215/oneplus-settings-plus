@@ -610,7 +610,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "killback", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "theme", "launcher", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "theme", "launcher", "diag", "order"
     };
 
     private String moduleName(String id) {
@@ -633,6 +633,8 @@ public class SettingsActivity extends Activity {
         if ("status".equals(id)) return "Статус-бар";
         if ("nav".equals(id)) return "Кнопки навигации";
         if ("killback".equals(id)) return "Закрытие кнопкой «Назад»";
+        if ("recents".equals(id)) return "Недавние";
+        if ("diag".equals(id)) return "Диагностика";
         if ("lock".equals(id)) return "Экран блокировки";
         if ("shade".equals(id)) return "Дата в шторке";
         if ("cast".equals(id)) return "Трансляция экрана";
@@ -719,6 +721,12 @@ public class SettingsActivity extends Activity {
         if (rawOrder && raw.indexOf("killback") < 0) {
             placeAfter(order, "nav", "killback");
         }
+        if (rawOrder && raw.indexOf("recents") < 0) {
+            placeAfter(order, "killback", "recents");
+        }
+        if (rawOrder && raw.indexOf("diag") < 0) {
+            placeAfter(order, "order", "diag");
+        }
         if (rawOrder && raw.indexOf("lock") < 0) {
             placeAfter(order, "nav", "lock");
         }
@@ -779,6 +787,8 @@ public class SettingsActivity extends Activity {
         if ("status".equals(id)) return statusCard();
         if ("nav".equals(id)) return navCard();
         if ("killback".equals(id)) return killBackCard();
+        if ("recents".equals(id)) return recentsCard();
+        if ("diag".equals(id)) return diagCard();
         if ("lock".equals(id)) return lockCard();
         if ("shade".equals(id)) return shadeDateCard();
         if ("cast".equals(id)) return castCard();
@@ -3998,12 +4008,126 @@ public class SettingsActivity extends Activity {
         return card;
     }
 
+    private LinearLayout recentsCard() {
+        LinearLayout card = card();
+        card.addView(label("Навигация"));
+        card.addView(title("Недавние", 20, true));
+        card.addView(body("После загрузки недавние очищаются так же, как штатной кнопкой «Закрыть все». Открытое в этот момент приложение обычно остаётся. Карточка, закрытая удержанием «Назад», снимается отдельно: номер задачи берётся из Task{#}, а не из порядкового Recent #0."));
+        card.addView(flagSwitch(RecentsClear.KEY, "Очищать недавние при загрузке"));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        String[] names = {"Хром", "Почта", "Карты", "Музыка"};
+        for (int i = 0; i < names.length; i++) {
+            TextView chip = new TextView(this);
+            chip.setText(names[i]);
+            chip.setTextColor(0xFFFFFFFF);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            chip.setGravity(android.view.Gravity.CENTER);
+            chip.setPadding(dp(10), dp(16), dp(10), dp(16));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xFF2A2E36);
+            bg.setCornerRadius(dp(12));
+            chip.setBackground(bg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(72), 1f);
+            lp.setMarginEnd(dp(6));
+            row.addView(chip, lp);
+        }
+        card.addView(row, topGap());
+        Button demo = button("Демонстрация", Look.onAccent, Look.accent);
+        demo.setOnClickListener(v -> {
+            int count = row.getChildCount();
+            for (int i = 0; i < count; i++) {
+                View child = row.getChildAt(i);
+                child.animate().cancel();
+                child.setTranslationX(0f);
+                child.setAlpha(1f);
+                child.animate().translationX(dp(80)).alpha(0f).setStartDelay(i * 80L).setDuration(260).start();
+            }
+            row.postDelayed(() -> {
+                for (int i = 0; i < row.getChildCount(); i++) {
+                    View child = row.getChildAt(i);
+                    child.setTranslationX(0f);
+                    child.setAlpha(1f);
+                }
+            }, 1600L);
+        });
+        card.addView(demo, topGap());
+        Button now = button("Очистить недавние сейчас", Look.text, Look.chip);
+        now.setOnClickListener(v -> {
+            now.setEnabled(false);
+            new Thread(() -> {
+                boolean ok = RecentsClear.wipeFromApp(SettingsActivity.this);
+                runOnUiThread(() -> {
+                    now.setEnabled(true);
+                    Toast.makeText(SettingsActivity.this,
+                            ok ? "Команда ушла. Карточки, кроме открытого экрана, должны исчезнуть."
+                                    : "Root не ответил. После перезагрузки это сделает системный сервер, если тумблер включён.",
+                            Toast.LENGTH_LONG).show();
+                });
+            }, "s1p-recents").start();
+        });
+        card.addView(now, topGap());
+        card.addView(body("«Демонстрация» только рисует, как карточки уезжают. «Очистить сейчас» делает это по-настоящему, без перезагрузки."));
+        return card;
+    }
+
+    private LinearLayout diagCard() {
+        LinearLayout card = card();
+        card.addView(label("Модуль"));
+        card.addView(title("Диагностика", 20, true));
+        card.addView(body("Сюда стекаются строки модуля: надписи, недавние, память, ошибки. Их можно скопировать и отдать в Грок. Файл дописывается, а не перезаписывается. Если он станет больше 2 МБ, начало уйдёт в Settings1+.old.log, хвост останется в Settings1+.log."));
+        card.addView(flagSwitch(Diag.KEY_FILE, "Писать /sdcard/Download/Settings1+.log"));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        android.graphics.drawable.GradientDrawable plate = new android.graphics.drawable.GradientDrawable();
+        plate.setColor(0xFF0C110E);
+        plate.setCornerRadius(dp(12));
+        scroll.setBackground(plate);
+        TextView term = new TextView(this);
+        term.setTypeface(android.graphics.Typeface.MONOSPACE);
+        term.setTextColor(0xFFD7FFE4);
+        term.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        term.setPadding(dp(10), dp(10), dp(10), dp(10));
+        term.setTextIsSelectable(true);
+        scroll.addView(term);
+        LinearLayout.LayoutParams box = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(280));
+        box.topMargin = dp(12);
+        card.addView(scroll, box);
+        Runnable refresh = () -> {
+            String text = Diag.read(SettingsActivity.this);
+            term.setText(text.length() == 0 ? "Пока пусто. Закрой что-нибудь кнопкой «Назад» или включи файл и повтори." : text);
+            scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+        };
+        refresh.run();
+        Button update = button("Обновить", Look.onAccent, Look.accent);
+        update.setOnClickListener(v -> refresh.run());
+        card.addView(update, topGap());
+        Button copy = button("Копировать для Грок", Look.text, Look.chip);
+        copy.setOnClickListener(v -> {
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                    getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Settings1+", term.getText()));
+            }
+            Toast.makeText(this, "Журнал в буфере. Вставь его в Грок.", Toast.LENGTH_SHORT).show();
+        });
+        card.addView(copy, topGap());
+        Button wipe = button("Очистить журнал", Look.text, Look.chip);
+        wipe.setOnClickListener(v -> {
+            Diag.clear(this);
+            refresh.run();
+        });
+        card.addView(wipe, topGap());
+        return card;
+    }
+
     /** Тост, если открыто приложение из списка, а VPN не включён. Проверка идёт из Интерфейса. */
     private LinearLayout vpnCard() {
         LinearLayout card = card();
         card.addView(label("Сеть"));
         card.addView(title("Без VPN", 20, true));
-        card.addView(body("Если на экране приложение из списка, а VPN не включён, всплывает тост. Текст ниже заменяет фразу по умолчанию. Пустой список ничего не проверяет. Пакеты пишутся по одному в строке или через запятую. Сами приложения в область модуля добавлять не нужно: смотрит Интерфейс."));
+        card.addView(body("Если на экране приложение из списка, а VPN не включён, всплывает своя надпись. Текст ниже заменяет фразу по умолчанию. Пустой список ничего не проверяет. Пакеты пишутся по одному в строке или через запятую. Сами приложения в область модуля добавлять не нужно: смотрит Интерфейс."));
         card.addView(body("Примеры. Gemini — com.google.android.apps.bard. Если Grok стоит отдельным приложением, его пакет часто ai.x.grok. Стоит внутри X — бери пакет X. Чужое имя пиши так, как оно у приложения."));
         EditText toastText = field(TargetStore.get(this, "vpn_toast", ""));
         toastText.setSingleLine(false);
@@ -4018,7 +4142,7 @@ public class SettingsActivity extends Activity {
         remember(pkgs, "vpn_pkgs");
         card.addView(pkgs, topGap());
         card.addView(flagSwitch("vpn_mask", "Маскировка"));
-        card.addView(body("Маскировка вместо тоста. Приложение из списка принудительно закрывается, открывается VPN-клиент. Когда туннель поднялся, то же приложение открывается снова. По умолчанию клиент — AdGuard VPN, com.adguard.vpn. Happ — su.happ.proxyutility. Свой пакет пишется одним именем."));
+        card.addView(body("Маскировка тоже пишет, что происходит. Приложение из списка принудительно закрывается, открывается VPN-клиент, и об этом есть надпись. Когда туннель поднялся, то же приложение открывается снова, и это тоже пишется. По умолчанию клиент — AdGuard VPN, com.adguard.vpn. Happ — su.happ.proxyutility. Свой пакет пишется одним именем."));
         EditText client = field(TargetStore.get(this, "vpn_client", "com.adguard.vpn"));
         client.setHint("com.adguard.vpn");
         remember(client, "vpn_client");

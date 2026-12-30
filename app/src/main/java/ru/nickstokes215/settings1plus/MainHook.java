@@ -146,6 +146,10 @@ IXposedHookZygoteInit {
 
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam loadPackageParam) {
         try {
+            Diag.install();
+        } catch (Throwable ignored) {
+        }
+        try {
             AppAlias.install();
         } catch (Throwable ignored) {
         }
