@@ -33,69 +33,8 @@ public final class VpnToast {
     private VpnToast() {
     }
 
+    /** Передний план читается опросом задач. Хук loadClass здесь нельзя: он глушит SystemUI. */
     public static void install(ClassLoader loader) {
-        if (hooked || loader == null) {
-            return;
-        }
-        hooked = true;
-        watchName(loader, "android.app.TaskStackListener");
-        watchName(loader, "com.android.systemui.shared.system.TaskStackChangeListener");
-        try {
-            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof String)) {
-                        return;
-                    }
-                    String name = (String) param.args[0];
-                    if (name.indexOf("TaskStackChangeListener") < 0 && name.indexOf("TaskStackListener") < 0) {
-                        return;
-                    }
-                    if (param.getResult() instanceof Class) {
-                        watch((Class<?>) param.getResult());
-                    }
-                }
-            });
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static void watchName(ClassLoader loader, String name) {
-        try {
-            watch(Class.forName(name, false, loader));
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static final java.util.HashSet<String> SEEN = new java.util.HashSet<String>();
-
-    private static void watch(Class<?> type) {
-        if (type == null) {
-            return;
-        }
-        synchronized (SEEN) {
-            if (!SEEN.add(type.getName())) {
-                return;
-            }
-        }
-        try {
-            XposedBridge.hookAllMethods(type, "onTaskMovedToFront", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    if (param.args == null) {
-                        return;
-                    }
-                    for (int i = 0; i < param.args.length; i++) {
-                        String pkg = pkgOf(param.args[i]);
-                        if (pkg.length() > 0) {
-                            moved = pkg;
-                            movedAt = SystemClock.uptimeMillis();
-                        }
-                    }
-                }
-            });
-        } catch (Throwable ignored) {
-        }
     }
 
     public static void tick(Context ctx) {

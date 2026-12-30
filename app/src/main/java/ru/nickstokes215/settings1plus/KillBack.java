@@ -134,6 +134,12 @@ public final class KillBack {
             }
         }
         try {
+            XposedBridge.hookAllMethods(View.class, "dispatchTouchEvent", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    onViewTouch(param);
+                }
+            });
             XposedBridge.hookAllMethods(View.class, "onTouchEvent", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
@@ -301,8 +307,13 @@ public final class KillBack {
                 return;
             }
             View view = (View) param.thisObject;
-            if (!navish(view.getClass().getName()) || !backView(view)) {
-                return;
+            if (!backView(view)) {
+                Object parent = view.getParent();
+                if (parent instanceof View && backView((View) parent)) {
+                    view = (View) parent;
+                } else {
+                    return;
+                }
             }
             if (!(param.args[0] instanceof MotionEvent)) {
                 return;
@@ -404,16 +415,22 @@ public final class KillBack {
         if (view == null) {
             return false;
         }
-        int code = keyCode(view);
-        if (code == KeyEvent.KEYCODE_BACK) {
-            return true;
-        }
         CharSequence desc = view.getContentDescription();
         if (desc != null) {
             String text = desc.toString().trim().toLowerCase(Locale.ROOT);
-            if ("back".equals(text) || "назад".equals(text) || text.contains("navigate up") || text.contains("navigate back")) {
+            if ((text.contains("назад") || text.contains("back"))
+                    && !text.contains("feedback") && !text.contains("callback")) {
                 return true;
             }
+        }
+        String name = view.getClass().getName().toLowerCase(Locale.ROOT);
+        if (!(name.contains("button") || name.contains("key") || name.contains("nav")
+                || name.contains("back") || name.contains("taskbar"))) {
+            return false;
+        }
+        int code = keyCode(view);
+        if (code == KeyEvent.KEYCODE_BACK) {
+            return true;
         }
         String id = "";
         try {
@@ -521,25 +538,15 @@ public final class KillBack {
             XposedBridge.log(TAG + " displayId=" + displayId + " хук=" + hook + " пакет="
                     + (pkg.length() == 0 ? "не найден" : pkg));
             if (pkg.length() == 0) {
-                if (relay) {
-                    relay(ctx, displayId, hook);
-                }
+                XposedBridge.log(TAG + " пакет пустой, закрывать нечего");
                 return;
             }
             if (shielded(ctx, pkg)) {
                 XposedBridge.log(TAG + " displayId=" + displayId + " хук=" + hook + " пакет=" + pkg + " пропуск");
                 return;
             }
-            if (tryForceStop(ctx, pkg)) {
-                lastKill = now;
-                toast(ctx, displayId, pkg);
-                return;
-            }
             lastKill = now;
             stopLater(ctx, displayId, pkg);
-            if (relay) {
-                relay(ctx, displayId, hook);
-            }
         } catch (Throwable t) {
             XposedBridge.log(TAG + " закрытие " + t.getClass().getSimpleName() + " " + t.getMessage());
         }
@@ -622,28 +629,20 @@ public final class KillBack {
         return false;
     }
 
-    /** Root не на главном потоке: su может ждать разрешение KernelSU. */
+    /** Только root модуля. Binder forceStop с системного сервера вешает телефон. */
     private static void stopLater(Context ctx, int displayId, String pkg) {
-        final Context host = ctx;
+        final Context host = ctx == null ? anyContext() : ctx;
         final String safe = RootCmd.clean(pkg);
-        if (safe.length() == 0) {
+        if (safe.length() == 0 || host == null) {
             return;
         }
-        new Thread(new Runnable() {
+        askModule(host, safe);
+        MAIN.post(new Runnable() {
             @Override
             public void run() {
-                boolean ok = RootCmd.run("am force-stop " + safe + "\nexit\n");
-                if (!ok) {
-                    askModule(host, safe);
-                }
-                MAIN.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        toast(host == null ? anyContext() : host, displayId, safe);
-                    }
-                });
+                toast(host, displayId, safe);
             }
-        }, "s1p-kill").start();
+        });
     }
 
     private static void askModule(Context ctx, String pkg) {
@@ -701,6 +700,12 @@ public final class KillBack {
         return "";
     }
 
+    private static boolean shellPkg(String pkg) {
+        String low = pkg.toLowerCase(Locale.ROOT);
+        return low.contains("systemui") || low.contains("launcher") || "android".equals(pkg)
+                || "ru.nickstokes215.settings1plus".equals(pkg);
+    }
+
     /** Сфокусированная задача именно этого displayId. Экземпляр контроллера не хранится. */
     private static String taskPackage(int displayId) {
         try {
@@ -732,7 +737,7 @@ public final class KillBack {
                     continue;
                 }
                 String pkg = componentPackage(task);
-                if (pkg.length() == 0) {
+                if (pkg.length() == 0 || shellPkg(pkg)) {
                     continue;
                 }
                 int taskDisplay = intField(task, "displayId", Display.INVALID_DISPLAY);

@@ -1,6 +1,5 @@
 package ru.nickstokes215.settings1plus;
 
-import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -45,25 +44,21 @@ public final class TaskReboot {
             XposedBridge.log("SettingsPlus: меню недавних " + t.getClass().getSimpleName());
         }
         try {
-            XposedBridge.hookAllMethods(Dialog.class, "show", new XC_MethodHook() {
+            XposedBridge.hookAllMethods(ViewGroup.class, "addView", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof Dialog)) {
+                    if (!(param.thisObject instanceof View)) {
                         return;
                     }
-                    Dialog dialog = (Dialog) param.thisObject;
-                    if (dialog.getWindow() == null) {
+                    View host = (View) param.thisObject;
+                    if (!menuHost(host.getClass().getName())) {
                         return;
                     }
-                    View decor = dialog.getWindow().getDecorView();
-                    if (decor == null) {
-                        return;
-                    }
-                    decor.post(new Runnable() {
+                    host.post(new Runnable() {
                         @Override
                         public void run() {
                             try {
-                                inject(decor);
+                                inject(host);
                             } catch (Throwable ignored) {
                             }
                         }
@@ -72,27 +67,33 @@ public final class TaskReboot {
             });
         } catch (Throwable ignored) {
         }
+        String[] menus = {
+                "com.android.quickstep.views.TaskMenuView",
+                "com.android.quickstep.views.TaskMenuViewWithArrow",
+                "com.oplus.quickstep.views.OplusTaskMenuView",
+                "com.oplus.quickstep.views.OplusTaskMenuViewImpl",
+                "com.android.launcher3.popup.ArrowPopup"
+        };
+        for (int i = 0; i < menus.length; i++) {
+            hookMenu(loader, menus[i]);
+        }
+    }
+
+    private static void hookMenu(ClassLoader loader, String name) {
         try {
-            XposedBridge.hookAllMethods(TextView.class, "setText", new XC_MethodHook() {
+            Class<?> type = Class.forName(name, false, loader);
+            XposedBridge.hookAllMethods(type, "onAttachedToWindow", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof TextView)) {
+                    if (!(param.thisObject instanceof View)) {
                         return;
                     }
-                    TextView view = (TextView) param.thisObject;
-                    CharSequence text = view.getText();
-                    if (!menuWord(text)) {
-                        return;
-                    }
+                    View view = (View) param.thisObject;
                     view.post(new Runnable() {
                         @Override
                         public void run() {
-                            View root = view.getRootView();
-                            if (root == null) {
-                                return;
-                            }
                             try {
-                                inject(root);
+                                inject(view);
                             } catch (Throwable ignored) {
                             }
                         }
@@ -101,6 +102,14 @@ public final class TaskReboot {
             });
         } catch (Throwable ignored) {
         }
+    }
+
+    private static boolean menuHost(String name) {
+        if (name == null) {
+            return false;
+        }
+        String low = name.toLowerCase(java.util.Locale.ROOT);
+        return low.contains("taskmenu") || low.contains("overviewactions");
     }
 
     private static XC_MethodHook shown() {
@@ -133,7 +142,7 @@ public final class TaskReboot {
         }
         String blob = texts(content).toLowerCase(java.util.Locale.ROOT);
         int hits = 0;
-        if (blob.contains("раздел") || blob.contains("split")) {
+        if (blob.contains("раздел") || blob.contains("разделить") || blob.contains("split screen")) {
             hits++;
         }
         if (blob.contains("приложен") || blob.contains("app info")) {
@@ -290,18 +299,6 @@ public final class TaskReboot {
         return new BitmapDrawable(ctx.getResources(), bitmap);
     }
 
-    private static boolean menuWord(CharSequence text) {
-        if (text == null) {
-            return false;
-        }
-        String low = text.toString().toLowerCase(java.util.Locale.ROOT);
-        return low.contains("раздел") || low.contains("split")
-                || low.contains("приложен") || low.contains("app info")
-                || low.contains("скрыть") || low.contains("блокир")
-                || low.contains("управля") || low.contains("закрыть активн")
-                || low.contains("сведения");
-    }
-
     private static ViewGroup unwrap(ViewGroup group) {
         if (group == null) {
             return null;
@@ -333,7 +330,7 @@ public final class TaskReboot {
         if (blob.contains("приложен") || blob.contains("app info")) {
             hits++;
         }
-        if (blob.contains("раздел") || blob.contains("split")) {
+        if (blob.contains("раздел") || blob.contains("разделить") || blob.contains("split screen")) {
             hits++;
         }
         if (blob.contains("управля") || blob.contains("скрыть") || blob.contains("блокир")) {

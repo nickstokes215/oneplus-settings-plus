@@ -30,22 +30,6 @@ public final class StorageGuard {
         for (int i = 0; i < names.length; i++) {
             hook(loader, names[i]);
         }
-        try {
-            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    if (!(param.getResult() instanceof Class)) {
-                        return;
-                    }
-                    Class<?> clazz = (Class<?>) param.getResult();
-                    String name = clazz.getName();
-                    if (name != null && name.contains("StorageSettings")) {
-                        hookClass(clazz);
-                    }
-                }
-            });
-        } catch (Throwable ignored) {
-        }
     }
 
     private static void hook(ClassLoader loader, String name) {

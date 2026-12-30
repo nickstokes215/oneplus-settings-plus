@@ -1676,7 +1676,11 @@ public final class StatusBarPlus {
         return "";
     }
 
-    /** Значок звука живёт в контейнере индикаторов, не поверх всей полосы. */
+    private static int ringerMode = Integer.MIN_VALUE;
+    private static int ringerColor;
+    private static boolean ringerWanted;
+
+    /** Значок звука живёт в контейнере индикаторов. Рисунок меняется только со сменой режима, иначе раскладка зацикливается. */
     private static void paintRinger(ViewGroup group) {
         if (group == null) {
             return;
@@ -1690,13 +1694,22 @@ public final class StatusBarPlus {
             }
         }
         boolean on = "1".equals(flag("sb_ringer", "0"));
-        View host = statusBarOf(group);
-        muteSystem(host == null ? group : host, on);
         if (!on) {
-            if (mark != null) {
+            if (mark != null && mark.getVisibility() != View.GONE) {
                 mark.setVisibility(View.GONE);
             }
+            if (ringerWanted) {
+                ringerWanted = false;
+                ringerMode = Integer.MIN_VALUE;
+                View host = statusBarOf(group);
+                muteSystem(host == null ? group : host, false);
+            }
             return;
+        }
+        if (!ringerWanted) {
+            ringerWanted = true;
+            View host = statusBarOf(group);
+            muteSystem(host == null ? group : host, true);
         }
         int mode = 2;
         try {
@@ -1708,14 +1721,32 @@ public final class StatusBarPlus {
         } catch (Throwable ignored) {
         }
         if (mark == null) {
+            if (group.isInLayout()) {
+                group.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        paintRinger(group);
+                    }
+                });
+                return;
+            }
             mark = new ImageView(group.getContext());
             mark.setTag("s1p-ringer");
             mark.setId(0x51a71081);
             int size = dp(group, 18);
             group.addView(mark, new ViewGroup.LayoutParams(size, size));
         }
+        int color = ringerColor != 0 ? ringerColor : clockColor(group);
+        if (mode == ringerMode && color == ringerColor && mark.getDrawable() != null) {
+            if (mark.getVisibility() != View.VISIBLE) {
+                mark.setVisibility(View.VISIBLE);
+            }
+            return;
+        }
+        ringerMode = mode;
+        ringerColor = color;
         mark.setVisibility(View.VISIBLE);
-        mark.setImageDrawable(new BitmapDrawable(group.getResources(), ringerBitmap(dp(group, 18), mode, clockColor(group))));
+        mark.setImageDrawable(new BitmapDrawable(group.getResources(), ringerBitmap(dp(group, 18), mode, color)));
     }
 
     private static void nudgeRinger(ViewGroup group) {
