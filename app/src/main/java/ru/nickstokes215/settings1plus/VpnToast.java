@@ -48,6 +48,7 @@ public final class VpnToast {
             return;
         }
         hearHttps(ctx);
+        hearGemini(ctx);
         String raw = LiveFlag.get("vpn_pkgs", "");
         if (raw.trim().length() == 0) {
             waiting = "";
@@ -129,7 +130,9 @@ public final class VpnToast {
         String hosts = LiveFlag.get("vpn_ping", "").trim();
         boolean pingOn = "1".equals(LiveFlag.get("vpn_ping_on", "0"));
         boolean live = !"0".equals(LiveFlag.get("vpn_ping_live", "1"));
-        if (!pingOn || hosts.length() == 0) {
+        String whoEarly = profile(back);
+        boolean named = "gemini".equals(whoEarly) || "youtube".equals(whoEarly) || "grok".equals(whoEarly);
+        if (!pingOn || (hosts.length() == 0 && !named)) {
             say(host, settle > 0 ? "VPN включён. Жду " + settle + " с." : "VPN включён.");
             sleep(settle * 1000);
             say(host, "Открываю «" + label(host, back) + "».");
@@ -137,8 +140,10 @@ public final class VpnToast {
             return;
         }
         String current = client();
+        int tries = seconds("vpn_tries", 3, 1, 10);
+        String who = profile(back);
         for (int round = 0; round < 2; round++) {
-            for (int attempt = 1; attempt <= 3; attempt++) {
+            for (int attempt = 1; attempt <= tries; attempt++) {
                 if (!back.equals(waiting)) {
                     phase = IDLE;
                     return;
@@ -155,16 +160,16 @@ public final class VpnToast {
                     }
                     sleep(1000);
                 }
-                String bad = pingFail(host, window, live, attempt);
+                String bad = pingFail(host, window, live, attempt, tries, who);
                 if (bad.length() == 0) {
-                    say(host, "«" + firstHost(hosts) + "» ответил. Открываю «" + label(host, back) + "».");
-                    XposedBridge.log("SettingsPlus: https отвечает " + firstHost(hosts));
+                    say(host, "Проверка прошла. Открываю «" + label(host, back) + "».");
+                    XposedBridge.log("SettingsPlus: проверка ок " + who + " " + back);
                     openBack(host, back);
                     return;
                 }
-                XposedBridge.log("SettingsPlus: https молчит " + bad + " попытка " + attempt + " круг " + round);
-                say(host, "«" + bad + "» молчит. Попытка " + attempt + " из 3.");
-                if (attempt < 3) {
+                XposedBridge.log("SettingsPlus: проверка молчит " + bad + " попытка " + attempt + " из " + tries);
+                say(host, clipLine(bad) + " Попытка " + attempt + " из " + tries + ".");
+                if (attempt < tries) {
                     say(host, "Смени страну в VPN.");
                     waitNext(host, Math.max(settle, 3), live);
                 }
@@ -176,7 +181,7 @@ public final class VpnToast {
             if (next.length() == 0 || next.equals(current)) {
                 break;
             }
-            say(host, "Три провала подряд. Закрываю «" + label(host, current)
+            say(host, tries + " провалов подряд. Закрываю «" + label(host, current)
                     + "» и открываю «" + label(host, next) + "».");
             mask(host, current, next, "");
             usedFallback = true;
@@ -186,8 +191,7 @@ public final class VpnToast {
             sleep(Math.max(settle, 3) * 1000);
         }
         say(host, "И запасной VPN не достучался. Выбери, что делать.");
-        String pick = KillBack.offer(host, "Адрес не ответил трижды и в запасном VPN. «"
-                + label(host, back) + "» скорее всего не заработает.");
+        String pick = KillBack.offer(host, advice(host, back, tries));
         if ("open".equals(pick)) {
             say(host, "Открываю «" + label(host, back) + "». Скорее всего работать не будет.");
             openBack(host, back);
@@ -315,15 +319,18 @@ public final class VpnToast {
         }
     }
 
-    /** Пустая строка, если HTTPS из приложения модуля получил любой код. Иначе первый молчащий. */
-    private static String pingFail(Context ctx, int windowSec, boolean live, int attempt) {
-        String raw = LiveFlag.get("vpn_ping", "").trim();
+    /** Пустая строка — можно открывать. Иначе текст, почему проверка не прошла. */
+    private static String pingFail(Context ctx, int windowSec, boolean live, int attempt, int tries, String who) {
+        if ("gemini".equals(who)) {
+            return geminiFail(ctx, windowSec, live, attempt, tries);
+        }
+        String raw = hostsFor(who);
         if (raw.length() == 0) {
             return "";
         }
         String name = firstHost(raw);
         if (live) {
-            say(ctx, "Проверяю «" + name + "», попытка " + attempt + " из 3.");
+            say(ctx, "Проверяю «" + name + "», попытка " + attempt + " из " + tries + ".");
         }
         if (ctx != null) {
             try {
@@ -366,26 +373,171 @@ public final class VpnToast {
             }
         }
         if (!httpsReady) {
-            return name;
+            return name.length() == 0 ? "адрес" : name;
         }
         if (live && httpsLine != null && httpsLine.length() > 0) {
-            String one = httpsLine;
-            int nl = one.indexOf('\n');
-            if (nl > 0) {
-                String[] lines = one.split("\n");
-                for (int i = 0; i < lines.length; i++) {
-                    if (lines[i].contains(name) || lines[i].contains("МОЛЧИТ") || lines[i].contains("HTTP")) {
-                        one = lines[i].trim();
-                        break;
-                    }
-                }
-            }
-            if (one.length() > 90) {
-                one = one.substring(0, 90);
-            }
-            say(ctx, one);
+            say(ctx, clipLine(httpsLine));
         }
         return httpsBad == null ? "" : httpsBad;
+    }
+
+    private static String geminiFail(Context ctx, int windowSec, boolean live, int attempt, int tries) {
+        if (live) {
+            say(ctx, "Gemini: страна по версии Google, попытка " + attempt + " из " + tries + ".");
+        }
+        if (ctx != null) {
+            try {
+                if ("ru.nickstokes215.settings1plus".equals(ctx.getPackageName())) {
+                    String line = GeminiProbe.report(ctx);
+                    if (line.startsWith("OK")) {
+                        if (live) {
+                            say(ctx, line);
+                        }
+                        return "";
+                    }
+                    return line;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        geminiReady = false;
+        geminiLine = "";
+        try {
+            Intent ask = new Intent(GeminiProbe.ASK);
+            ask.setPackage("ru.nickstokes215.settings1plus");
+            ask.putExtra("timeout", Math.max(7000, windowSec * 1000));
+            ask.putExtra("allow", LiveFlag.get("vpn_gemini_allow", ""));
+            if (ctx != null) {
+                ctx.sendBroadcast(ask);
+            }
+        } catch (Throwable ignored) {
+        }
+        long until = SystemClock.uptimeMillis() + Math.max(12, windowSec + 6) * 1000L;
+        synchronized (GEMINI) {
+            while (!geminiReady && SystemClock.uptimeMillis() < until) {
+                try {
+                    GEMINI.wait(400L);
+                } catch (InterruptedException ignored) {
+                    break;
+                }
+            }
+        }
+        if (!geminiReady) {
+            return "Gemini не ответил";
+        }
+        String line = geminiLine == null ? "" : geminiLine;
+        if (live && line.length() > 0) {
+            say(ctx, clipLine(line));
+        }
+        return line.startsWith("OK") ? "" : (line.length() == 0 ? "Gemini молчит" : line);
+    }
+
+    private static volatile boolean geminiReady;
+    private static volatile String geminiLine = "";
+    private static final Object GEMINI = new Object();
+    private static boolean geminiHeard;
+
+    private static void hearGemini(Context ctx) {
+        if (geminiHeard || ctx == null) {
+            return;
+        }
+        geminiHeard = true;
+        try {
+            android.content.IntentFilter filter = new android.content.IntentFilter(GeminiProbe.ANSWER);
+            ctx.registerReceiver(new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (intent == null) {
+                        return;
+                    }
+                    geminiLine = intent.getStringExtra("line");
+                    if (geminiLine == null) {
+                        geminiLine = "";
+                    }
+                    geminiReady = true;
+                    synchronized (GEMINI) {
+                        GEMINI.notifyAll();
+                    }
+                }
+            }, filter, Context.RECEIVER_EXPORTED);
+        } catch (Throwable t) {
+            geminiHeard = false;
+        }
+    }
+
+    /** grok и youtube — короткий HTTPS. gemini — страница Google и мобильный бэкенд. */
+    private static String profile(String pkg) {
+        if (pkg == null) {
+            return "plain";
+        }
+        if (pkg.contains("apps.bard")) {
+            return "gemini";
+        }
+        if (pkg.contains("youtube")) {
+            return "youtube";
+        }
+        if (pkg.contains("grok")) {
+            return "grok";
+        }
+        return "plain";
+    }
+
+    private static String hostsFor(String who) {
+        String custom = LiveFlag.get("vpn_ping", "").trim();
+        if ("youtube".equals(who)) {
+            return "www.youtube.com youtubei.googleapis.com";
+        }
+        if ("grok".equals(who)) {
+            return custom.length() == 0 ? "grok.com" : custom;
+        }
+        return custom;
+    }
+
+    private static String advice(Context host, String back, int tries) {
+        String kind = profile(back);
+        String head = "Проверка не прошла " + tries + " раз и в запасном VPN.\n«"
+                + label(host, back) + "» скорее всего не заработает.";
+        String extra = "";
+        if ("gemini".equals(kind)) {
+            extra = "\nУ Gemini обычный пинг сайта врёт: Google отдаёт 200 и заглушку. Смотрелась страна, которую вписал сам Google, и мобильный бэкенд.";
+        } else if ("youtube".equals(kind)) {
+            extra = "\nДля YouTube хватает ответа www.youtube.com и youtubei.googleapis.com.";
+        }
+        return head + extra + "\nЧто можно сделать"
+                + "\n• Сменить страну ещё раз. Для Gemini лучше США, Германия или Нидерланды."
+                + "\n• Выключить Wi-Fi и включить снова."
+                + "\n• Выключить мобильные данные и включить снова."
+                + "\n• На секунду включить авиарежим и выключить."
+                + "\n• В клиенте VPN выключить IPv6: Google часто режет подсеть по IPv6, хотя IPv4 чистый."
+                + "\n• В раздельном туннеле добавить и само приложение, и Google (com.google.android.googlequicksearchbox)."
+                + "\n• Перезагрузить телефон и открыть заново."
+                + "\n«Всё равно открыть» запустит приложение с предупреждением.";
+    }
+
+    private static String clipLine(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String one = raw.trim();
+        int nl = one.indexOf('\n');
+        if (nl > 0) {
+            String[] lines = one.split("\n");
+            for (int i = 0; i < lines.length; i++) {
+                String line = lines[i].trim();
+                if (line.contains("HTTP") || line.contains("МОЛЧИТ") || line.startsWith("OK")
+                        || line.contains("ГЕО") || line.contains("Gemini")) {
+                    one = line;
+                    break;
+                }
+            }
+            if (one.indexOf('\n') > 0) {
+                one = lines[0].trim();
+            }
+        }
+        if (one.length() > 110) {
+            return one.substring(0, 110);
+        }
+        return one;
     }
 
     private static volatile boolean httpsReady;

@@ -1226,11 +1226,32 @@ public final class KillBack {
         bg.setStroke(Math.max(1, Math.round(density)), ink[2]);
         box.setBackground(bg);
         android.widget.TextView title = new android.widget.TextView(shown);
-        title.setText(text);
+        String head = text == null ? "" : text;
+        String advice = "";
+        int cut = head.indexOf("Что можно");
+        if (cut > 0) {
+            advice = head.substring(cut).trim();
+            head = head.substring(0, cut).trim();
+        }
+        title.setText(head);
         title.setTextColor(ink[1]);
-        title.setTextSize(15);
+        title.setTextSize(16);
         title.setGravity(android.view.Gravity.CENTER);
         box.addView(title);
+        if (advice.length() > 0) {
+            android.widget.TextView body = new android.widget.TextView(shown);
+            body.setText(advice);
+            body.setTextColor(ink[1]);
+            body.setTextSize(14);
+            body.setPadding(0, Math.round(8f * density), 0, 0);
+            android.widget.ScrollView scroll = new android.widget.ScrollView(shown);
+            scroll.addView(body);
+            android.widget.LinearLayout.LayoutParams scrollLp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            scrollLp.height = Math.round(220f * density);
+            scrollLp.topMargin = Math.round(6f * density);
+            box.addView(scroll, scrollLp);
+        }
         android.widget.LinearLayout row = new android.widget.LinearLayout(shown);
         row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
         android.widget.Button later = choiceButton(shown, "Попытаться позже", ink);
@@ -1247,11 +1268,10 @@ public final class KillBack {
                 pick("open");
             }
         });
-        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
-                0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        int buttonH = Math.round(52f * density);
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(0, buttonH, 1f);
         lp.topMargin = Math.round(10f * density);
-        android.widget.LinearLayout.LayoutParams gap = new android.widget.LinearLayout.LayoutParams(
-                0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        android.widget.LinearLayout.LayoutParams gap = new android.widget.LinearLayout.LayoutParams(0, buttonH, 1f);
         gap.topMargin = lp.topMargin;
         gap.leftMargin = Math.round(8f * density);
         row.addView(later, lp);
@@ -1260,8 +1280,10 @@ public final class KillBack {
         int[] types = {2038, 2020, 2010, 2003};
         for (int i = 0; i < types.length; i++) {
             try {
+                int screen = shown.getResources().getDisplayMetrics().widthPixels;
+                int width = Math.min(Math.round(420f * density), Math.max(Math.round(280f * density), screen - Math.round(24f * density)));
                 android.view.WindowManager.LayoutParams params = new android.view.WindowManager.LayoutParams(
-                        Math.round(320f * density),
+                        width,
                         android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                         types[i],
                         android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -1293,14 +1315,11 @@ public final class KillBack {
         button.setMinWidth(0);
         button.setMinimumWidth(0);
         button.setMinHeight(0);
-        button.setMinimumHeight(Math.round(48f * ctx.getResources().getDisplayMetrics().density));
+        button.setMinimumHeight(Math.round(52f * ctx.getResources().getDisplayMetrics().density));
         button.setSingleLine(false);
         button.setMaxLines(2);
         button.setGravity(android.view.Gravity.CENTER);
-        try {
-            button.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-        } catch (Throwable ignored) {
-        }
+        button.setIncludeFontPadding(false);
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
         bg.setColor(0x33FFFFFF);
         bg.setCornerRadius(16f * ctx.getResources().getDisplayMetrics().density);

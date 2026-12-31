@@ -101,6 +101,8 @@ public final class ScenePreview {
         if ("pass".equals(kind)) return "Пароль Wi-Fi";
         if ("aodnotes".equals(kind)) return "Значки на AOD";
         if ("recents".equals(kind)) return "Недавние";
+        if ("music".equals(kind)) return "Музыка в капсуле";
+        if ("volume".equals(kind)) return "Громкость и ориентация";
         return "Как это выглядит";
     }
 
@@ -177,6 +179,8 @@ public final class ScenePreview {
         if ("status".equals(kind)) return "Значки полосы крупнее или мельче, в одну или две строки. Сбоку можно поставить оператора, сеть и градусы.";
         if ("nav".equals(kind)) return "Удержание «Недавние» и двойной тап «Домой». Пока выбрано «Ничего», кнопки системные.";
         if ("lock".equals(kind)) return "Календарь месяца на выбранном месте. Сам по экрану не ездит.";
+        if ("music".equals(kind)) return "Короткий тап открывает плавающее окно паузы и перемотки. Удержание открывает само приложение. Пока тумблер выключен, всё наоборот, как в системе.";
+        if ("volume".equals(kind)) return "В портрете и в альбоме у клавиш свои действия. «Как в системе» клавишу не перехватывает. Пока тумблер выключен, громкость штатная.";
         return "Схема того, что делает этот пункт. Это не скриншот системы.";
     }
 
@@ -232,6 +236,8 @@ public final class ScenePreview {
             else if ("alias".equals(kind)) drawAlias(canvas, w, h, phase);
             else if ("aodnotes".equals(kind)) drawAodNotes(canvas, w, h, phase);
             else if ("recents".equals(kind)) drawRecents(canvas, w, h, phase);
+            else if ("music".equals(kind)) drawMusic(canvas, w, h, phase);
+            else if ("volume".equals(kind)) drawVolume(canvas, w, h, phase);
             else drawPlain(canvas, w, h);
             postInvalidateDelayed(40L);
         }
@@ -823,6 +829,46 @@ public final class ScenePreview {
             canvas.drawText("Перезапуск", ax, barTop + dp(40), paint);
             String caption = shown == 0 ? "гашу приложение и спутников" : shown == 1 ? "пауза 2 секунды" : "открыто заново";
             label(canvas, caption, w, h);
+        }
+
+        private void drawMusic(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF1C1C1C);
+            canvas.drawRoundRect(w * 0.18f, h * 0.16f, w * 0.82f, h * 0.34f, 40, 40, paint);
+            paint.setColor(0xFFE8FFF1);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(sp(14));
+            canvas.drawText("Капсула · песня", w / 2f, h * 0.27f, paint);
+            boolean hold = phase > 0.45f;
+            paint.setColor(hold ? 0xFF243044 : 0xFF1E3D2F);
+            canvas.drawRoundRect(w * 0.12f, h * 0.42f, w * 0.88f, h * 0.78f, 28, 28, paint);
+            paint.setColor(0xFFFFFFFF);
+            paint.setTextSize(sp(13));
+            if (!hold) {
+                canvas.drawText("короткий тап", w / 2f, h * 0.52f, paint);
+                canvas.drawText("окно: пауза, назад, вперёд", w / 2f, h * 0.64f, paint);
+            } else {
+                canvas.drawText("удержание", w / 2f, h * 0.52f, paint);
+                canvas.drawText("открывается само приложение", w / 2f, h * 0.64f, paint);
+            }
+            label(canvas, hold ? "долгий клик" : "короткий клик", w, h);
+        }
+
+        private void drawVolume(Canvas canvas, int w, int h, float phase) {
+            boolean land = phase > 0.5f;
+            paint.setColor(0xFF1A1A1A);
+            float left = land ? w * 0.08f : w * 0.28f;
+            float right = land ? w * 0.92f : w * 0.72f;
+            float top = land ? h * 0.28f : h * 0.14f;
+            float bottom = land ? h * 0.72f : h * 0.78f;
+            canvas.drawRoundRect(left, top, right, bottom, 36, 36, paint);
+            paint.setColor(0xFF1E3D2F);
+            float keyTop = top + (bottom - top) * 0.18f;
+            canvas.drawRoundRect(left + 24, keyTop, right - 24, keyTop + 36, 12, 12, paint);
+            paint.setColor(0xFFFFFFFF);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(sp(12));
+            canvas.drawText(land ? "альбом: медиа" : "портрет: звонок", (left + right) / 2f, keyTop + 24, paint);
+            label(canvas, land ? "громче в альбоме" : "громче в портрете", w, h);
         }
 
         private void label(Canvas canvas, String text, int w, int h) {

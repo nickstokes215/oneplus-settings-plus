@@ -193,6 +193,14 @@
         </receiver>
 
         <receiver
+            android:name=".GeminiProbe"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="ru.nickstokes215.settings1plus.GEMINI_PROBE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".RootCmd"
             android:exported="true">
             <intent-filter>

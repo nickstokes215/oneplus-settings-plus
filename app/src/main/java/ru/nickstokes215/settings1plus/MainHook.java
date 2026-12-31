@@ -155,6 +155,15 @@ IXposedHookZygoteInit {
         }
         boolean bl;
         String string = loadPackageParam.packageName;
+        if ("android".equals(string)) {
+            XposedBridge.log("SettingsPlus: LSPosed подключил android (system_server)");
+        } else if ("com.android.settings".equals(string)) {
+            XposedBridge.log("SettingsPlus: LSPosed подключил Settings (com.android.settings)");
+        } else if ("com.android.systemui".equals(string) || "com.oplus.systemui".equals(string)) {
+            XposedBridge.log("SettingsPlus: LSPosed подключил SystemUI (" + string + ")");
+        } else if ("com.android.launcher".equals(string) || "com.oplus.launcher".equals(string)) {
+            XposedBridge.log("SettingsPlus: LSPosed подключил Launcher (" + string + ")");
+        }
         boolean bl2 = "com.android.settings".equals(string);
         boolean bl3 = "com.android.settings.intelligence".equals(string);
         // Экран Wi-Fi на OxygenOS — это отдельное приложение, не com.android.settings.
@@ -204,6 +213,11 @@ IXposedHookZygoteInit {
         if (island) {
             XposedBridge.log((String)("SettingsPlus: \u043e\u0441\u0442\u0440\u043e\u0432 \u0432 " + string));
             IslandLabels.install(loadPackageParam.classLoader);
+            try {
+                CapsuleMusic.install(loadPackageParam.classLoader);
+            } catch (Throwable t) {
+                XposedBridge.log("SettingsPlus: хук упал CapsuleMusic " + t.getClass().getSimpleName());
+            }
             if ("com.oplus.systemui".equals(string)) {
                 AodFace.install(loadPackageParam.classLoader);
                 AvatarPower.install(loadPackageParam.classLoader);
@@ -253,7 +267,12 @@ IXposedHookZygoteInit {
             try {
                 KillBack.installSystem(loadPackageParam.classLoader);
             } catch (Throwable t) {
-                XposedBridge.log("SettingsPlus: назад android " + t.getClass().getSimpleName());
+                XposedBridge.log("SettingsPlus: хук упал KillBack " + t.getClass().getSimpleName());
+            }
+            try {
+                VolumeOrient.install(loadPackageParam.classLoader);
+            } catch (Throwable t) {
+                XposedBridge.log("SettingsPlus: хук упал VolumeOrient " + t.getClass().getSimpleName());
             }
             return;
         }
@@ -319,7 +338,13 @@ IXposedHookZygoteInit {
             LockFace.install(loadPackageParam.classLoader);
             try {
                 KillBack.installBars(loadPackageParam.classLoader);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                XposedBridge.log("SettingsPlus: хук упал KillBack.bars " + t.getClass().getSimpleName());
+            }
+            try {
+                CapsuleMusic.install(loadPackageParam.classLoader);
+            } catch (Throwable t) {
+                XposedBridge.log("SettingsPlus: хук упал CapsuleMusic " + t.getClass().getSimpleName());
             }
             return;
         }

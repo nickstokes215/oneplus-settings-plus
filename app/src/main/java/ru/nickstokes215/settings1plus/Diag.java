@@ -16,7 +16,7 @@ import de.robv.android.xposed.XposedBridge;
 
 /**
  * Журнал модуля. Строки из чужих процессов приходят в это приложение,
- * а при тумблере ещё дописываются в /sdcard/Download/Settings1+.log.
+ * а при тумблере ещё дописываются в /sdcard/Backup/Settings1+.log.
  */
 public final class Diag {
 
@@ -71,7 +71,7 @@ public final class Diag {
 
     private static void ship(String line) {
         if ("1".equals(LiveFlag.get(KEY_FILE, "0"))) {
-            append(downloadFile(), line);
+            append(logFile(), line);
         }
         Context ctx = app();
         if (ctx == null) {
@@ -115,14 +115,18 @@ public final class Diag {
         }
         if ("1".equals(ctx.getSharedPreferences(TargetStore.PREF, Context.MODE_PRIVATE)
                 .getString(KEY_FILE, "0"))) {
-            append(downloadFile(), line);
+            append(logFile(), line);
         }
         return new Bundle();
     }
 
     public static String read(Context ctx) {
         String inner = readFile(ctx == null ? null : new File(ctx.getFilesDir(), "diag.log"));
-        String outer = readFile(downloadFile());
+        String outer = readFile(logFile());
+        String legacy = readFile(legacyFile());
+        if (legacy.length() > outer.length()) {
+            outer = legacy;
+        }
         String best = outer.length() > inner.length() ? outer : inner;
         if (ctx != null) {
             try {
@@ -139,9 +143,10 @@ public final class Diag {
 
     public static void clear(Context ctx) {
         wipe(ctx == null ? null : new File(ctx.getFilesDir(), "diag.log"));
-        wipe(downloadFile());
-        File old = new File(downloadFile().getParentFile(), "Settings1+.old.log");
-        wipe(old);
+        wipe(logFile());
+        wipe(new File("/sdcard/Backup", "Settings1+.old.log"));
+        wipe(legacyFile());
+        wipe(new File(legacyFile().getParentFile(), "Settings1+.old.log"));
         if (ctx != null) {
             try {
                 ctx.getSharedPreferences(TargetStore.PREF, Context.MODE_PRIVATE)
@@ -162,7 +167,12 @@ public final class Diag {
         return null;
     }
 
-    static File downloadFile() {
+    static File logFile() {
+        return new File("/sdcard/Backup", "Settings1+.log");
+    }
+
+    /** Старый путь. Читается, если новый файл ещё пуст, чтобы прошлый журнал не пропал. */
+    private static File legacyFile() {
         File dir;
         try {
             dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
@@ -173,6 +183,32 @@ public final class Diag {
             dir = new File("/sdcard/Download");
         }
         return new File(dir, "Settings1+.log");
+    }
+
+    /** Шапка терминала: кто из четырёх процессов реально поднял модуль и где последний хук упал. */
+    public static String scopeHead(String log) {
+        String text = log == null ? "" : log;
+        String[] keys = new String[] {
+                "android (system_server)", "Settings", "SystemUI", "Launcher"
+        };
+        StringBuilder sb = new StringBuilder();
+        sb.append("Процессы LSPosed\n");
+        for (int i = 0; i < keys.length; i++) {
+            boolean on = text.contains("LSPosed подключил " + keys[i]);
+            sb.append(on ? "• " : "• нет ");
+            sb.append(keys[i]);
+            sb.append(on ? " — модуль внутри\n" : " — строки нет\n");
+        }
+        String crash = "";
+        int at = text.lastIndexOf("хук упал");
+        if (at >= 0) {
+            int start = text.lastIndexOf('\n', at);
+            int end = text.indexOf('\n', at);
+            crash = text.substring(start < 0 ? 0 : start + 1, end < 0 ? text.length() : end).trim();
+        }
+        sb.append(crash.length() == 0 ? "Последний упавший хук: нет\n" : "Последний упавший хук: " + crash + "\n");
+        sb.append("———\n");
+        return sb.toString();
     }
 
     private static void append(File file, String line) {

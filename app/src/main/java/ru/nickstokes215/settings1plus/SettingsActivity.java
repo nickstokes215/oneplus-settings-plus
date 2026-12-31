@@ -48,7 +48,9 @@ public class SettingsActivity extends Activity {
     private TextView xposedPackage;
     private ScrollView scrollView;
     private int scrollKeep;
+    private float scrollFrac = -1f;
     private boolean scrollHold;
+    private boolean builtSplit;
     private int freshAt = -1;
     private View freshBox;
     private android.graphics.drawable.Drawable freshWas;
@@ -118,6 +120,7 @@ public class SettingsActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scrollView = scroll;
         scrollKeep = storedScroll();
+        scrollFrac = storedFrac();
         scroll.setOnScrollChangeListener((v, sx, sy, ox, oy) -> {
             if (scrollHold) {
                 return;
@@ -126,15 +129,26 @@ public class SettingsActivity extends Activity {
                 scroll.postDelayed(() -> {
                     if (!scrollHold && scroll.getScrollY() == 0) {
                         scrollKeep = 0;
+                        scrollFrac = 0f;
                         TargetStore.put(SettingsActivity.this, "ui_scroll", "0");
+                        TargetStore.put(SettingsActivity.this, "ui_frac", "0");
                     }
                 }, 280);
                 return;
             }
             scrollKeep = sy;
+            float frac = fractionNow();
+            if (frac >= 0f) {
+                scrollFrac = frac;
+            }
         });
         scroll.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
-            if (scrollKeep > 48 && scroll.getScrollY() < 8) {
+            if (scrollHold) {
+                return;
+            }
+            if (scrollFrac > 0.02f && scroll.getScrollY() < 8) {
+                keepFraction(scroll, scrollFrac);
+            } else if (scrollKeep > 48 && scroll.getScrollY() < 8) {
                 keepScroll(scroll, scrollKeep);
             }
         });
@@ -264,6 +278,22 @@ public class SettingsActivity extends Activity {
         version.setPadding(0, dp(18), 0, 0);
         root.addView(version);
 
+        TextView tech = body(techLine());
+        tech.setGravity(Gravity.CENTER);
+        tech.setTypeface(android.graphics.Typeface.MONOSPACE);
+        tech.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tech.setPadding(dp(8), dp(8), dp(8), 0);
+        tech.setOnClickListener(v -> {
+            String line = techLine().replace('\n', ' ');
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                    getSystemService(CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("settings1plus", line));
+            }
+            Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
+        });
+        root.addView(tech);
+
         TextView link = body("");
         link.setText(repoLine());
         link.setGravity(Gravity.CENTER);
@@ -312,8 +342,13 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         Screen.apply(this, screen);
+        builtSplit = Screen.twoColumns(this);
         setContentView(frame);
-        if (savedInstanceState != null) {
+        if (savedInstanceState != null && savedInstanceState.containsKey("frac")) {
+            keepFraction(scroll, savedInstanceState.getFloat("frac"));
+        } else if (scrollFrac >= 0f) {
+            keepFraction(scroll, scrollFrac);
+        } else if (savedInstanceState != null) {
             int y = savedInstanceState.getInt("scroll", -1);
             if (y < 0) {
                 y = storedScroll();
@@ -326,12 +361,23 @@ public class SettingsActivity extends Activity {
 
     @Override
     public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        float frac = fractionNow();
+        if (frac < 0f) {
+            frac = scrollFrac >= 0f ? scrollFrac : storedFrac();
+        } else {
+            scrollFrac = frac;
+            TargetStore.put(this, "ui_frac", Float.toString(frac));
+        }
+        boolean split = Screen.twoColumns(this);
         scrollHold = true;
-        int y = scrollKeep > 0 ? scrollKeep : storedScroll();
         super.onConfigurationChanged(newConfig);
-        keepScroll(scrollView, y);
+        if (split != builtSplit) {
+            recreate();
+            return;
+        }
+        keepFraction(scrollView, frac);
         if (scrollView != null) {
-            scrollView.postDelayed(() -> scrollHold = false, 700);
+            scrollView.postDelayed(() -> scrollHold = false, 900);
         } else {
             scrollHold = false;
         }
@@ -343,6 +389,58 @@ public class SettingsActivity extends Activity {
         } catch (Throwable t) {
             return 0;
         }
+    }
+
+    private float storedFrac() {
+        try {
+            String raw = TargetStore.get(this, "ui_frac", "");
+            if (raw == null || raw.length() == 0) {
+                return -1f;
+            }
+            return Float.parseFloat(raw);
+        } catch (Throwable t) {
+            return -1f;
+        }
+    }
+
+    /** Доля прокрутки от высоты списка, а не сырые пиксели: на повороте список меняет рост. */
+    private float fractionNow() {
+        if (scrollView == null || scrollView.getChildCount() == 0 || scrollView.getHeight() <= 0) {
+            return -1f;
+        }
+        View content = scrollView.getChildAt(0);
+        int max = content.getHeight() - scrollView.getHeight();
+        if (max <= 8) {
+            return scrollFrac;
+        }
+        return Math.max(0f, Math.min(1f, scrollView.getScrollY() / (float) max));
+    }
+
+    private void keepFraction(ScrollView scroll, float frac) {
+        if (scroll == null || frac < 0f) {
+            return;
+        }
+        final float part = Math.max(0f, Math.min(1f, frac));
+        scroll.post(new Runnable() {
+            private int tries;
+
+            @Override
+            public void run() {
+                View content = scroll.getChildCount() == 0 ? null : scroll.getChildAt(0);
+                int max = 0;
+                if (content != null && scroll.getHeight() > 0) {
+                    max = Math.max(0, content.getHeight() - scroll.getHeight());
+                }
+                if (max <= 8 && tries++ < 24) {
+                    scroll.postDelayed(this, 40);
+                    return;
+                }
+                int y = Math.round(part * max);
+                scroll.scrollTo(0, Math.min(y, max));
+                scrollKeep = scroll.getScrollY();
+                scrollFrac = part;
+            }
+        });
     }
 
     /** Ждёт, пока список реально вырастет, и только потом возвращает место. */
@@ -511,6 +609,11 @@ public class SettingsActivity extends Activity {
             if (y > 0) {
                 scrollKeep = y;
             }
+            float frac = fractionNow();
+            if (frac >= 0f) {
+                scrollFrac = frac;
+                TargetStore.put(this, "ui_frac", Float.toString(frac));
+            }
             TargetStore.put(this, "ui_scroll", String.valueOf(scrollKeep));
         }
         super.onPause();
@@ -524,6 +627,14 @@ public class SettingsActivity extends Activity {
             y = scrollView.getScrollY();
         }
         outState.putInt("scroll", y);
+        float frac = fractionNow();
+        if (frac < 0f) {
+            frac = scrollFrac;
+        }
+        if (frac >= 0f) {
+            outState.putFloat("frac", frac);
+            TargetStore.put(this, "ui_frac", Float.toString(frac));
+        }
         TargetStore.put(this, "ui_scroll", String.valueOf(y));
     }
 
@@ -698,7 +809,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "theme", "launcher", "diag", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "theme", "launcher", "diag", "order"
     };
 
     private String moduleName(String id) {
@@ -720,6 +831,7 @@ public class SettingsActivity extends Activity {
         if ("traffic".equals(id)) return "Мобильный трафик";
         if ("status".equals(id)) return "Статус-бар";
         if ("nav".equals(id)) return "Кнопки навигации";
+        if ("volume".equals(id)) return "Громкость";
         if ("killback".equals(id)) return "Закрытие кнопкой «Назад»";
         if ("recents".equals(id)) return "Недавние";
         if ("diag".equals(id)) return "Диагностика";
@@ -874,6 +986,7 @@ public class SettingsActivity extends Activity {
         if ("traffic".equals(id)) return trafficCard();
         if ("status".equals(id)) return statusCard();
         if ("nav".equals(id)) return navCard();
+        if ("volume".equals(id)) return volumeCard();
         if ("killback".equals(id)) return killBackCard();
         if ("recents".equals(id)) return recentsCard();
         if ("diag".equals(id)) return diagCard();
@@ -3539,6 +3652,10 @@ public class SettingsActivity extends Activity {
         card.addView(label("Капсула"));
         card.addView(title("Капсула", 20, true));
         card.addView(body("Короткие слова капсулы сверху: звонок, вибрация, тишина и низкий заряд. Каждое можно назвать самому. Для «Батарея» и «Зарядка» капсула расширяется примерно на две буквы вправо, текст сдвигается внутрь плашки. Подпись подставляется в текст капсулы, когда Интерфейс её рисует."));
+        card.addView(title("Музыка", 18, true));
+        card.addView(body("Пока играет музыка, короткий тап по капсуле открывает приложение, удержание — плавающее окно с паузой, назад и вперёд. Тумблер меняет эти два жеста местами. Запись экрана, заряд и другие капсулы не трогаются. По умолчанию выключено, жесты остаются системными. После смены перезапусти Интерфейс."));
+        card.addView(flagSwitch("cap_music_swap", "Короткий тап — окно, удержание — приложение"));
+        addPreview(card, "music");
         Button open = button("Открыть список", Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, IslandActivity.class)));
         card.addView(open, topGap());
@@ -3662,27 +3779,41 @@ public class SettingsActivity extends Activity {
             } else if (pair) {
                 item.setSingleLine(false);
                 item.setMaxLines(2);
+                item.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 item.setGravity(Gravity.CENTER);
+                item.setIncludeFontPadding(false);
                 item.setMinWidth(0);
                 item.setMinimumWidth(0);
-                item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-                item.setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, TypedValue.COMPLEX_UNIT_SP);
-                h = dp(64);
+                item.setAutoSizeTextTypeWithDefaults(0);
+                item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                h = dp(56);
                 item.setMinHeight(h);
                 item.setMinimumHeight(h);
-                item.setPadding(dp(6), dp(4), dp(6), dp(4));
+                item.setPadding(dp(6), 0, dp(6), 0);
             } else {
                 item.setAutoSizeTextTypeWithDefaults(0);
-                item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-                item.setSingleLine(false);
-                item.setMaxLines(2);
-                item.setEllipsize(null);
-                h = dp(per >= 4 ? 40 : 44);
-                item.setMinHeight(h);
-                item.setMinimumHeight(dp(40));
+                item.setGravity(Gravity.CENTER);
+                item.setIncludeFontPadding(false);
                 item.setMinWidth(0);
                 item.setMinimumWidth(0);
-                item.setPadding(dp(8), dp(6), dp(8), dp(6));
+                boolean wrap = longest > 18;
+                if (wrap) {
+                    item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                    item.setSingleLine(false);
+                    item.setMaxLines(2);
+                    item.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    h = dp(56);
+                    item.setPadding(dp(4), 0, dp(4), 0);
+                } else {
+                    item.setTextSize(TypedValue.COMPLEX_UNIT_SP, per >= 4 ? 13 : 14);
+                    item.setSingleLine(true);
+                    item.setMaxLines(1);
+                    item.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    h = dp(44);
+                    item.setPadding(dp(6), 0, dp(6), 0);
+                }
+                item.setMinHeight(h);
+                item.setMinimumHeight(h);
             }
             item.setTag(key);
             item.setOnClickListener(v -> {
@@ -3719,8 +3850,7 @@ public class SettingsActivity extends Activity {
                     }
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    0, grid || pair ? h : ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, h, 1f);
             if (i % per != 0) {
                 lp.leftMargin = dp(per >= 4 ? 4 : 8);
             }
@@ -4210,12 +4340,28 @@ public class SettingsActivity extends Activity {
         return card;
     }
 
+    private LinearLayout volumeCard() {
+        LinearLayout card = card();
+        card.addView(label("Клавиши"));
+        card.addView(title("Громкость", 20, true));
+        card.addView(body("Каждая клавиша громкости может делать разное в портрете и в альбоме. «Как в системе» ничего не перехватывает. «Медиа», «Звонок» и «Будильник» крутят свой поток и показывают системную полоску. «Яркость» двигает подсветку. «Глотать» нажатие съедает. Пока тумблер выключен, клавиши штатные. Хук стоит в системном сервере, после смены перезагрузка не нужна, но модуль должен быть отмечен у android."));
+        card.addView(flagSwitch("vol_on", "Свои действия клавиш"));
+        addPreview(card, "volume");
+        String[] values = new String[] {"stock", "media", "ring", "alarm", "bright", "none"};
+        String[] labels = new String[] {"Как в системе", "Медиа", "Звонок", "Будильник", "Яркость", "Глотать"};
+        choiceRow(card, "Альбом, громче", "vol_land_up", "stock", values, labels);
+        choiceRow(card, "Альбом, тише", "vol_land_down", "stock", values, labels);
+        choiceRow(card, "Портрет, громче", "vol_port_up", "stock", values, labels);
+        choiceRow(card, "Портрет, тише", "vol_port_down", "stock", values, labels);
+        return card;
+    }
+
     private LinearLayout diagCard() {
         LinearLayout card = card();
         card.addView(label("Модуль"));
         card.addView(title("Диагностика", 20, true));
-        card.addView(body("Сюда стекаются строки модуля: надписи, недавние, память, ошибки. Файл дописывается, а не перезаписывается. Если он станет больше 2 МБ, начало уйдёт в Settings1+.old.log, хвост останется в Settings1+.log. Если терминал пуст, закрой что-нибудь кнопкой «Назад» и нажми «Обновить»: строки приходят из Интерфейса."));
-        card.addView(flagSwitch(Diag.KEY_FILE, "Писать /sdcard/Download/Settings1+.log"));
+        card.addView(body("Сюда стекаются строки модуля: надписи, недавние, память, ошибки. Сверху — какие процессы реально подняли модуль в LSPosed и где упал последний хук. Файл дописывается в /sdcard/Backup/Settings1+.log и сам себя не затирает. Если он станет больше 2 МБ, начало уйдёт в Settings1+.old.log. Старый файл из Download ещё читается, новые строки туда больше не пишутся. Если терминал пуст, закрой что-нибудь кнопкой «Назад» и нажми «Обновить»: строки приходят из Интерфейса и из системного сервера."));
+        card.addView(flagSwitch(Diag.KEY_FILE, "Писать /sdcard/Backup/Settings1+.log"));
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         android.graphics.drawable.GradientDrawable plate = new android.graphics.drawable.GradientDrawable();
@@ -4235,7 +4381,8 @@ public class SettingsActivity extends Activity {
         card.addView(scroll, box);
         Runnable refresh = () -> {
             String text = Diag.read(SettingsActivity.this);
-            term.setText(text.length() == 0 ? "Пока пусто. Закрой что-нибудь кнопкой «Назад» или включи файл и повтори." : text);
+            String head = Diag.scopeHead(text);
+            term.setText(text.length() == 0 ? head + "Пока пусто. Закрой что-нибудь кнопкой «Назад» или включи файл и повтори." : head + text);
             scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
         };
         refresh.run();
@@ -4323,13 +4470,16 @@ public class SettingsActivity extends Activity {
                 new String[]{"3 с", "5 с", "8 с", "10 с"});
         card.addView(devSwitch("vpn_ping_on", "Проверять адрес перед возвратом", "0"));
         card.addView(devSwitch("vpn_ping_live", "Подробный пинг", "1"));
-        card.addView(body("Подробный пинг пишет попытку и секунды ожидания. Три молчания подряд — модуль закрывает текущий VPN и открывает запасной. Если сейчас Happ, запасной будет AdGuard, и наоборот. Ещё три молчания — две кнопки: подождать или открыть приложение с предупреждением, что оно скорее всего не заработает."));
+        card.addView(body("Подробный пинг пишет попытку и секунды ожидания. Сколько попыток — ниже, по умолчанию три. Столько же молчаний подряд закрывают текущий VPN и открывают запасной. Если сейчас Happ, запасной будет AdGuard, и наоборот. Ещё столько же — окно с советами и две кнопки: подождать или открыть с предупреждением."));
+        choiceRow(card, "Попыток на один VPN", "vpn_tries", "3",
+                new String[]{"3", "5", "10"},
+                new String[]{"3", "5", "10"});
         EditText alt = field(TargetStore.get(this, "vpn_client_alt", ""));
         alt.setSingleLine(true);
         alt.setHint("пусто — Happ или AdGuard, какой не основной");
         remember(alt, "vpn_client_alt");
         card.addView(alt, topGap());
-        card.addView(body("Выключено — после паузы приложение просто открывается, без проверки. Включено — перед открытием модуль сам, не из-под root, спрашивает адрес по HTTPS. Любой ответ, даже 403, значит что сайт через VPN открывается. ICMP больше не используется: туннель его не возит."));
+        card.addView(body("Выключено — после паузы приложение просто открывается, без проверки. Включено — перед открытием модуль сам спрашивает адрес из своего процесса, не из Интерфейса и не через ICMP: туннель пинг не возит. Grok и YouTube — короткий HTTPS, любой код от 100 до 599 значит, что сайт открывается. Gemini смотрит страну, которую вписал сам Google, и отдельно стучится в мобильный бэкенд. Пустой список адресов для Grok берёт grok.com, для YouTube — www.youtube.com и youtubei.googleapis.com."));
         choiceRow(card, "Пинг не дольше", "vpn_ping_sec", "5",
                 new String[]{"3", "5", "8"},
                 new String[]{"3 с", "5 с", "8 с"});
@@ -4380,6 +4530,40 @@ public class SettingsActivity extends Activity {
             }, "s1p-probe").start();
         });
         card.addView(probe, topGap());
+        card.addView(body("Gemini. Обычный HEAD врёт: из заблокированной страны тоже приходит 200 и заглушка. Проверка читает страну из страницы Google и короткий ответ proactivebackend-pa.googleapis.com. Белый список стран необязателен. Пусто — годится любая, кроме RUS, BLR, CHN, HKG, MAC, IRN, PRK, SYR и CUB. Пример белого списка: USA, DEU, NLD."));
+        EditText allow = field(TargetStore.get(this, "vpn_gemini_allow", ""));
+        allow.setSingleLine(false);
+        allow.setMinLines(2);
+        allow.setHint("USA, DEU, NLD");
+        remember(allow, "vpn_gemini_allow");
+        card.addView(allow, topGap());
+        Button gemini = button("Проверить Gemini сейчас", Look.onAccent, Look.accent);
+        gemini.setOnClickListener(v -> {
+            gemini.setEnabled(false);
+            gemini.setText("Проверяю Gemini…");
+            new Thread(() -> {
+                String report;
+                try {
+                    report = GeminiProbe.report(SettingsActivity.this);
+                } catch (Throwable t) {
+                    report = "Проверка не запустилась.";
+                }
+                String text = report;
+                runOnUiThread(() -> {
+                    gemini.setEnabled(true);
+                    gemini.setText("Проверить Gemini сейчас");
+                    if (isFinishing()) {
+                        return;
+                    }
+                    new android.app.AlertDialog.Builder(this)
+                            .setTitle("Gemini")
+                            .setMessage(text)
+                            .setPositiveButton("Закрыть", null)
+                            .show();
+                });
+            }, "s1p-gemini").start();
+        });
+        card.addView(gemini, topGap());
         return card;
     }
 
@@ -4471,6 +4655,20 @@ public class SettingsActivity extends Activity {
         } catch (Throwable ignored) {
         }
         return "Настройки 1+";
+    }
+
+    /** Пакет, версии, targetSdk и UID. Тап копирует одну строку. */
+    private String techLine() {
+        try {
+            android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            int target = getApplicationInfo().targetSdkVersion;
+            int uid = android.os.Process.myUid();
+            long code = info.getLongVersionCode();
+            String name = info.versionName == null ? "?" : info.versionName;
+            return getPackageName() + "\n" + name + " / " + code + "   target " + target + "   uid " + uid;
+        } catch (Throwable t) {
+            return getPackageName();
+        }
     }
 
     // Подвал: «Ссылка: GitHub», слово GitHub ведёт в репозиторий, сырой адрес не пишется.
