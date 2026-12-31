@@ -37,8 +37,8 @@ public final class StatusBoard extends View {
         paint.setColor(0xFF8A8A8A);
         paint.setTextSize(10f * d);
         paint.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText("выше полосы", 12f * d, 16f * d, paint);
-        canvas.drawText("ниже полосы", 12f * d, h - 10f * d, paint);
+        canvas.drawText(Tr.t("выше полосы"), 12f * d, 16f * d, paint);
+        canvas.drawText(Tr.t("ниже полосы"), 12f * d, h - 10f * d, paint);
         boolean two = "1".equals(TargetStore.get(getContext(), "sb_two", "0"));
         float shift = num("sb_shift_y", 0) * d * 0.28f;
         float noteScale = num("sb_note_scale", 100) / 100f;
@@ -86,14 +86,14 @@ public final class StatusBoard extends View {
         int sys = num("sb_sys_dy", 0) + num("sb_shift_y", 0);
         String text = "";
         if (note <= -12) {
-            text = "уведомления выше на " + (-note);
+            text = Tr.t("уведомления выше на ") + (-note);
         } else if (note >= 16) {
-            text = "уведомления ниже на " + note;
+            text = Tr.t("уведомления ниже на ") + note;
         }
         if (sys <= -12) {
-            text = text.length() == 0 ? "индикаторы выше на " + (-sys) : text + ", индикаторы выше";
+            text = text.length() == 0 ? Tr.t("индикаторы выше на ") + (-sys) : text + Tr.t(", индикаторы выше");
         } else if (sys >= 16) {
-            text = text.length() == 0 ? "индикаторы ниже на " + sys : text + ", индикаторы ниже";
+            text = text.length() == 0 ? Tr.t("индикаторы ниже на ") + sys : text + Tr.t(", индикаторы ниже");
         }
         return text;
     }

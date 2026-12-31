@@ -38,6 +38,7 @@ public final class YouTubeProbe extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        Tr.attach(context);
         if (context == null || intent == null || !ASK.equals(intent.getAction())) {
             return;
         }
@@ -63,6 +64,7 @@ public final class YouTubeProbe extends BroadcastReceiver {
     }
 
     static String report(Context ctx) {
+        Tr.attach(ctx);
         String pkg = clientPkg();
         String label = "";
         boolean installed = false;
@@ -76,12 +78,12 @@ public final class YouTubeProbe extends BroadcastReceiver {
         } catch (Throwable ignored) {
         }
         if (!online(ctx)) {
-            return "НЕТ СЕТИ\nКлиент: " + (label.length() == 0 ? pkg : label);
+            return Tr.t("НЕТ СЕТИ\nКлиент: ") + (label.length() == 0 ? pkg : label);
         }
         long start = SystemClock.elapsedRealtime();
         Hit web = web();
         if (web.dpi && web.bytes < 64 * 1024) {
-            return finish(ctx, "БЛОК DPI • обрыв TLS/TCP • " + (SystemClock.elapsedRealtime() - start) + " мс",
+            return finish(ctx, Tr.t("БЛОК DPI • обрыв TLS/TCP • ") + (SystemClock.elapsedRealtime() - start) + Tr.t(" мс"),
                     pkg, label, installed, custom, "", "", -1, start);
         }
         String ggc = ggc();
@@ -91,29 +93,30 @@ public final class YouTubeProbe extends BroadcastReceiver {
         String country = web.country;
         String head;
         if (stream.kbps >= 180) {
-            head = "OK ДОСТУПЕН • " + place(country, ggc) + " • " + stream.kbps + " КБ/с • " + ms + " мс";
+            head = Tr.t("OK ДОСТУПЕН • ") + place(country, ggc) + " • " + stream.kbps + Tr.t(" КБ/с • ") + ms + Tr.t(" мс");
         } else if (stream.kbps >= 0 && stream.kbps < 180 && stream.bytes >= 64 * 1024) {
-            head = "ЗАМЕДЛЕН • " + place(country, ggc) + " • " + stream.kbps + " КБ/с • " + ms + " мс";
+            head = Tr.t("ЗАМЕДЛЕН • ") + place(country, ggc) + " • " + stream.kbps + Tr.t(" КБ/с • ") + ms + Tr.t(" мс");
         } else if (stream.dpi || (cdnDead && web.ok)) {
             if (stream.dpi) {
-                head = "БЛОК DPI • обрыв TLS/TCP • " + ms + " мс";
+                head = Tr.t("БЛОК DPI • обрыв TLS/TCP • ") + ms + Tr.t(" мс");
             } else {
-                head = "БЛОК ВИДЕО CDN • " + place(country, "") + " • googlevideo не отвечает • " + ms + " мс";
+                head = Tr.t("БЛОК ВИДЕО CDN • ") + place(country, "") + Tr.t(" • googlevideo не отвечает • ") + ms + Tr.t(" мс");
             }
         } else if (!stream.gotUrl && !cdnDead && (web.ok || web.limited)) {
-            head = "OK ДОСТУПЕН • " + place(country, ggc) + " • CDN ок, поток не замерен • " + ms + " мс";
+            head = Tr.t("OK ДОСТУПЕН • ") + place(country, ggc) + Tr.t(" • CDN ок, поток не замерен • ") + ms + Tr.t(" мс");
         } else if (!web.ok && web.error.length() > 0) {
-            head = "СЕТЬ • " + clip(web.error) + " • " + ms + " мс";
+            head = Tr.t("СЕТЬ • ") + clip(web.error) + " • " + ms + Tr.t(" мс");
         } else if (cdnDead) {
-            head = "БЛОК ВИДЕО CDN • " + place(country, "") + " • googlevideo не отвечает • " + ms + " мс";
+            head = Tr.t("БЛОК ВИДЕО CDN • ") + place(country, "") + Tr.t(" • googlevideo не отвечает • ") + ms + Tr.t(" мс");
         } else {
-            head = "СЕТЬ • нет ответа • " + ms + " мс";
+            head = Tr.t("СЕТЬ • нет ответа • ") + ms + Tr.t(" мс");
         }
         return finish(ctx, head, pkg, label, installed, custom, country, ggc, stream.kbps, start);
     }
 
     private static String finish(Context ctx, String head, String pkg, String label, boolean installed,
                                  boolean custom, String country, String ggc, int kbps, long start) {
+                                     Tr.attach(ctx);
         boolean vpn = vpnOn(ctx);
         StringBuilder out = new StringBuilder(head);
         String who = label.length() == 0 ? pkg : label + " (" + pkg + ")";
@@ -148,31 +151,31 @@ public final class YouTubeProbe extends BroadcastReceiver {
         boolean nowOk = now.startsWith("OK");
         boolean nowBad = now.contains("БЛОК") || now.contains("ЗАМЕДЛЕН");
         if (wasBad && nowOk) {
-            return "VPN открыл видео" + speeds(was, became);
+            return Tr.t("VPN открыл видео") + speeds(was, became);
         }
         if (!wasBad && nowOk && became > was + 80 && was >= 0) {
-            return "скорость выросла" + speeds(was, became);
+            return Tr.t("скорость выросла") + speeds(was, became);
         }
         if (now.contains("ЗАМЕДЛЕН") || (nowOk && became >= 0 && became < 180)) {
-            return "VPN есть, но поток всё ещё медленный. Проверь туннель для клиента и домен googlevideo.com";
+            return Tr.t("VPN есть, но поток всё ещё медленный. Проверь туннель для клиента и домен googlevideo.com");
         }
         if (now.contains("ВИДЕО CDN")) {
-            return "сайт открылся, а googlevideo.com нет. Добавь домен в правила VPN";
+            return Tr.t("сайт открылся, а googlevideo.com нет. Добавь домен в правила VPN");
         }
         if (!wasBad && nowBad) {
-            return "до VPN работало, после включения связь пропала";
+            return Tr.t("до VPN работало, после включения связь пропала");
         }
         if (nowOk && !wasBad) {
-            return "и без VPN уже играло";
+            return Tr.t("и без VPN уже играло");
         }
-        return "текущий замер: " + first(now);
+        return Tr.t("текущий замер: ") + first(now);
     }
 
     private static String speeds(int was, int became) {
         if (was < 0 || became < 0) {
             return "";
         }
-        return " (" + was + " → " + became + " КБ/с)";
+        return " (" + was + " → " + became + Tr.t(" КБ/с)");
     }
 
     private static Hit web() {
@@ -378,6 +381,7 @@ public final class YouTubeProbe extends BroadcastReceiver {
     }
 
     private static boolean online(Context ctx) {
+        Tr.attach(ctx);
         try {
             ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) {
@@ -395,6 +399,7 @@ public final class YouTubeProbe extends BroadcastReceiver {
     }
 
     private static boolean vpnOn(Context ctx) {
+        Tr.attach(ctx);
         try {
             ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) {

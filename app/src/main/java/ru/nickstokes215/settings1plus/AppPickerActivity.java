@@ -35,6 +35,7 @@ public class AppPickerActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         Look.apply(this);
         String key = getIntent().getStringExtra(EXTRA_KEY);
         String title = getIntent().getStringExtra(EXTRA_TITLE);
@@ -50,14 +51,14 @@ public class AppPickerActivity extends Activity {
         root.setPadding(pad, pad, pad, 0);
 
         TextView header = new TextView(this);
-        header.setText(title == null ? "Приложение" : title);
+        header.setText(title == null ? Tr.t("Приложение") : title);
         header.setTextColor(Look.text);
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         header.setPadding(0, 0, 0, dp(12));
         root.addView(header);
 
         EditText search = new EditText(this);
-        search.setHint("Поиск по имени или пакету");
+        search.setHint(Tr.t("Поиск по имени или пакету"));
         search.setHintTextColor(Look.muted);
         search.setTextColor(Look.text);
         search.setSingleLine(true);

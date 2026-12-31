@@ -34,9 +34,9 @@ public final class StatusIconsActivity extends Activity {
             "volte", "vowifi", "mute", "nfc", "headset", "saver", "perf", "dnd", "vpn", "speed"
     };
     private static final String[] NAMES = {
-            "Уведомления", "Wi-Fi", "Сотовая сеть", "GPS", "Bluetooth", "Будильник", "Авиарежим",
+            Tr.t("Уведомления"), "Wi-Fi", "Сотовая сеть", "GPS", "Bluetooth", "Будильник", Tr.t("Авиарежим"),
             "Голос HD", "VoWiFi", "Звонок / вибрация / без звука", "NFC", "Наушники", "Экономия трафика",
-            "Высокая производительность", "Не беспокоить", "VPN", "Скорость сети"
+            "Высокая производительность", Tr.t("Не беспокоить"), "VPN", "Скорость сети"
     };
 
     private LinearLayout root;
@@ -46,6 +46,7 @@ public final class StatusIconsActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         Look.apply(this);
     }
 
@@ -57,18 +58,18 @@ public final class StatusIconsActivity extends Activity {
         scroll.setBackgroundColor(Look.bg);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text("Ряды и исключения", 22, Look.text);
+        TextView title = text(Tr.t("Ряды и исключения"), 22, Look.text);
         root.addView(title);
-        TextView lead = text("Зажми ⋮⋮ и перетащи пункт. Список остаётся на месте. «Верх» и «Низ» — два независимых ряда: нижний встаёт ровно под верхним. «Само» остаётся в верхнем ряду.", 15, Look.body);
+        TextView lead = text(Tr.t("Зажми ⋮⋮ и перетащи пункт. Список остаётся на месте. «Верх» и «Низ» — два независимых ряда: нижний встаёт ровно под верхним. «Само» остаётся в верхнем ряду."), 15, Look.body);
         lead.setPadding(0, dp(8), 0, dp(8));
         root.addView(lead);
-        root.addView(text("Пункт «Уведомления» — это вся левая группа значков приложений, не одно уведомление. Отдельное приложение добавляется кнопкой внизу: поставь ему «Справа», и его значок уйдёт к индикаторам, со своими сдвигом и сбросом. Исчезнувший индикатор освобождает клетку: следующий в том же ряду встаёт на его место. «Звонок / вибрация / без звука» — одна клетка, рисунок меняется вместе с режимом, если в карточке полосы включён свой значок.", 14, Look.body));
+        root.addView(text(Tr.t("Пункт «Уведомления» — это вся левая группа значков приложений, не одно уведомление. Отдельное приложение добавляется кнопкой внизу: поставь ему «Справа», и его значок уйдёт к индикаторам, со своими сдвигом и сбросом. Исчезнувший индикатор освобождает клетку: следующий в том же ряду встаёт на его место. «Звонок / вибрация / без звука» — одна клетка, рисунок меняется вместе с режимом, если в карточке полосы включён свой значок."), 14, Look.body));
         ArrayList<String> order = order();
         for (int i = 0; i < order.size(); i++) {
             root.addView(block(order.get(i), nameOf(order.get(i)), i, order.size()));
         }
         Button add = new Button(this);
-        add.setText("Добавить своё приложение");
+        add.setText(Tr.t("Добавить своё приложение"));
         add.setAllCaps(false);
         add.setTextColor(Look.onAccent);
         add.setBackground(chipBg(Look.accent));
@@ -167,16 +168,16 @@ public final class StatusIconsActivity extends Activity {
             pin = "";
         }
         pins.addView(chip(pins, box, pinKey, "", "В ряду", pin));
-        pins.addView(chip(pins, box, pinKey, "left", "Слева", pin));
-        pins.addView(chip(pins, box, pinKey, "center", "Центр", pin));
-        pins.addView(chip(pins, box, pinKey, "right", "Справа", pin));
+        pins.addView(chip(pins, box, pinKey, "left", Tr.t("Слева"), pin));
+        pins.addView(chip(pins, box, pinKey, "center", Tr.t("Центр"), pin));
+        pins.addView(chip(pins, box, pinKey, "right", Tr.t("Справа"), pin));
         box.addView(pins);
         if ("left".equals(pin) || "right".equals(pin) || "center".equals(pin) || "x".equals(now)) {
-            box.addView(scale("Сдвиг по горизонтали", "sb_ex_" + id + "_x", -180, 180, 0));
-            box.addView(scale("Сдвиг по вертикали", "sb_ex_" + id + "_y", -80, 80, 0));
-            box.addView(scale("Размер", "sb_ex_" + id + "_s", 40, 220, 100));
+            box.addView(scale(Tr.t("Сдвиг по горизонтали"), "sb_ex_" + id + "_x", -180, 180, 0));
+            box.addView(scale(Tr.t("Сдвиг по вертикали"), "sb_ex_" + id + "_y", -80, 80, 0));
+            box.addView(scale(Tr.t("Размер"), "sb_ex_" + id + "_s", 40, 220, 100));
             Button reset = new Button(this);
-            reset.setText("Сбросить сдвиг этого значка");
+            reset.setText(Tr.t("Сбросить сдвиг этого значка"));
             reset.setAllCaps(false);
             reset.setTextColor(Look.text);
             reset.setBackground(chipBg(Look.chip));
@@ -197,7 +198,7 @@ public final class StatusIconsActivity extends Activity {
         }
         if (id.indexOf('_') > 0 && !builtin(id)) {
             Button drop = new Button(this);
-            drop.setText("Убрать это приложение");
+            drop.setText(Tr.t("Убрать это приложение"));
             drop.setAllCaps(false);
             drop.setTextColor(Look.text);
             drop.setBackground(chipBg(Look.chip));
@@ -402,11 +403,11 @@ public final class StatusIconsActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setTag(tag);
         if (row) {
-            panel.addView(scale("Сдвиг по горизонтали", "sb_ex_" + id + "_x", -120, 120, 0));
-            panel.addView(scale("Сдвиг по вертикали", "sb_ex_" + id + "_y", -60, 60, 0));
-            panel.addView(scale("Размер", "sb_ex_" + id + "_s", 40, 220, 100));
+            panel.addView(scale(Tr.t("Сдвиг по горизонтали"), "sb_ex_" + id + "_x", -120, 120, 0));
+            panel.addView(scale(Tr.t("Сдвиг по вертикали"), "sb_ex_" + id + "_y", -60, 60, 0));
+            panel.addView(scale(Tr.t("Размер"), "sb_ex_" + id + "_s", 40, 220, 100));
         } else {
-            panel.addView(scale("Где слева, к часам и вырезу", "sb_fix_" + id + "_x", -180, 80, 0));
+            panel.addView(scale(Tr.t("Где слева, к часам и вырезу"), "sb_fix_" + id + "_x", -180, 80, 0));
         }
         box.addView(panel);
     }
@@ -492,7 +493,7 @@ public final class StatusIconsActivity extends Activity {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.addView(label, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         Button reset = new Button(this);
-        reset.setText("Сброс");
+        reset.setText(Tr.t("Сброс"));
         reset.setAllCaps(false);
         reset.setTextColor(Look.text);
         reset.setBackground(chipBg(Look.chip));

@@ -200,6 +200,7 @@ public final class DrawerShow {
     }
 
     private static void unhide(Context context) {
+        Tr.attach(context);
         try {
             File dir = new File(context.getApplicationInfo().dataDir, "shared_prefs");
             File[] files = dir.listFiles();
@@ -433,7 +434,7 @@ public final class DrawerShow {
             }
             ResolveInfo resolve = new ResolveInfo();
             resolve.activityInfo = info;
-            resolve.nonLocalizedLabel = "Настройки 1+";
+            resolve.nonLocalizedLabel = Tr.t("Настройки 1+");
             return resolve;
         } catch (Throwable ignored) {
             return null;

@@ -904,6 +904,7 @@ IXposedHookZygoteInit {
     }
 
     private static boolean hookedHost(Context context) {
+        Tr.attach(context);
         if (context == null) {
             return false;
         }
@@ -1054,7 +1055,7 @@ IXposedHookZygoteInit {
             }
             if (!"Энергосбережение".equals(shown)) {
                 IN_RENAME.set(Boolean.TRUE);
-                view.setText("Энергосбережение");
+                view.setText(Tr.t("Энергосбережение"));
                 IN_RENAME.set(Boolean.FALSE);
             }
             view.post(() -> MainHook.shrinkPowerWord(view, 0));
@@ -1077,7 +1078,7 @@ IXposedHookZygoteInit {
                 return;
             }
             android.text.TextPaint paint = view.getPaint();
-            float need = paint.measureText("Энергосбережение");
+            float need = paint.measureText(Tr.t("Энергосбережение"));
             if (need <= width) {
                 return;
             }
@@ -1132,6 +1133,7 @@ IXposedHookZygoteInit {
     }
 
     private static void rememberAndRename(Object object, Object[] objectArray, Context context, boolean bl) {
+        Tr.attach(context);
         String string;
         String string2;
         if (Boolean.TRUE.equals(IN_RENAME.get())) {
@@ -1201,6 +1203,7 @@ IXposedHookZygoteInit {
      * WARNING - Removed try catching itself - possible behaviour change.
      */
     private static void applyScreenTitle(Object object, Context context) {
+        Tr.attach(context);
         CharSequence charSequence;
         if (Boolean.TRUE.equals(IN_RENAME.get()) || object == null || context == null) {
             return;
@@ -1234,15 +1237,18 @@ IXposedHookZygoteInit {
     }
 
     private static String customTitle(Context context, String string) {
+        Tr.attach(context);
         String string2 = MainHook.cachedText(context, "title_" + string, "");
         return string2;
     }
 
     private static String resolveTitle(Context context, Entry entry) {
+        Tr.attach(context);
         return MainHook.cachedText(context, "title_" + entry.id, entry.title);
     }
 
     private static String cachedText(Context context, String string, String string2) {
+        Tr.attach(context);
         if (TEXT_CACHE.containsKey(string)) {
             String string3 = TEXT_CACHE.get(string);
             return string3 == null || string3.length() == 0 ? string2 : string3;
@@ -1257,6 +1263,7 @@ IXposedHookZygoteInit {
     }
 
     private static void touchExisting(Object object, Context context) {
+        Tr.attach(context);
         for (Entry entry : ENTRIES) {
             Object object2 = MainHook.callObject(object, "findPreference", entry.key);
             if (object2 == null) continue;
@@ -1265,6 +1272,7 @@ IXposedHookZygoteInit {
     }
 
     private static void armAll(Object object, Context context, Object object2) {
+        Tr.attach(context);
         MainHook.touchExisting(object, context);
         MainHook.ensureUserApps(object, context, object2);
         MainHook.ensureFolders(object, context, object2);
@@ -1273,6 +1281,7 @@ IXposedHookZygoteInit {
     }
 
     private static void armOxygen(Object object, Context context) {
+        Tr.attach(context);
         int n;
         int n2;
         try {
@@ -1303,6 +1312,7 @@ IXposedHookZygoteInit {
     }
 
     private static void armTile(Object object, Context context, Entry entry) {
+        Tr.attach(context);
         try {
             XposedHelpers.callMethod((Object)object, (String)"setTitle", (Object[])new Object[]{MainHook.resolveTitle(context, entry)});
         }
@@ -1335,6 +1345,7 @@ IXposedHookZygoteInit {
     }
 
     private static void ensureUserApps(Object object, Context context, Object object2) {
+        Tr.attach(context);
         if (object2 == null || context == null) {
             return;
         }
@@ -1380,6 +1391,7 @@ IXposedHookZygoteInit {
     }
 
     private static void ensureFolders(Object object, Context context, Object object2) {
+        Tr.attach(context);
         if (object2 == null || context == null) {
             return;
         }
@@ -1422,13 +1434,14 @@ IXposedHookZygoteInit {
     }
 
     private static void armFolder(Object pref, Context context, UserFolders folder) {
+        Tr.attach(context);
         String title = MainHook.cachedText(context, "title_" + folder.id, "");
         if (title.length() == 0) {
             title = folder.title;
         }
         try {
             XposedHelpers.callMethod(pref, "setTitle", title);
-            XposedHelpers.callMethod(pref, "setSummary", "Свой раздел");
+            XposedHelpers.callMethod(pref, "setSummary", Tr.t("Свой раздел"));
             XposedHelpers.callMethod(pref, "setFragment", (Object) null);
             XposedHelpers.callMethod(pref, "setOnPreferenceClickListener",
                     MainHook.clickFolder(pref.getClass().getClassLoader(), folder.id));
@@ -1491,6 +1504,7 @@ IXposedHookZygoteInit {
     }
 
     private static void armUser(Object object, Context context, UserApps userApps) {
+        Tr.attach(context);
         Drawable drawable;
         String string = MainHook.cachedText(context, "title_" + userApps.id, "");
         if (string.length() == 0) {
@@ -1632,6 +1646,7 @@ IXposedHookZygoteInit {
 
     /** Экран разработчика по классу активности, фрагмента или заголовку. Список пунктов здесь не читаем. */
     private static boolean developerActivity(Context context) {
+        Tr.attach(context);
         Activity activity = activityOf(context);
         if (activity == null) {
             return false;
@@ -1818,6 +1833,7 @@ IXposedHookZygoteInit {
      * WARNING - Removed try catching itself - possible behaviour change.
      */
     private static void applyHomeOrder(Object object, Context context) {
+        Tr.attach(context);
         MainHook.concealOtaBanner(object, context);
         if (sApplyingOrder) {
             return;
@@ -2040,6 +2056,7 @@ IXposedHookZygoteInit {
     }
 
     private static void placeAccount(Object object, ArrayList<Object> arrayList, ArrayList<String> arrayList2, Context context) {
+        Tr.attach(context);
         MainHook.pinAccountOnly(object, context, arrayList);
     }
 
@@ -2130,6 +2147,7 @@ IXposedHookZygoteInit {
     }
 
     private static boolean pinAccountOnly(Object object, Context context, ArrayList<Object> arrayList) {
+        Tr.attach(context);
         Object object2;
         if (object == null) {
             return false;
@@ -2214,6 +2232,7 @@ IXposedHookZygoteInit {
 
     /** Карточка «Обновление программного обеспечения» над аккаунтом. Пункт «Система и обновления» не трогаем. */
     private static void concealOtaBanner(Object object, Context context) {
+        Tr.attach(context);
         if (object == null || context == null) {
             return;
         }
@@ -2234,6 +2253,7 @@ IXposedHookZygoteInit {
     }
 
     private static String liveText(Context context, String key) {
+        Tr.attach(context);
         long now = android.os.SystemClock.uptimeMillis();
         if (now - OTA_READ_AT > 1000L) {
             OTA_HIDE = MainHook.readFresh(context, "hide_home_ota");
@@ -2247,6 +2267,7 @@ IXposedHookZygoteInit {
     }
 
     private static String readFresh(Context context, String key) {
+        Tr.attach(context);
         String value = MainHook.readProvider(context, key);
         if (value == null || value.length() == 0) {
             value = MainHook.readXposedPrefs(key);
@@ -2537,6 +2558,7 @@ IXposedHookZygoteInit {
     }
 
     private static void stickToTop(Context context) {
+        Tr.attach(context);
         Activity activity = MainHook.activityOf(context);
         if (activity == null) {
             return;
@@ -2550,6 +2572,7 @@ IXposedHookZygoteInit {
     }
 
     private static Activity activityOf(Context context) {
+        Tr.attach(context);
         while (context instanceof ContextWrapper) {
             if (context instanceof Activity) {
                 return (Activity)context;
@@ -2609,6 +2632,7 @@ IXposedHookZygoteInit {
     }
 
     private static Object ensureAccountHeader(Object object, ArrayList<Object> arrayList, Context context, String string, int n) {
+        Tr.attach(context);
         Object object2 = null;
         try {
             int n2 = (Integer)XposedHelpers.callMethod((Object)object, (String)"getPreferenceCount", (Object[])new Object[0]);
@@ -2697,6 +2721,7 @@ IXposedHookZygoteInit {
     }
 
     private static Object newAccountHeader(Context context) {
+        Tr.attach(context);
         if (context == null) {
             return null;
         }
@@ -2795,6 +2820,7 @@ IXposedHookZygoteInit {
     }
 
     private static boolean isHidden(Context context, String string) {
+        Tr.attach(context);
         if ("oplus_account".equals(string)) {
             return !"0".equals(MainHook.cachedText(context, "hide_oplus_account", "1"));
         }
@@ -2828,6 +2854,7 @@ IXposedHookZygoteInit {
     }
 
     private static void ensureAccountTile(Object root, Context context, Object anchor) {
+        Tr.attach(context);
         if (root == null || context == null || anchor == null) {
             return;
         }
@@ -2962,6 +2989,7 @@ IXposedHookZygoteInit {
     }
 
     private static void ensureGroups(Object object, ArrayList<Object> arrayList, int n, Context context) {
+        Tr.attach(context);
         if (arrayList.size() >= n || arrayList.isEmpty()) {
             return;
         }
@@ -3003,6 +3031,7 @@ IXposedHookZygoteInit {
     }
 
     private static Object cloneGroup(Object object, Context context) {
+        Tr.attach(context);
         try {
             return XposedHelpers.newInstance(object.getClass(), (Object[])new Object[]{context});
         }
@@ -3411,6 +3440,7 @@ IXposedHookZygoteInit {
     }
 
     private static Drawable entryIcon(Context context, String string, String string2) {
+        Tr.attach(context);
         Bitmap bitmap;
         if (string == null || context == null) {
             return null;
@@ -3497,6 +3527,7 @@ IXposedHookZygoteInit {
     }
 
     private static void applyEntryIcon(Object object, Context context) {
+        Tr.attach(context);
         MainHook.applyDrawable(object, MainHook.iconForPreference(object, context));
     }
 
@@ -3555,6 +3586,7 @@ IXposedHookZygoteInit {
     }
 
     private static Cursor searchRows(Context context, Cursor cursor) {
+        Tr.attach(context);
         Object[] objectArray;
         String string;
         Object object;
@@ -3638,7 +3670,7 @@ IXposedHookZygoteInit {
                 }
                 accountRow[n4] = accountTitle;
                 if (n3 >= 0) {
-                    accountRow[n3] = accountTitle + " аккаунт oneplus";
+                    accountRow[n3] = accountTitle + Tr.t(" аккаунт oneplus");
                 }
                 if (n6 >= 0) {
                     accountRow[n6] = "android.intent.action.MAIN";
@@ -3673,6 +3705,7 @@ IXposedHookZygoteInit {
     }
 
     private static Drawable iconForPreference(Object object, Context context) {
+        Tr.attach(context);
         Entry entry = MainHook.entryForKey(MainHook.callString(object, "getKey"));
         if (entry == null) {
             return MainHook.iconForId(context, MainHook.homeId(object));
@@ -3695,6 +3728,7 @@ IXposedHookZygoteInit {
     }
 
     private static Drawable iconForId(Context context, String string) {
+        Tr.attach(context);
         if (context == null || string == null || string.length() == 0) {
             return null;
         }
@@ -3733,6 +3767,7 @@ IXposedHookZygoteInit {
      * WARNING - Removed try catching itself - possible behaviour change.
      */
     private static Drawable customIcon(Context context, String string) {
+        Tr.attach(context);
         Bitmap bitmap;
         if (context == null) {
             return null;
@@ -3768,6 +3803,7 @@ IXposedHookZygoteInit {
     }
 
     private static int tintOf(Context context, String string) {
+        Tr.attach(context);
         String string2 = MainHook.cachedText(context, "color_" + string, "");
         if (string2 == null || string2.length() == 0) {
             return 0;
@@ -3790,6 +3826,7 @@ IXposedHookZygoteInit {
     }
 
     private static Drawable bitmapDrawable(Context context, Bitmap bitmap, int n) {
+        Tr.attach(context);
         Bitmap bitmap2 = n != 0 ? MainHook.tintBitmap(bitmap, n) : bitmap;
         int n2 = MainHook.iconPx(context);
         Bitmap bitmap3 = Bitmap.createScaledBitmap((Bitmap)bitmap2, (int)n2, (int)n2, (boolean)true);
@@ -3928,6 +3965,7 @@ IXposedHookZygoteInit {
     }
 
     private static int iconPx(Context context) {
+        Tr.attach(context);
         return Math.round(24.0f * context.getResources().getDisplayMetrics().density);
     }
 
@@ -3967,6 +4005,7 @@ IXposedHookZygoteInit {
     }
 
     private static Object newPreferenceLike(Object object, Context context) {
+        Tr.attach(context);
         try {
             return XposedHelpers.newInstance(object.getClass(), (Object[])new Object[]{context});
         }
@@ -4024,6 +4063,7 @@ IXposedHookZygoteInit {
     }
 
     private static String resolvePackage(Context context, Entry entry) {
+        Tr.attach(context);
         String string = MainHook.readProvider(context, entry.prefKey);
         if (string == null) {
             string = MainHook.readXposedPrefs(entry.prefKey);
@@ -4035,6 +4075,7 @@ IXposedHookZygoteInit {
     }
 
     private static String readProvider(Context context, String string) {
+        Tr.attach(context);
         if (context == null) {
             return null;
         }
@@ -4074,6 +4115,7 @@ IXposedHookZygoteInit {
     }
 
     private static void openApp(Context context, String string, String string2) {
+        Tr.attach(context);
         if (context == null || UserApps.isGray(string)) {
             return;
         }
@@ -4083,10 +4125,10 @@ IXposedHookZygoteInit {
                 android.os.Bundle result = context.getContentResolver().call(
                         android.net.Uri.parse("content://ru.nickstokes215.settings1plus.prefs"),
                         "run_cmd", command, null);
-                String text = result == null ? "Модуль не ответил." : result.getString("message");
-                Toast.makeText(context, text == null ? "Команда не выполнилась" : text, Toast.LENGTH_LONG).show();
+                String text = result == null ? Tr.t("Модуль не ответил.") : result.getString("message");
+                Toast.makeText(context, text == null ? Tr.t("Команда не выполнилась") : text, Toast.LENGTH_LONG).show();
             } catch (Throwable t) {
-                Toast.makeText(context, "Команда не ушла в модуль", Toast.LENGTH_LONG).show();
+                Toast.makeText(context, Tr.t("Команда не ушла в модуль"), Toast.LENGTH_LONG).show();
             }
             return;
         }
@@ -4095,13 +4137,13 @@ IXposedHookZygoteInit {
                 Intent view = MainHook.linkIntent(string);
                 context.startActivity(view);
             } catch (Throwable t) {
-                Toast.makeText((Context)context, (CharSequence)(string2 + " не открылась"), (int)1).show();
+                Toast.makeText((Context)context, (CharSequence)(string2 + Tr.t(" не открылась")), (int)1).show();
             }
             return;
         }
         Intent intent = MainHook.launchIntent(context, string);
         if (intent == null) {
-            Toast.makeText((Context)context, (CharSequence)(string2 + " \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d (" + string + ")"), (int)1).show();
+            Toast.makeText((Context)context, (CharSequence)(string2 + Tr.t(" \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d (") + string + ")"), (int)1).show();
             XposedBridge.log((String)("SettingsPlus: \u043f\u0430\u043a\u0435\u0442 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d " + string));
             return;
         }
@@ -4116,6 +4158,7 @@ IXposedHookZygoteInit {
     }
 
     private static Intent launchIntent(Context context, String string) {
+        Tr.attach(context);
         Intent intent;
         if (context == null || string == null || string.length() == 0) {
             return null;
@@ -4163,6 +4206,7 @@ IXposedHookZygoteInit {
     }
 
     private static void openDeveloper(Context context) {
+        Tr.attach(context);
         if (context == null) {
             return;
         }
@@ -4184,7 +4228,7 @@ IXposedHookZygoteInit {
                     continue;
                 }
             }
-            Toast.makeText((Context)context, (CharSequence)"\u041f\u0430\u0440\u0430\u043c\u0435\u0442\u0440\u044b \u0440\u0430\u0437\u0440\u0430\u0431\u043e\u0442\u0447\u0438\u043a\u0430 \u043d\u0435 \u043e\u0442\u043a\u0440\u044b\u043b\u0438\u0441\u044c", (int)1).show();
+            Toast.makeText((Context)context, (CharSequence)Tr.t("\u041f\u0430\u0440\u0430\u043c\u0435\u0442\u0440\u044b \u0440\u0430\u0437\u0440\u0430\u0431\u043e\u0442\u0447\u0438\u043a\u0430 \u043d\u0435 \u043e\u0442\u043a\u0440\u044b\u043b\u0438\u0441\u044c"), (int)1).show();
             XposedBridge.log((String)"SettingsPlus: \u043f\u0430\u0440\u0430\u043c\u0435\u0442\u0440\u044b \u0440\u0430\u0437\u0440\u0430\u0431\u043e\u0442\u0447\u0438\u043a\u0430 \u043d\u0435 \u043e\u0442\u043a\u0440\u044b\u043b\u0438\u0441\u044c");
             XposedBridge.log((Throwable)throwable);
         }

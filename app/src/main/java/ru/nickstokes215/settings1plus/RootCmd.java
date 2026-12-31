@@ -157,7 +157,7 @@ public final class RootCmd extends BroadcastReceiver {
             }
         }
         XposedBridge.log("SettingsPlus: карточка root id=" + ids + " байт=" + dump.length()
-                + (sample.length() == 0 ? "" : " кусок=" + sample));
+                + (sample.length() == 0 ? "" : Tr.t(" кусок=") + sample));
         if (ids.isEmpty()) {
             return;
         }

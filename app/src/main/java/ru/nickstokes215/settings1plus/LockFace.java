@@ -474,6 +474,7 @@ public final class LockFace {
     private static long ssidAsked;
 
     private static String ssid(Context ctx) {
+        Tr.attach(ctx);
         String name = directSsid(ctx);
         if (name.length() > 0) {
             cachedSsid = name;
@@ -596,6 +597,7 @@ public final class LockFace {
     }
 
     private static String directSsid(Context ctx) {
+        Tr.attach(ctx);
         try {
             WifiManager wifi = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
             if (wifi == null) {
@@ -699,8 +701,8 @@ public final class LockFace {
             boolean title = !"0".equals(LockFace.flag("lock_cal_head", "1"));
             boolean week = !"0".equals(LockFace.flag("lock_cal_week", "1"));
             boolean mark = !"0".equals(LockFace.flag("lock_cal_mark", "1"));
-            String[] names = {"янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"};
-            String[] heads = {"пн", "вт", "ср", "чт", "пт", "сб", "вс"};
+            String[] names = {Tr.t("янв"), Tr.t("фев"), Tr.t("мар"), Tr.t("апр"), Tr.t("май"), Tr.t("июн"), Tr.t("июл"), Tr.t("авг"), Tr.t("сен"), Tr.t("окт"), Tr.t("ноя"), Tr.t("дек")};
+            String[] heads = {Tr.t("пн"), Tr.t("вт"), Tr.t("ср"), Tr.t("чт"), Tr.t("пт"), Tr.t("сб"), Tr.t("вс")};
             float head = title ? cell * 0.9f : 0f;
             if (title) {
                 paint.setColor(0xFFB0B0B0);

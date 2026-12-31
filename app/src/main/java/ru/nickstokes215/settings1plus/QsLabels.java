@@ -607,6 +607,7 @@ public final class QsLabels {
     }
 
     private static void ensureReceiver(Context context) {
+        Tr.attach(context);
         if (receiverOn || context == null) {
             return;
         }

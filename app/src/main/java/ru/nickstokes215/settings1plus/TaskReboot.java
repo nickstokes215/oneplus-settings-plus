@@ -163,7 +163,7 @@ public final class TaskReboot {
         if (hits < 2) {
             return;
         }
-        if (hasLabel(content, "перезагруз")) {
+        if (hasLabel(content, Tr.t("перезагруз"))) {
             content.setTag(TAG, "1");
             return;
         }
@@ -192,7 +192,7 @@ public final class TaskReboot {
         icon.setImageDrawable(power(ctx, size, sampleColor(host)));
         line.addView(icon, new LinearLayout.LayoutParams(size, size));
         TextView label = new TextView(ctx);
-        label.setText("Перезагрузка");
+        label.setText(Tr.t("Перезагрузка"));
         label.setTextColor(sampleColor(host));
         label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
         label.setPadding(12 * density, 0, 0, 0);
@@ -208,17 +208,17 @@ public final class TaskReboot {
                 long now = android.os.SystemClock.uptimeMillis();
                 if (armed instanceof Long && now - ((Long) armed).longValue() < 2500L) {
                     v.setEnabled(false);
-                    label.setText("Перезагрузка…");
+                    label.setText(Tr.t("Перезагрузка…"));
                     reboot(v.getContext());
                     return;
                 }
                 v.setTag(Long.valueOf(now));
-                label.setText("Ещё раз — перезагрузка");
+                label.setText(Tr.t("Ещё раз — перезагрузка"));
                 MAIN.postDelayed(new Runnable() {
                     @Override
                     public void run() {
                         if (v.getTag() instanceof Long && now == ((Long) v.getTag()).longValue()) {
-                            label.setText("Перезагрузка");
+                            label.setText(Tr.t("Перезагрузка"));
                             v.setTag(null);
                         }
                     }
@@ -230,6 +230,7 @@ public final class TaskReboot {
 
     /** Та же команда, что кнопка «Перезагрузка» внизу модуля. */
     public static void reboot(Context ctx) {
+        Tr.attach(ctx);
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -286,6 +287,7 @@ public final class TaskReboot {
     }
 
     private static BitmapDrawable power(Context ctx, int size, int color) {
+        Tr.attach(ctx);
         Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);

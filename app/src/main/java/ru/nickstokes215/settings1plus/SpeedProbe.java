@@ -20,6 +20,7 @@ public final class SpeedProbe extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        Tr.attach(context);
         if (context == null || intent == null || !ASK.equals(intent.getAction())) {
             return;
         }
@@ -82,9 +83,9 @@ public final class SpeedProbe extends BroadcastReceiver {
             }
             double mbit = (total * 8.0) / (took / 1000.0) / 1000000.0;
             if (mbit >= 10) {
-                return "Скорость около " + Math.round(mbit) + " Мбит/с";
+                return Tr.t("Скорость около ") + Math.round(mbit) + Tr.t(" Мбит/с");
             }
-            return "Скорость около " + (Math.round(mbit * 10.0) / 10.0) + " Мбит/с";
+            return Tr.t("Скорость около ") + (Math.round(mbit * 10.0) / 10.0) + Tr.t(" Мбит/с");
         } catch (Throwable t) {
             return "";
         } finally {

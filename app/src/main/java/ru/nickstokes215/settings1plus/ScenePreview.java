@@ -25,6 +25,7 @@ public final class ScenePreview {
     }
 
     public static void show(Activity activity, String kind) {
+        Tr.attach(activity);
         Dialog dialog = new Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -32,13 +33,13 @@ public final class ScenePreview {
         int pad = dp(activity, 16);
         box.setPadding(pad, pad, pad, pad);
         TextView title = new TextView(activity);
-        title.setText(titleOf(kind));
+        title.setText(Tr.t(titleOf(kind)));
         title.setTextColor(Look.text);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         box.addView(title);
         TextView lead = new TextView(activity);
-        lead.setText(leadOf(kind));
+        lead.setText(Tr.t(leadOf(kind)));
         lead.setTextColor(Look.body);
         lead.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         lead.setPadding(0, dp(activity, 8), 0, dp(activity, 10));
@@ -48,7 +49,7 @@ public final class ScenePreview {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 220));
         box.addView(stage, stageLp);
         Button close = new Button(activity);
-        close.setText("Закрыть");
+        close.setText(Tr.t("Закрыть"));
         close.setTextColor(Look.onAccent);
         close.setBackgroundColor(Look.accent);
         close.setOnClickListener(v -> dialog.dismiss());
@@ -66,129 +67,130 @@ public final class ScenePreview {
     }
 
     private static String titleOf(String kind) {
-        if ("idle".equals(kind)) return "Простой приложений";
-        if ("grid".equals(kind)) return "Сетка календаря";
-        if ("rings".equals(kind)) return "Кольца вокруг выреза";
-        if ("seconds".equals(kind)) return "Секунды на блокировке";
-        if ("desk".equals(kind)) return "Двойное нажатие";
-        if ("shade".equals(kind)) return "Дата в шторке";
-        if ("ticker".equals(kind)) return "Тикер в шапке";
-        if ("traffic".equals(kind)) return "Трафик на панели";
-        if ("side".equals(kind)) return "Кнопка «Все»";
-        if ("pct".equals(kind)) return "Проценты на ползунке";
-        if ("actions".equals(kind)) return "Кнопки уведомления";
-        if ("hz".equals(kind)) return "Цифра герц";
-        if ("wifi".equals(kind)) return "Уровень сигнала";
-        if ("airplane".equals(kind)) return "Что гасит авиарежим";
-        if ("cast".equals(kind)) return "Подтверждение трансляции";
-        if ("msaa".equals(kind)) return "Сглаживание 4x MSAA";
-        if ("dark".equals(kind)) return "Принудительная тёмная тема";
-        if ("avatar".equals(kind)) return "Аватар и меню питания";
-        if ("restart".equals(kind)) return "Перезапуск приложения";
-        if ("system".equals(kind)) return "Системные настройки";
-        if ("icons".equals(kind)) return "Пакет значков";
-        if ("backup".equals(kind)) return "Резервная копия";
-        if ("qs".equals(kind)) return "Названия плиток";
-        if ("island".equals(kind)) return "Капсула";
-        if ("sticky".equals(kind)) return "Не смахивать";
-        if ("theme".equals(kind)) return "Тема модуля";
-        if ("launcher".equals(kind)) return "Значок в меню";
-        if ("alias".equals(kind)) return "Имена и значки";
-        if ("order".equals(kind)) return "Порядок разделов";
-        if ("status".equals(kind)) return "Статус-бар";
-        if ("nav".equals(kind)) return "Кнопки навигации";
-        if ("lock".equals(kind)) return "Экран блокировки";
-        if ("pass".equals(kind)) return "Пароль Wi-Fi";
-        if ("aodnotes".equals(kind)) return "Значки на AOD";
-        if ("recents".equals(kind)) return "Недавние";
-        if ("music".equals(kind)) return "Музыка в капсуле";
-        if ("volume".equals(kind)) return "Громкость + и −";
-        if ("confirm".equals(kind)) return "Спрашивать перед переключением";
-        if ("killback".equals(kind)) return "Закрытие удержанием «Назад»";
-        return "Как это выглядит";
+        if ("idle".equals(kind)) return Tr.t("Простой приложений");
+        if ("grid".equals(kind)) return Tr.t("Сетка календаря");
+        if ("rings".equals(kind)) return Tr.t("Кольца вокруг выреза");
+        if ("seconds".equals(kind)) return Tr.t("Секунды на блокировке");
+        if ("desk".equals(kind)) return Tr.t("Двойное нажатие");
+        if ("shade".equals(kind)) return Tr.t("Дата в шторке");
+        if ("ticker".equals(kind)) return Tr.t("Тикер в шапке");
+        if ("traffic".equals(kind)) return Tr.t("Трафик на панели");
+        if ("side".equals(kind)) return Tr.t("Кнопка «Все»");
+        if ("pct".equals(kind)) return Tr.t("Проценты на ползунке");
+        if ("actions".equals(kind)) return Tr.t("Кнопки уведомления");
+        if ("hz".equals(kind)) return Tr.t("Цифра герц");
+        if ("wifi".equals(kind)) return Tr.t("Уровень сигнала");
+        if ("airplane".equals(kind)) return Tr.t("Что гасит авиарежим");
+        if ("cast".equals(kind)) return Tr.t("Подтверждение трансляции");
+        if ("msaa".equals(kind)) return Tr.t("Сглаживание 4x MSAA");
+        if ("dark".equals(kind)) return Tr.t("Принудительная тёмная тема");
+        if ("avatar".equals(kind)) return Tr.t("Аватар и меню питания");
+        if ("restart".equals(kind)) return Tr.t("Перезапуск приложения");
+        if ("system".equals(kind)) return Tr.t("Системные настройки");
+        if ("icons".equals(kind)) return Tr.t("Пакет значков");
+        if ("backup".equals(kind)) return Tr.t("Резервная копия");
+        if ("qs".equals(kind)) return Tr.t("Названия плиток");
+        if ("island".equals(kind)) return Tr.t("Капсула");
+        if ("sticky".equals(kind)) return Tr.t("Не смахивать");
+        if ("theme".equals(kind)) return Tr.t("Тема модуля");
+        if ("launcher".equals(kind)) return Tr.t("Значок в меню");
+        if ("alias".equals(kind)) return Tr.t("Имена и значки");
+        if ("order".equals(kind)) return Tr.t("Порядок разделов");
+        if ("status".equals(kind)) return Tr.t("Статус-бар");
+        if ("nav".equals(kind)) return Tr.t("Кнопки навигации");
+        if ("lock".equals(kind)) return Tr.t("Экран блокировки");
+        if ("pass".equals(kind)) return Tr.t("Пароль Wi-Fi");
+        if ("aodnotes".equals(kind)) return Tr.t("Значки на AOD");
+        if ("recents".equals(kind)) return Tr.t("Недавние");
+        if ("music".equals(kind)) return Tr.t("Музыка в капсуле");
+        if ("volume".equals(kind)) return Tr.t("Громкость + и −");
+        if ("confirm".equals(kind)) return Tr.t("Спрашивать перед переключением");
+        if ("killback".equals(kind)) return Tr.t("Закрытие удержанием «Назад»");
+        return Tr.t("Как это выглядит");
     }
 
     private static String leadOf(String kind) {
         if ("idle".equals(kind)) {
-            return "На странице «О приложении» остаётся «Остановить работу приложения при простое». В разрешениях прячется повтор того же тумблера: «Приостановить работу в неактивный период».";
+            return Tr.t("На странице «О приложении» остаётся «Остановить работу приложения при простое». В разрешениях прячется повтор того же тумблера: «Приостановить работу в неактивный период».");
         }
         if ("grid".equals(kind)) {
-            return "По очереди: цифра у края, цифра в середине, рамка клетки, зазор столбцов, шапка Пн–Вс. Это схема, не сам AOD.";
+            return Tr.t("По очереди: цифра у края, цифра в середине, рамка клетки, зазор столбцов, шапка Пн–Вс. Это схема, не сам AOD.");
         }
         if ("rings".equals(kind)) {
-            return "Голубое — звонок, зелёное — SMS, пурпурное — Gmail, фиолетовое — ProfiMail. Кольца вложены друг в друга целиком, пополам не делятся.";
+            return Tr.t("Голубое — звонок, зелёное — SMS, пурпурное — Gmail, фиолетовое — ProfiMail. Кольца вложены друг в друга целиком, пополам не делятся.");
         }
         if ("seconds".equals(kind)) {
-            return "Крупные часы заблокированного экрана получают секунды и тикают каждую секунду. Часы AOD и часы в статус-баре остаются как были.";
+            return Tr.t("Крупные часы заблокированного экрана получают секунды и тикают каждую секунду. Часы AOD и часы в статус-баре остаются как были.");
         }
         if ("desk".equals(kind)) {
-            return "Два быстрых касания пустого места страницы открывают недавние. Значок, папка, виджет и док не считаются. Одно касание и листание страниц не перехватываются.";
+            return Tr.t("Два быстрых касания пустого места страницы открывают недавние. Значок, папка, виджет и док не считаются. Одно касание и листание страниц не перехватываются.");
         }
         if ("shade".equals(kind)) {
-            return "Короткая дата в шапке шторки становится полной. Шаблон можно сменить. К тикеру и к часам это не относится.";
+            return Tr.t("Короткая дата в шапке шторки становится полной. Шаблон можно сменить. К тикеру и к часам это не относится.");
         }
         if ("ticker".equals(kind)) {
-            return "В шапке шторки, слева, имя того, что сейчас звучит или пришло. Уведомление важнее музыки. На внутреннем экране строки остаются слева.";
+            return Tr.t("В шапке шторки, слева, имя того, что сейчас звучит или пришло. Уведомление важнее музыки. На внутреннем экране строки остаются слева.");
         }
         if ("traffic".equals(kind)) {
-            return "Правая строка раскрытой панели. Можно оставить системную, показать день, месяц, оба числа или спрятать.";
+            return Tr.t("Правая строка раскрытой панели. Можно оставить системную, показать день, месяц, оба числа или спрятать.");
         }
         if ("side".equals(kind)) {
-            return "Внизу умной боковой панели есть кнопка «Все». По умолчанию модуль её убирает. Подписи кнопок можно сделать мельче или крупнее.";
+            return Tr.t("Внизу умной боковой панели есть кнопка «Все». По умолчанию модуль её убирает. Подписи кнопок можно сделать мельче или крупнее.");
         }
         if ("recents".equals(kind)) {
-            return "После загрузки карточки уезжают, как от кнопки «Закрыть все». Открытое приложение обычно остаётся. Это схема, не сам список.";
+            return Tr.t("После загрузки карточки уезжают, как от кнопки «Закрыть все». Открытое приложение обычно остаётся. Это схема, не сам список.");
         }
         if ("pct".equals(kind)) {
-            return "На ползунке яркости и громкости появляется цифра. На тонкой полоске её нет: не помещается. Можно показывать только пока палец двигает.";
+            return Tr.t("На ползунке яркости и громкости появляется цифра. На тонкой полоске её нет: не помещается. Можно показывать только пока палец двигает.");
         }
         if ("actions".equals(kind)) {
-            return "Кнопки под уведомлением становятся шире и не упираются в скругление. Входящий звонок модуль не трогает.";
+            return Tr.t("Кнопки под уведомлением становятся шире и не упираются в скругление. Входящий звонок модуль не трогает.");
         }
         if ("hz".equals(kind)) {
-            return "В углу появляется текущая частота. Сами герцы это не меняет: 60 останется 60, 120 останется 120.";
+            return Tr.t("В углу появляется текущая частота. Сами герцы это не меняет: 60 останется 60, 120 останется 120.");
         }
         if ("wifi".equals(kind)) {
-            return "У строки сети появляется уровень сигнала. Сам Wi-Fi не включается и не выключается.";
+            return Tr.t("У строки сети появляется уровень сигнала. Сам Wi-Fi не включается и не выключается.");
         }
         if ("airplane".equals(kind)) {
-            return "Авиарежим гасит только отмеченное: сотовую, Wi-Fi, Bluetooth, NFC. Неотмеченное остаётся. Диалог в Настройках спрашивает то же самое.";
+            return Tr.t("Авиарежим гасит только отмеченное: сотовую, Wi-Fi, Bluetooth, NFC. Неотмеченное остаётся. Диалог в Настройках спрашивает то же самое.");
         }
         if ("cast".equals(kind)) {
-            return "Системный запрос «показать экран» закрывается сам: выбирается весь экран и нажимается «Начать». Так спрашивают Связь с Windows, AnyDesk и видеозвонок.";
+            return Tr.t("Системный запрос «показать экран» закрывается сам: выбирается весь экран и нажимается «Начать». Так спрашивают Связь с Windows, AnyDesk и видеозвонок.");
         }
         if ("msaa".equals(kind)) {
-            return "Края на старом OpenGL становятся мягче. Это не повышает герцы и не трогает Vulkan.";
+            return Tr.t("Края на старом OpenGL становятся мягче. Это не повышает герцы и не трогает Vulkan.");
         }
         if ("dark".equals(kind)) {
-            return "Приложение без своей тёмной темы рисуется тёмным. Системный тумблер яркости при этом не переключается.";
+            return Tr.t("Приложение без своей тёмной темы рисуется тёмным. Системный тумблер яркости при этом не переключается.");
         }
         if ("avatar".equals(kind)) {
-            return "Удержание кружка пользователя в шапке раскрытой шторки открывает меню питания. Короткий тап остаётся как был.";
+            return Tr.t("Удержание кружка пользователя в шапке раскрытой шторки открывает меню питания. Короткий тап остаётся как был.");
         }
         if ("restart".equals(kind)) {
-            return "Кнопка во всю ширину под рядом «Открыть». Нажатие гасит приложение и спутников, ждёт 2 секунды и открывает его заново.";
+            return Tr.t("Кнопка во всю ширину под рядом «Открыть». Нажатие гасит приложение и спутников, ждёт 2 секунды и открывает его заново.");
         }
-        if ("system".equals(kind)) return "В список Настроек добавляется свой пункт. Он стоит среди остальных, это один список, не отдельное окно.";
-        if ("backup".equals(kind)) return "Экспорт пишет все настройки модуля в один файл. Импорт раскладывает их обратно.";
-        if ("qs".equals(kind)) return "Подпись плитки в шторке меняется на свою. Ищется по тексту, который уже нарисован.";
-        if ("launcher".equals(kind)) return "Значок «Настройки 1+» в меню приложений можно спрятать.";
-        if ("sticky".equals(kind)) return "Обычное уведомление уходит по смахиванию. Защищённое сдвигается и возвращается на место.";
-        if ("alias".equals(kind)) return "Имя и значок приложения меняются на свои. Пример: Камера становится Фото.";
-        if ("order".equals(kind)) return "Разделы этого экрана меняются местами. Тянешь за ⋮⋮, список на главной модуля перестраивается сразу.";
-        if ("pass".equals(kind)) return "На экране сохранённой сети есть строка «Пароль». Отключённая строка не рисуется и пароль не читает.";
-        if ("aodnotes".equals(kind)) return "На погашенном экране модуль рисует свой ряд значков поверх системного. Это дополнительный слой, не замена штатной полосы.";
-        if ("status".equals(kind)) return "Значки полосы крупнее или мельче, в одну или две строки. Сбоку можно поставить оператора, сеть и градусы.";
-        if ("nav".equals(kind)) return "Удержание «Недавние» и двойной тап «Домой». Пока выбрано «Ничего», кнопки системные.";
-        if ("lock".equals(kind)) return "Календарь месяца на выбранном месте. Сам по экрану не ездит.";
-        if ("music".equals(kind)) return "Короткий тап открывает плавающее окно паузы и перемотки. Удержание открывает само приложение. Пока тумблер выключен, всё наоборот, как в системе.";
-        if ("volume".equals(kind)) return "Шесть положений: портрет, альбом кнопками сверху и альбом кнопками снизу, отдельно для крышки и для раскрытого экрана. У каждого своя пара «громче» и «тише».";
-        if ("confirm".equals(kind)) return "Перед сменой Wi-Fi, авиарежима, Bluetooth, геолокации или NFC появляется вопрос. Выключенный пункт переключается сразу.";
-        if ("killback".equals(kind)) return "Палец держит «Назад» дольше порога. Приложение в фокусе гаснет, короткое нажатие остаётся обычным «Назад».";
-        return "Схема того, что делает этот пункт. Это не скриншот системы.";
+        if ("system".equals(kind)) return Tr.t("В список Настроек добавляется свой пункт. Он стоит среди остальных, это один список, не отдельное окно.");
+        if ("backup".equals(kind)) return Tr.t("Экспорт пишет все настройки модуля в один файл. Импорт раскладывает их обратно.");
+        if ("qs".equals(kind)) return Tr.t("Подпись плитки в шторке меняется на свою. Ищется по тексту, который уже нарисован.");
+        if ("launcher".equals(kind)) return Tr.t("Значок «Настройки 1+» в меню приложений можно спрятать.");
+        if ("sticky".equals(kind)) return Tr.t("Обычное уведомление уходит по смахиванию. Защищённое сдвигается и возвращается на место.");
+        if ("alias".equals(kind)) return Tr.t("Имя и значок приложения меняются на свои. Пример: Камера становится Фото.");
+        if ("order".equals(kind)) return Tr.t("Разделы этого экрана меняются местами. Тянешь за ⋮⋮, список на главной модуля перестраивается сразу.");
+        if ("pass".equals(kind)) return Tr.t("На экране сохранённой сети есть строка «Пароль». Отключённая строка не рисуется и пароль не читает.");
+        if ("aodnotes".equals(kind)) return Tr.t("На погашенном экране модуль рисует свой ряд значков поверх системного. Это дополнительный слой, не замена штатной полосы.");
+        if ("status".equals(kind)) return Tr.t("Значки полосы крупнее или мельче, в одну или две строки. Сбоку можно поставить оператора, сеть и градусы.");
+        if ("nav".equals(kind)) return Tr.t("Удержание «Недавние» и двойной тап «Домой». Пока выбрано «Ничего», кнопки системные.");
+        if ("lock".equals(kind)) return Tr.t("Календарь месяца на выбранном месте. Сам по экрану не ездит.");
+        if ("music".equals(kind)) return Tr.t("Короткий тап открывает плавающее окно паузы и перемотки. Удержание открывает само приложение. Пока тумблер выключен, всё наоборот, как в системе.");
+        if ("volume".equals(kind)) return Tr.t("Шесть положений: портрет, альбом кнопками сверху и альбом кнопками снизу, отдельно для крышки и для раскрытого экрана. У каждого своя пара «громче» и «тише».");
+        if ("confirm".equals(kind)) return Tr.t("Перед сменой Wi-Fi, авиарежима, Bluetooth, геолокации или NFC появляется вопрос. Выключенный пункт переключается сразу.");
+        if ("killback".equals(kind)) return Tr.t("Палец держит «Назад» дольше порога. Приложение в фокусе гаснет, короткое нажатие остаётся обычным «Назад».");
+        return Tr.t("Схема того, что делает этот пункт. Это не скриншот системы.");
     }
 
     private static int dp(Activity activity, int value) {
+        Tr.attach(activity);
         return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
 
@@ -249,7 +251,7 @@ public final class ScenePreview {
         }
 
         private void drawRecents(Canvas canvas, int w, int h, float phase) {
-            String[] names = {"Хром", "Почта", "Карты"};
+            String[] names = {Tr.t("Хром"), Tr.t("Почта"), Tr.t("Карты")};
             float leave = phase < 0.45f ? 0f : Math.min(1f, (phase - 0.45f) / 0.4f);
             for (int i = 0; i < names.length; i++) {
                 float slide = leave * w * (0.35f + i * 0.12f);
@@ -270,14 +272,14 @@ public final class ScenePreview {
             paint.setColor(Color.WHITE);
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setTextSize(h * 0.07f);
-            canvas.drawText("О приложении", w * 0.14f, h * 0.32f, paint);
+            canvas.drawText(Tr.t("О приложении"), w * 0.14f, h * 0.32f, paint);
             paint.setTextSize(h * 0.055f);
-            canvas.drawText("Остановить при простое", w * 0.14f, h * 0.48f, paint);
+            canvas.drawText(Tr.t("Остановить при простое"), w * 0.14f, h * 0.48f, paint);
             paint.setColor(0xFF9A9A9A);
             paint.setTextSize(h * 0.045f);
-            canvas.drawText("Разрешения", w * 0.14f, h * 0.62f, paint);
+            canvas.drawText(Tr.t("Разрешения"), w * 0.14f, h * 0.62f, paint);
             paint.setStrikeThruText(true);
-            canvas.drawText("Неактивный период", w * 0.14f, h * 0.70f, paint);
+            canvas.drawText(Tr.t("Неактивный период"), w * 0.14f, h * 0.70f, paint);
             paint.setStrikeThruText(false);
         }
 
@@ -287,10 +289,10 @@ public final class ScenePreview {
                 step = 4;
             }
             String[] captions = {
-                    "цифра у верхнего края",
-                    "цифра в середине клетки",
-                    "рамка вокруг клетки",
-                    "зазор между столбцами",
+                    Tr.t("цифра у верхнего края"),
+                    Tr.t("цифра в середине клетки"),
+                    Tr.t("рамка вокруг клетки"),
+                    Tr.t("зазор между столбцами"),
                     "шапка Пн–Вс выше и крупнее"
             };
             float cell = Math.min(w, h) * 0.16f;
@@ -303,7 +305,7 @@ public final class ScenePreview {
             paint.setStyle(Paint.Style.FILL);
             paint.setTextSize(headSize);
             paint.setColor(0xFFB0B0B0);
-            String[] heads = {"Пн", "Вт", "Ср"};
+            String[] heads = {Tr.t("Пн"), Tr.t("Вт"), Tr.t("Ср")};
             for (int i = 0; i < 3; i++) {
                 canvas.drawText(heads[i], left + i * (cell + gap) + cell / 2f, headY, paint);
             }
@@ -350,7 +352,7 @@ public final class ScenePreview {
                 n = 4;
             }
             int[] colors = {0xFF3DA5FF, 0xFF3DDB7A, 0xFFC026D3, 0xFFA855F7};
-            String[] names = {"звонок", "звонок и SMS", "ещё Gmail", "ещё ProfiMail"};
+            String[] names = {Tr.t("звонок"), Tr.t("звонок и SMS"), Tr.t("ещё Gmail"), Tr.t("ещё ProfiMail")};
             paint.setStyle(Paint.Style.STROKE);
             float prev = hole;
             for (int i = 0; i < n; i++) {
@@ -380,7 +382,7 @@ public final class ScenePreview {
             paint.setTextSize(sp(12));
             paint.setColor(0xFF7EB6FF);
             canvas.drawText(phase < 0.5f ? "MTS" : "MTS • Yota | Wi-Fi  −3°", dp(12), h * 0.58f, paint);
-            label(canvas, two ? "две строки и подписи" : "одна строка", w, h);
+            label(canvas, two ? Tr.t("две строки и подписи") : Tr.t("одна строка"), w, h);
         }
 
         private void drawNav(Canvas canvas, int w, int h, float phase) {
@@ -392,7 +394,7 @@ public final class ScenePreview {
             canvas.drawRoundRect(w * 0.70f, h * 0.70f, w * 0.82f, h * 0.78f, dp(3), dp(3), paint);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(sp(13));
-            String cap = phase < 0.5f ? "удержание: уведомления" : "двойной тап: ничего, пока не выбрано";
+            String cap = phase < 0.5f ? Tr.t("удержание: уведомления") : Tr.t("двойной тап: ничего, пока не выбрано");
             label(canvas, cap, w, h);
         }
 
@@ -408,8 +410,8 @@ public final class ScenePreview {
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(cell * 0.55f);
             paint.setColor(0xFFB0B0B0);
-            canvas.drawText("дек", left + gridW / 2f, top + cell * 0.55f, paint);
-            String[] heads = {"пн", "вт", "ср", "чт", "пт", "сб", "вс"};
+            canvas.drawText(Tr.t("дек"), left + gridW / 2f, top + cell * 0.55f, paint);
+            String[] heads = {Tr.t("пн"), Tr.t("вт"), Tr.t("ср"), Tr.t("чт"), Tr.t("пт"), Tr.t("сб"), Tr.t("вс")};
             paint.setTextSize(cell * 0.38f);
             for (int i = 0; i < 7; i++) {
                 paint.setColor(i >= 5 ? 0xFF9BB8DD : 0xFF8A8A8A);
@@ -433,13 +435,13 @@ public final class ScenePreview {
                 }
                 canvas.drawText(Integer.toString(day), cx, cy + cell * 0.14f, paint);
             }
-            label(canvas, wander ? "сдвиг места" : "календарь на месте", w, h);
+            label(canvas, wander ? Tr.t("сдвиг места") : Tr.t("календарь на месте"), w, h);
         }
 
         private void drawSystem(Canvas canvas, int w, int h, float phase) {
             paint.setColor(0xFF1C1C1C);
             canvas.drawRoundRect(w * 0.1f, h * 0.1f, w * 0.9f, h * 0.82f, dp(16), dp(16), paint);
-            String[] rows = {"Сеть", "Экран", "Звук", "Батарея"};
+            String[] rows = {Tr.t("Сеть"), Tr.t("Экран"), Tr.t("Звук"), Tr.t("Батарея")};
             boolean added = phase > 0.4f;
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setTextSize(sp(14));
@@ -450,18 +452,18 @@ public final class ScenePreview {
                     paint.setColor(0xFF1E3D2F);
                     canvas.drawRoundRect(w * 0.16f, y - dp(16), w * 0.84f, y + dp(8), dp(8), dp(8), paint);
                     paint.setColor(0xFFD1FAE5);
-                    canvas.drawText("Новый пункт", w * 0.22f, y, paint);
+                    canvas.drawText(Tr.t("Новый пункт"), w * 0.22f, y, paint);
                 } else {
                     int at = added && i > 2 ? i - 1 : i;
                     paint.setColor(Color.WHITE);
                     canvas.drawText(rows[at], w * 0.22f, y, paint);
                 }
             }
-            label(canvas, added ? "пункт внутри общего списка" : "список настроек", w, h);
+            label(canvas, added ? Tr.t("пункт внутри общего списка") : Tr.t("список настроек"), w, h);
         }
 
         private void drawOrder(Canvas canvas, int w, int h, float phase) {
-            String[] names = {"Календарь", "Кольца", "Статус-бар"};
+            String[] names = {Tr.t("Календарь"), Tr.t("Кольца"), Tr.t("Статус-бар")};
             float travel = (float) Math.sin(phase * Math.PI * 2) * dp(34);
             float[] shift = {travel, -travel, 0f};
             paint.setTextAlign(Paint.Align.LEFT);
@@ -475,7 +477,7 @@ public final class ScenePreview {
                 paint.setColor(Color.WHITE);
                 canvas.drawText(names[i], w * 0.32f, y, paint);
             }
-            label(canvas, "пункты меняются местами", w, h);
+            label(canvas, Tr.t("пункты меняются местами"), w, h);
         }
 
         private void drawPass(Canvas canvas, int w, int h, float phase) {
@@ -484,18 +486,18 @@ public final class ScenePreview {
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setColor(Color.WHITE);
             paint.setTextSize(sp(16));
-            canvas.drawText("Домашняя", w * 0.18f, h * 0.34f, paint);
+            canvas.drawText(Tr.t("Домашняя"), w * 0.18f, h * 0.34f, paint);
             paint.setColor(0xFF9A9A9A);
             paint.setTextSize(sp(13));
-            canvas.drawText("Сигнал", w * 0.18f, h * 0.48f, paint);
+            canvas.drawText(Tr.t("Сигнал"), w * 0.18f, h * 0.48f, paint);
             boolean shown = phase > 0.45f;
             if (shown) {
                 paint.setColor(Color.WHITE);
-                canvas.drawText("Пароль", w * 0.18f, h * 0.64f, paint);
+                canvas.drawText(Tr.t("Пароль"), w * 0.18f, h * 0.64f, paint);
                 paint.setColor(0xFF7EB6FF);
                 canvas.drawText("••••••••", w * 0.55f, h * 0.64f, paint);
             }
-            label(canvas, shown ? "строка пароля на месте" : "строка скрыта", w, h);
+            label(canvas, shown ? Tr.t("строка пароля на месте") : Tr.t("строка скрыта"), w, h);
         }
 
         private void drawSticky(Canvas canvas, int w, int h, float phase) {
@@ -511,9 +513,9 @@ public final class ScenePreview {
             paint.setAlpha((int) (255 * Math.max(0.2f, alpha)));
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setTextSize(sp(15));
-            canvas.drawText(guard ? "Не смахивается" : "Обычное", left + dp(12), h * 0.46f, paint);
+            canvas.drawText(guard ? Tr.t("Не смахивается") : Tr.t("Обычное"), left + dp(12), h * 0.46f, paint);
             paint.setAlpha(255);
-            label(canvas, guard ? "сдвинул и вернулось" : "смахнул — ушло", w, h);
+            label(canvas, guard ? Tr.t("сдвинул и вернулось") : Tr.t("смахнул — ушло"), w, h);
         }
 
         private void drawAlias(Canvas canvas, int w, int h, float phase) {
@@ -526,7 +528,7 @@ public final class ScenePreview {
                 paint.setColor(Color.WHITE);
                 paint.setTextAlign(Paint.Align.CENTER);
                 paint.setTextSize(sp(12));
-                canvas.drawText("К", cx, cy + dp(4), paint);
+                canvas.drawText(Tr.t("К"), cx, cy + dp(4), paint);
             } else {
                 paint.setColor(0xFFEA580C);
                 canvas.drawRoundRect(cx - dp(22), cy - dp(22), cx + dp(22), cy + dp(22), dp(8), dp(8), paint);
@@ -538,8 +540,8 @@ public final class ScenePreview {
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setTextSize(sp(18));
             paint.setColor(Color.WHITE);
-            canvas.drawText(renamed ? "Фото" : "Камера", w * 0.52f, h * 0.46f, paint);
-            label(canvas, renamed ? "своё имя и значок" : "как в системе", w, h);
+            canvas.drawText(renamed ? Tr.t("Фото") : Tr.t("Камера"), w * 0.52f, h * 0.46f, paint);
+            label(canvas, renamed ? Tr.t("своё имя и значок") : Tr.t("как в системе"), w, h);
         }
 
         private void drawAodNotes(Canvas canvas, int w, int h, float phase) {
@@ -559,7 +561,7 @@ public final class ScenePreview {
                 canvas.drawRoundRect(x, y, x + size, y + size, dp(6), dp(6), paint);
                 x += size + gap;
             }
-            label(canvas, phase > 0.5f ? "свой слой значков" : "значки на погашенном экране", w, h);
+            label(canvas, phase > 0.5f ? Tr.t("свой слой значков") : Tr.t("значки на погашенном экране"), w, h);
         }
 
         private void drawPlain(Canvas canvas, int w, int h) {
@@ -586,7 +588,7 @@ public final class ScenePreview {
             paint.setFakeBoldText(false);
             paint.setTextSize(sp(13));
             paint.setColor(0xFF9A9A9A);
-            canvas.drawText("экран блокировки", w / 2f, h * 0.68f, paint);
+            canvas.drawText(Tr.t("экран блокировки"), w / 2f, h * 0.68f, paint);
         }
 
         private void drawDesk(Canvas canvas, int w, int h, float phase) {
@@ -600,7 +602,7 @@ public final class ScenePreview {
                 paint.setColor(0xFF3DA5FF);
                 float x = phone.centerX() + (phase < 0.22f ? -dp(10) : dp(10));
                 canvas.drawCircle(x, phone.centerY(), dp(7), paint);
-                label(canvas, "два касания пустого места", w, h);
+                label(canvas, Tr.t("два касания пустого места"), w, h);
             } else {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(0xFF2A2A2A);
@@ -608,7 +610,7 @@ public final class ScenePreview {
                         phone.right - dp(10), phone.centerY() - dp(4), dp(8), dp(8), paint);
                 canvas.drawRoundRect(phone.left + dp(10), phone.centerY() + dp(4),
                         phone.right - dp(10), phone.bottom - dp(16), dp(8), dp(8), paint);
-                label(canvas, "открылись недавние", w, h);
+                label(canvas, Tr.t("открылись недавние"), w, h);
             }
         }
 
@@ -618,9 +620,9 @@ public final class ScenePreview {
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(sp(18));
             paint.setColor(Color.WHITE);
-            String text = phase < 0.5f ? "27 дек." : "суббота, 27 декабря";
+            String text = phase < 0.5f ? Tr.t("27 дек.") : Tr.t("суббота, 27 декабря");
             canvas.drawText(text, w / 2f, h * 0.48f, paint);
-            label(canvas, phase < 0.5f ? "как в системе" : "полная дата", w, h);
+            label(canvas, phase < 0.5f ? Tr.t("как в системе") : Tr.t("полная дата"), w, h);
         }
 
         private void drawTicker(Canvas canvas, int w, int h, float phase) {
@@ -632,9 +634,9 @@ public final class ScenePreview {
             canvas.drawText("Telegram", dp(16), h * 0.42f, paint);
             paint.setColor(0xFFB5B5B5);
             paint.setTextSize(sp(13));
-            String line = phase < 0.5f ? "Новое сообщение" : "Музыка ждёт второй строкой";
+            String line = phase < 0.5f ? Tr.t("Новое сообщение") : Tr.t("Музыка ждёт второй строкой");
             canvas.drawText(line, dp(16), h * 0.54f, paint);
-            label(canvas, "шапка шторки", w, h);
+            label(canvas, Tr.t("шапка шторки"), w, h);
         }
 
         private void drawTraffic(Canvas canvas, int w, int h, float phase) {
@@ -643,15 +645,15 @@ public final class ScenePreview {
             paint.setTextAlign(Paint.Align.RIGHT);
             paint.setColor(Color.WHITE);
             paint.setTextSize(sp(15));
-            String text = phase < 0.33f ? "Трафик. Сегодня: 120 МБ"
-                    : (phase < 0.66f ? "В этом месяце: 4,2 ГБ" : "Сегодня 120 МБ\nмесяц 4,2 ГБ");
+            String text = phase < 0.33f ? Tr.t("Трафик. Сегодня: 120 МБ")
+                    : (phase < 0.66f ? Tr.t("В этом месяце: 4,2 ГБ") : Tr.t("Сегодня 120 МБ\nмесяц 4,2 ГБ"));
             String[] lines = text.split("\n");
             float y = h * 0.42f;
             for (int i = 0; i < lines.length; i++) {
                 canvas.drawText(lines[i], w - dp(16), y, paint);
                 y += sp(18);
             }
-            label(canvas, "правая строка панели", w, h);
+            label(canvas, Tr.t("правая строка панели"), w, h);
         }
 
         private void drawSide(Canvas canvas, int w, int h, float phase) {
@@ -668,9 +670,9 @@ public final class ScenePreview {
                 paint.setColor(Color.WHITE);
                 paint.setTextAlign(Paint.Align.CENTER);
                 paint.setTextSize(sp(12));
-                canvas.drawText("Все", w * 0.76f, h * 0.71f, paint);
+                canvas.drawText(Tr.t("Все"), w * 0.76f, h * 0.71f, paint);
             }
-            label(canvas, shown ? "кнопка на месте" : "кнопка убрана", w, h);
+            label(canvas, shown ? Tr.t("кнопка на месте") : Tr.t("кнопка убрана"), w, h);
         }
 
         private void drawPct(Canvas canvas, int w, int h, float phase) {
@@ -687,7 +689,7 @@ public final class ScenePreview {
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(sp(13));
             canvas.drawText(Math.round(25 + 50 * phase) + "%", at, y - dp(16), paint);
-            label(canvas, "цифра на ползунке", w, h);
+            label(canvas, Tr.t("цифра на ползунке"), w, h);
         }
 
         private void drawActions(Canvas canvas, int w, int h, float phase) {
@@ -700,9 +702,9 @@ public final class ScenePreview {
             paint.setColor(Color.WHITE);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(sp(13));
-            canvas.drawText("Ответить", w * 0.16f + width / 2f, y + dp(23), paint);
-            canvas.drawText("Архив", w * 0.52f + width / 2f, y + dp(23), paint);
-            label(canvas, "кнопки шире, рамка целая", w, h);
+            canvas.drawText(Tr.t("Ответить"), w * 0.16f + width / 2f, y + dp(23), paint);
+            canvas.drawText(Tr.t("Архив"), w * 0.52f + width / 2f, y + dp(23), paint);
+            label(canvas, Tr.t("кнопки шире, рамка целая"), w, h);
         }
 
         private void drawHz(Canvas canvas, int w, int h, float phase) {
@@ -713,7 +715,7 @@ public final class ScenePreview {
             paint.setTextSize(sp(16));
             String hz = phase < 0.5f ? "60" : "120";
             canvas.drawText(hz, dp(12), dp(28), paint);
-            label(canvas, "только цифра, частота та же", w, h);
+            label(canvas, Tr.t("только цифра, частота та же"), w, h);
         }
 
         private void drawWifi(Canvas canvas, int w, int h) {
@@ -722,15 +724,15 @@ public final class ScenePreview {
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setColor(Color.WHITE);
             paint.setTextSize(sp(16));
-            canvas.drawText("Домашняя", dp(16), h * 0.4f, paint);
+            canvas.drawText(Tr.t("Домашняя"), dp(16), h * 0.4f, paint);
             paint.setColor(0xFF7EB6FF);
             paint.setTextSize(sp(13));
-            canvas.drawText("−48 дБм   5 ГГц", dp(16), h * 0.54f, paint);
-            label(canvas, "уровень у строки сети", w, h);
+            canvas.drawText(Tr.t("−48 дБм   5 ГГц"), dp(16), h * 0.54f, paint);
+            label(canvas, Tr.t("уровень у строки сети"), w, h);
         }
 
         private void drawAirplane(Canvas canvas, int w, int h, float phase) {
-            String[] names = {"Сотовая", "Wi-Fi", "Bluetooth", "NFC"};
+            String[] names = {Tr.t("Сотовая"), "Wi-Fi", "Bluetooth", "NFC"};
             boolean[] off = {true, phase > 0.5f, false, true};
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setTextSize(sp(15));
@@ -739,7 +741,7 @@ public final class ScenePreview {
                 paint.setColor(off[i] ? 0xFF8A3A3A : 0xFF3DDB7A);
                 canvas.drawCircle(dp(22), y, dp(7), paint);
                 paint.setColor(Color.WHITE);
-                canvas.drawText(names[i] + (off[i] ? "  гаснет" : "  остаётся"), dp(40), y + dp(5), paint);
+                canvas.drawText(names[i] + (off[i] ? Tr.t("  гаснет") : Tr.t("  остаётся")), dp(40), y + dp(5), paint);
             }
         }
 
@@ -750,13 +752,13 @@ public final class ScenePreview {
             paint.setColor(Color.WHITE);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(sp(15));
-            canvas.drawText("Показать экран?", card.centerX(), card.top + dp(36), paint);
+            canvas.drawText(Tr.t("Показать экран?"), card.centerX(), card.top + dp(36), paint);
             paint.setColor(phase > 0.45f ? 0xFF3DDB7A : 0xFF3A3A3A);
             canvas.drawRoundRect(card.left + dp(16), card.bottom - dp(52),
                     card.right - dp(16), card.bottom - dp(16), dp(10), dp(10), paint);
             paint.setColor(Color.WHITE);
             paint.setTextSize(sp(14));
-            canvas.drawText(phase > 0.45f ? "Начать — само" : "ждёт", card.centerX(), card.bottom - dp(28), paint);
+            canvas.drawText(phase > 0.45f ? Tr.t("Начать — само") : Tr.t("ждёт"), card.centerX(), card.bottom - dp(28), paint);
         }
 
         private void drawMsaa(Canvas canvas, int w, int h, float phase) {
@@ -764,7 +766,7 @@ public final class ScenePreview {
             paint.setColor(phase < 0.5f ? 0xFF3A3A3A : 0xFF9A9A9A);
             canvas.drawCircle(w * 0.32f, h * 0.42f, dp(28), paint);
             canvas.drawCircle(w * 0.68f, h * 0.42f, dp(28), paint);
-            label(canvas, phase < 0.5f ? "лесенка" : "края мягче", w, h);
+            label(canvas, phase < 0.5f ? Tr.t("лесенка") : Tr.t("края мягче"), w, h);
         }
 
         private void drawDark(Canvas canvas, int w, int h, float phase) {
@@ -774,8 +776,8 @@ public final class ScenePreview {
             paint.setColor(dark ? Color.WHITE : 0xFF222222);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(sp(16));
-            canvas.drawText(dark ? "тёмное" : "как было", w / 2f, h * 0.48f, paint);
-            label(canvas, "чужое приложение без своей темы", w, h);
+            canvas.drawText(dark ? Tr.t("тёмное") : Tr.t("как было"), w / 2f, h * 0.48f, paint);
+            label(canvas, Tr.t("чужое приложение без своей темы"), w, h);
         }
 
         private void drawAvatar(Canvas canvas, int w, int h, float phase) {
@@ -789,10 +791,10 @@ public final class ScenePreview {
                 paint.setColor(Color.WHITE);
                 paint.setTextAlign(Paint.Align.CENTER);
                 paint.setTextSize(sp(14));
-                canvas.drawText("Питание", w * 0.63f, h * 0.48f, paint);
-                label(canvas, "удержал аватар", w, h);
+                canvas.drawText(Tr.t("Питание"), w * 0.63f, h * 0.48f, paint);
+                label(canvas, Tr.t("удержал аватар"), w, h);
             } else {
-                label(canvas, "аватар в шапке шторки", w, h);
+                label(canvas, Tr.t("аватар в шапке шторки"), w, h);
             }
         }
 
@@ -803,7 +805,7 @@ public final class ScenePreview {
             float gap = dp(8);
             float bw = (w - dp(32) - gap * 2) / 3f;
             float bh = dp(52);
-            String[] names = {"Открыть", "Остановить", "Отключить"};
+            String[] names = {Tr.t("Открыть"), "Остановить", "Отключить"};
             for (int i = 0; i < 3; i++) {
                 float left = dp(16) + i * (bw + gap);
                 canvas.drawRoundRect(left, top, left + bw, top + bh, dp(12), dp(12), paint);
@@ -832,8 +834,8 @@ public final class ScenePreview {
             paint.setStyle(Paint.Style.FILL);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(sp(10));
-            canvas.drawText("Перезапуск", ax, barTop + dp(40), paint);
-            String caption = shown == 0 ? "гашу приложение и спутников" : shown == 1 ? "пауза 2 секунды" : "открыто заново";
+            canvas.drawText(Tr.t("Перезапуск"), ax, barTop + dp(40), paint);
+            String caption = shown == 0 ? Tr.t("гашу приложение и спутников") : shown == 1 ? Tr.t("пауза 2 секунды") : Tr.t("открыто заново");
             label(canvas, caption, w, h);
         }
 
@@ -843,20 +845,20 @@ public final class ScenePreview {
             paint.setColor(0xFFE8FFF1);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(sp(14));
-            canvas.drawText("Капсула · песня", w / 2f, h * 0.27f, paint);
+            canvas.drawText(Tr.t("Капсула · песня"), w / 2f, h * 0.27f, paint);
             boolean hold = phase > 0.45f;
             paint.setColor(hold ? 0xFF243044 : 0xFF1E3D2F);
             canvas.drawRoundRect(w * 0.12f, h * 0.42f, w * 0.88f, h * 0.78f, 28, 28, paint);
             paint.setColor(0xFFFFFFFF);
             paint.setTextSize(sp(13));
             if (!hold) {
-                canvas.drawText("короткий тап", w / 2f, h * 0.52f, paint);
-                canvas.drawText("окно: пауза, назад, вперёд", w / 2f, h * 0.64f, paint);
+                canvas.drawText(Tr.t("короткий тап"), w / 2f, h * 0.52f, paint);
+                canvas.drawText(Tr.t("окно: пауза, назад, вперёд"), w / 2f, h * 0.64f, paint);
             } else {
-                canvas.drawText("удержание", w / 2f, h * 0.52f, paint);
-                canvas.drawText("открывается само приложение", w / 2f, h * 0.64f, paint);
+                canvas.drawText(Tr.t("удержание"), w / 2f, h * 0.52f, paint);
+                canvas.drawText(Tr.t("открывается само приложение"), w / 2f, h * 0.64f, paint);
             }
-            label(canvas, hold ? "долгий клик" : "короткий клик", w, h);
+            label(canvas, hold ? Tr.t("долгий клик") : Tr.t("короткий клик"), w, h);
         }
 
         private void drawVolume(Canvas canvas, int w, int h, float phase) {
@@ -902,7 +904,7 @@ public final class ScenePreview {
                 canvas.drawText(titles[i], cx, cy - dp(1), paint);
                 canvas.drawText(subs[i], cx, cy + dp(11), paint);
             }
-            label(canvas, "все шесть исходов, сейчас " + (step + 1), w, h);
+            label(canvas, Tr.t("все шесть исходов, сейчас ") + (step + 1), w, h);
         }
 
         private void drawConfirm(Canvas canvas, int w, int h, float phase) {
@@ -919,20 +921,20 @@ public final class ScenePreview {
                 paint.setColor(0xFFFFFFFF);
                 paint.setTextAlign(Paint.Align.CENTER);
                 paint.setTextSize(sp(14));
-                canvas.drawText("Выключить Wi-Fi?", w / 2f, h * 0.50f, paint);
+                canvas.drawText(Tr.t("Выключить Wi-Fi?"), w / 2f, h * 0.50f, paint);
                 paint.setColor(phase < 0.36f ? 0xFF14532D : 0xFF166534);
                 canvas.drawRoundRect(w * 0.22f, h * 0.60f, w * 0.78f, h * 0.70f, 16, 16, paint);
                 paint.setColor(0xFFFFFFFF);
-                canvas.drawText(phase < 0.36f ? "Отмена" : "Выключить", w / 2f, h * 0.67f, paint);
-                label(canvas, "сначала вопрос", w, h);
+                canvas.drawText(phase < 0.36f ? Tr.t("Отмена") : Tr.t("Выключить"), w / 2f, h * 0.67f, paint);
+                label(canvas, Tr.t("сначала вопрос"), w, h);
             } else {
                 paint.setColor(0xFF166534);
                 canvas.drawRoundRect(w * 0.62f, h * 0.20f, w * 0.80f, h * 0.27f, 20, 20, paint);
                 paint.setColor(0xFFFFFFFF);
                 paint.setTextAlign(Paint.Align.CENTER);
                 paint.setTextSize(sp(11));
-                canvas.drawText("выкл", w * 0.71f, h * 0.25f, paint);
-                label(canvas, "после ответа тумблер меняется", w, h);
+                canvas.drawText(Tr.t("выкл"), w * 0.71f, h * 0.25f, paint);
+                label(canvas, Tr.t("после ответа тумблер меняется"), w, h);
             }
         }
 
@@ -948,21 +950,21 @@ public final class ScenePreview {
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(sp(13));
             if (shrink > 0.45f) {
-                canvas.drawText("приложение", cx, cy + dp(4), paint);
+                canvas.drawText(Tr.t("приложение"), cx, cy + dp(4), paint);
             }
             paint.setColor(phase > 0.18f && phase < 0.7f ? 0xFF1E3D2F : 0xFF2A2A2A);
             canvas.drawRoundRect(w * 0.38f, h * 0.58f, w * 0.62f, h * 0.70f, 14, 14, paint);
             paint.setColor(0xFFFFFFFF);
             paint.setTextSize(sp(12));
-            canvas.drawText("назад", w / 2f, h * 0.66f, paint);
+            canvas.drawText(Tr.t("назад"), w / 2f, h * 0.66f, paint);
             if (phase >= 0.7f) {
                 paint.setColor(0xF21C1C1C);
                 canvas.drawRoundRect(w * 0.12f, h * 0.74f, w * 0.88f, h * 0.86f, 18, 18, paint);
                 paint.setColor(0xFFFFFFFF);
                 paint.setTextSize(sp(12));
-                canvas.drawText("приложение закрыто", w / 2f, h * 0.82f, paint);
+                canvas.drawText(Tr.t("приложение закрыто"), w / 2f, h * 0.82f, paint);
             }
-            label(canvas, phase < 0.55f ? "удержание «Назад»" : "приложение гаснет", w, h);
+            label(canvas, phase < 0.55f ? Tr.t("удержание «Назад»") : Tr.t("приложение гаснет"), w, h);
         }
 
         private void label(Canvas canvas, String text, int w, int h) {
@@ -970,7 +972,7 @@ public final class ScenePreview {
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setColor(0xFF8A8A8A);
             paint.setTextSize(sp(12));
-            canvas.drawText(text, w / 2f, h - dp(12), paint);
+            canvas.drawText(Tr.t(text), w / 2f, h - dp(12), paint);
         }
 
         private float sp(int value) {

@@ -266,6 +266,7 @@ public final class AodFace {
     }
 
     private static void listen(Context context) {
+        Tr.attach(context);
         if (receiverOn || context == null) {
             return;
         }
@@ -860,7 +861,7 @@ public final class AodFace {
         if ("tight".equals(style)) {
             gapY = gapY * 0.45f;
         }
-        String[] heads = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
+        String[] heads = {Tr.t("Пн"), Tr.t("Вт"), Tr.t("Ср"), Tr.t("Чт"), Tr.t("Пт"), Tr.t("Сб"), Tr.t("Вс")};
         float left = blockCx - span / 2f;
         int lift = liftDp();
         float headY = y + dp(view, 14) - dp(view, lift);
@@ -1129,6 +1130,7 @@ public final class AodFace {
     }
 
     private static Bitmap icon(Context ctx, Note note, int size) {
+        Tr.attach(ctx);
         if (note.bitmap != null && !note.bitmap.isRecycled() && note.bitmap.getWidth() == size) {
             return note.bitmap;
         }
@@ -1349,6 +1351,7 @@ public final class AodFace {
 
     /** 0 непрочитанных гасит кольцо, только если ящик раньше их показывал. Пустой ответ без прав кольцо не трогает. */
     private static void refreshSms(Context ctx) {
+        Tr.attach(ctx);
         long now = android.os.SystemClock.uptimeMillis();
         if (ctx == null || now - smsQueryAt < 1200L) {
             return;
@@ -1924,6 +1927,7 @@ public final class AodFace {
     }
 
     private static void harvest(Context ctx) {
+        Tr.attach(ctx);
         long now = android.os.SystemClock.uptimeMillis();
         if (now - harvestAt < 2000L) {
             return;
@@ -2060,6 +2064,7 @@ public final class AodFace {
     }
 
     private static void refreshCalls(Context ctx) {
+        Tr.attach(ctx);
         if (ctx == null) {
             return;
         }

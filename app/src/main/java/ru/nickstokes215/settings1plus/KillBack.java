@@ -104,7 +104,7 @@ public final class KillBack {
             }
         });
         XposedBridge.log(TAG + " системный сервер слушает клавишу, контекст="
-                + (systemContext == null ? "нет" : "есть"));
+                + (systemContext == null ? Tr.t("нет") : Tr.t("есть")));
     }
 
     /** Интерфейс и лаунчер: панель задач, кнопки навигации, жест края. */
@@ -594,6 +594,7 @@ public final class KillBack {
     }
 
     private static void noteLong(Context ctx, int display, String hook) {
+        Tr.attach(ctx);
         if (!on() || downAt != 0L) {
             return;
         }
@@ -607,6 +608,7 @@ public final class KillBack {
     }
 
     private static void requestKill(Context ctx, int displayId, String hook, boolean relay) {
+        Tr.attach(ctx);
         try {
             if (!on()) {
                 XposedBridge.log(TAG + " displayId=" + displayId + " хук=" + hook + " выключено");
@@ -623,18 +625,18 @@ public final class KillBack {
             if (pkg.length() > 0 && shielded(ctx, pkg)) {
                 XposedBridge.log(TAG + " пакет=" + pkg + " в белом списке, не закрываю");
                 if (uiProcess()) {
-                    say(uiContext(), "«" + labelOf(ctx, pkg) + "» в белом списке, не закрываю.", displayId);
+                    say(uiContext(), "«" + labelOf(ctx, pkg) + Tr.t("» в белом списке, не закрываю."), displayId);
                 }
                 return;
             }
             XposedBridge.log(TAG + " displayId=" + displayId + " хук=" + hook + " пакет="
-                    + (pkg.length() == 0 ? "узнает модуль" : pkg));
+                    + (pkg.length() == 0 ? Tr.t("узнает модуль") : pkg));
             lastKill = now;
             if (uiProcess()) {
                 String name = pkg.length() == 0 ? "" : labelOf(ctx, pkg);
                 String pattern = LiveFlag.get("kill_toast", "").trim();
                 if (pattern.length() == 0) {
-                    pattern = "Приложение {name} закрыто.";
+                    pattern = Tr.t("Приложение {name} закрыто.");
                 }
                 say(uiContext(), pattern.replace("{name}", name.length() == 0 ? "приложение" : name), displayId);
             }
@@ -649,6 +651,7 @@ public final class KillBack {
     }
 
     private static void sendForget(Context ctx, String pkg) {
+        Tr.attach(ctx);
         if (ctx == null || pkg == null || pkg.length() == 0) {
             return;
         }
@@ -676,6 +679,7 @@ public final class KillBack {
     }
 
     private static void relay(Context ctx, int displayId, String hook) {
+        Tr.attach(ctx);
         if (ctx == null) {
             XposedBridge.log(TAG + " запрос без контекста хук=" + hook);
             return;
@@ -694,6 +698,7 @@ public final class KillBack {
     }
 
     private static void listen(Context ctx) {
+        Tr.attach(ctx);
         if (receiverOn || ctx == null) {
             return;
         }
@@ -710,7 +715,7 @@ public final class KillBack {
                         int display = intent.getIntExtra("display", Display.INVALID_DISPLAY);
                         String hook = intent.getStringExtra("hook");
                         Context host = systemContext != null ? systemContext : context;
-                        requestKill(host, display, hook == null ? "приём" : hook, false);
+                        requestKill(host, display, hook == null ? Tr.t("приём") : hook, false);
                     } catch (Throwable t) {
                         XposedBridge.log(TAG + " приём " + t.getClass().getSimpleName());
                     }
@@ -724,6 +729,7 @@ public final class KillBack {
     }
 
     private static boolean toastHere(Context ctx) {
+        Tr.attach(ctx);
         if (ctx == null) {
             return false;
         }
@@ -735,11 +741,13 @@ public final class KillBack {
     }
 
     public static void say(Context ctx, String text) {
+        Tr.attach(ctx);
         say(ctx, text, Display.INVALID_DISPLAY);
     }
 
     /** Свой размер, курсив, цвет текста и вид плашки. Остальные надписи это не трогает. */
     public static void sayOwn(Context ctx, String text, int sizeSp, boolean italic, int color, String look) {
+        Tr.attach(ctx);
         if (text == null || text.length() == 0) {
             return;
         }
@@ -779,6 +787,7 @@ public final class KillBack {
     private static String ownLook;
 
     public static void say(Context ctx, String text, int displayId) {
+        Tr.attach(ctx);
         if (text == null || text.length() == 0) {
             return;
         }
@@ -869,6 +878,7 @@ public final class KillBack {
     private static volatile String choicePick = "";
 
     private static void registerPlate(Context ctx) {
+        Tr.attach(ctx);
         if (plateOn || ctx == null) {
             return;
         }
@@ -922,6 +932,7 @@ public final class KillBack {
 
     /** Надпись на каждом включённом экране: и на крышке, и на внутреннем. */
     private static boolean showWindow(Context ctx, String text, int displayId) {
+        Tr.attach(ctx);
         if (ctx == null || text == null || text.length() == 0) {
             return false;
         }
@@ -935,6 +946,7 @@ public final class KillBack {
     }
 
     private static java.util.HashSet<Integer> paintDisplays(Context ctx, String text) {
+        Tr.attach(ctx);
         java.util.HashSet<Integer> ids = new java.util.HashSet<Integer>();
         try {
             Class<?> global = Class.forName("android.view.WindowManagerGlobal");
@@ -1048,6 +1060,7 @@ public final class KillBack {
     }
 
     private static boolean addWindows(Context ctx, String text, java.util.HashSet<Integer> skip) {
+        Tr.attach(ctx);
         boolean any = false;
         try {
             android.hardware.display.DisplayManager manager =
@@ -1078,6 +1091,7 @@ public final class KillBack {
     }
 
     private static boolean addWindow(Context ctx, String text, Display display) {
+        Tr.attach(ctx);
         Context shown = ctx;
         try {
             shown = ctx.createDisplayContext(display);
@@ -1143,6 +1157,7 @@ public final class KillBack {
 
     /** Две кнопки, когда запасной VPN тоже не достучался. Вызывать не с главного потока. */
     public static String offer(Context ctx, String text) {
+        Tr.attach(ctx);
         choicePick = "";
         final Context host = ctx;
         final String line = text == null ? "" : text;
@@ -1203,6 +1218,7 @@ public final class KillBack {
     }
 
     private static void showChoice(Context ctx, String text) {
+        Tr.attach(ctx);
         hideChoice();
         if (ctx == null) {
             pick("later");
@@ -1228,6 +1244,7 @@ public final class KillBack {
     }
 
     private static boolean addChoice(Context ctx, String text, Display display) {
+        Tr.attach(ctx);
         Context shown = ctx;
         try {
             shown = ctx.createDisplayContext(display);
@@ -1280,8 +1297,8 @@ public final class KillBack {
         }
         android.widget.LinearLayout row = new android.widget.LinearLayout(shown);
         row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        android.widget.Button later = choiceButton(shown, "Попытаться позже", ink);
-        android.widget.Button open = choiceButton(shown, "Всё равно открыть", ink);
+        android.widget.Button later = choiceButton(shown, Tr.t("Попытаться позже"), ink);
+        android.widget.Button open = choiceButton(shown, Tr.t("Всё равно открыть"), ink);
         later.setOnClickListener(new android.view.View.OnClickListener() {
             @Override
             public void onClick(android.view.View v) {
@@ -1333,6 +1350,7 @@ public final class KillBack {
     }
 
     private static android.widget.Button choiceButton(Context ctx, String text, int[] ink) {
+        Tr.attach(ctx);
         android.widget.Button button = new android.widget.Button(ctx);
         button.setText(text);
         button.setAllCaps(false);
@@ -1354,6 +1372,7 @@ public final class KillBack {
     }
 
     private static boolean stickLargest(Context ctx, String text) {
+        Tr.attach(ctx);
         try {
             Class<?> global = Class.forName("android.view.WindowManagerGlobal");
             Object inst = global.getMethod("getInstance").invoke(null);
@@ -1422,6 +1441,7 @@ public final class KillBack {
     }
 
     private static boolean paint(Context ctx, String text) {
+        Tr.attach(ctx);
         try {
             Class<?> global = Class.forName("android.view.WindowManagerGlobal");
             Object inst = global.getMethod("getInstance").invoke(null);
@@ -1481,6 +1501,7 @@ public final class KillBack {
     }
 
     private static boolean overlay(Context ctx, String text) {
+        Tr.attach(ctx);
         try {
             android.view.WindowManager wm = (android.view.WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
             if (wm == null) {
@@ -1515,6 +1536,7 @@ public final class KillBack {
     }
 
     private static android.widget.TextView bubble(Context ctx, String text) {
+        Tr.attach(ctx);
         android.widget.TextView view = new android.widget.TextView(ctx);
         view.setText(text);
         view.setGravity(android.view.Gravity.CENTER);
@@ -1601,6 +1623,7 @@ public final class KillBack {
     }
 
     private static String labelOf(Context ctx, String pkg) {
+        Tr.attach(ctx);
         if (ctx == null || pkg == null || pkg.length() == 0) {
             return pkg == null ? "" : pkg;
         }
@@ -1617,11 +1640,13 @@ public final class KillBack {
     }
 
     private static void dropCard(Context ctx, String pkg) {
+        Tr.attach(ctx);
         forgetTasks(pkg);
         nudge(ctx);
     }
 
     private static void nudge(Context ctx) {
+        Tr.attach(ctx);
         if (ctx == null) {
             return;
         }
@@ -1665,6 +1690,7 @@ public final class KillBack {
     private static boolean heard;
 
     private static void hear(Context ctx) {
+        Tr.attach(ctx);
         if (heard || ctx == null) {
             return;
         }
@@ -1756,6 +1782,7 @@ public final class KillBack {
     }
 
     private static void banner(Context ctx, int display, String text) {
+        Tr.attach(ctx);
         MAIN.post(new Runnable() {
             @Override
             public void run() {
@@ -1807,6 +1834,7 @@ public final class KillBack {
     }
 
     private static boolean tryForceStop(Context ctx, String pkg) {
+        Tr.attach(ctx);
         if (ctx == null || pkg.length() == 0) {
             return false;
         }
@@ -1837,6 +1865,7 @@ public final class KillBack {
 
     /** Только root модуля. Binder forceStop с системного сервера вешает телефон. */
     private static void stopLater(Context ctx, int displayId, String pkg) {
+        Tr.attach(ctx);
         final Context host = ctx == null ? anyContext() : ctx;
         if (host == null) {
             return;
@@ -1854,6 +1883,7 @@ public final class KillBack {
     }
 
     private static void askFront(Context ctx, int displayId) {
+        Tr.attach(ctx);
         if (ctx == null) {
             return;
         }
@@ -1869,6 +1899,7 @@ public final class KillBack {
     }
 
     public static boolean blocked(Context ctx, String pkg) {
+        Tr.attach(ctx);
         String raw = "";
         if (ctx != null) {
             raw = TargetStore.get(ctx, KEY_PKGS, "");
@@ -1880,6 +1911,7 @@ public final class KillBack {
     }
 
     private static void askModule(Context ctx, String pkg, int displayId) {
+        Tr.attach(ctx);
         if (ctx == null) {
             return;
         }
@@ -1900,6 +1932,7 @@ public final class KillBack {
     }
 
     private static String topPackage(Context ctx, int displayId) {
+        Tr.attach(ctx);
         String fromTask = taskPackage(displayId);
         if (fromTask.length() > 0) {
             return fromTask;
@@ -2073,6 +2106,7 @@ public final class KillBack {
     }
 
     private static boolean shielded(Context ctx, String pkg) {
+        Tr.attach(ctx);
         if (pkg == null || pkg.length() == 0 || "android".equals(pkg)) {
             return true;
         }
@@ -2092,6 +2126,7 @@ public final class KillBack {
     }
 
     private static boolean shieldedList(Context ctx, String pkg, String raw) {
+        Tr.attach(ctx);
         if (pkg == null || pkg.length() == 0 || "android".equals(pkg)) {
             return true;
         }
@@ -2124,6 +2159,7 @@ public final class KillBack {
     }
 
     private static String launcherPackage(Context ctx) {
+        Tr.attach(ctx);
         if (ctx == null) {
             return "";
         }
@@ -2140,6 +2176,7 @@ public final class KillBack {
     }
 
     private static String imePackage(Context ctx) {
+        Tr.attach(ctx);
         if (ctx == null) {
             return "";
         }
@@ -2157,6 +2194,7 @@ public final class KillBack {
     }
 
     private static void toast(Context ctx, int displayId, String pkg) {
+        Tr.attach(ctx);
         final Context host = ctx;
         final String label = labelOf(ctx, pkg);
         MAIN.post(new Runnable() {
@@ -2169,6 +2207,7 @@ public final class KillBack {
     }
 
     private static String toastText(Context ctx, String label) {
+        Tr.attach(ctx);
         try {
             Context mod = ctx.createPackageContext("ru.nickstokes215.settings1plus", Context.CONTEXT_IGNORE_SECURITY);
             int id = mod.getResources().getIdentifier("kill_back_toast", "string", "ru.nickstokes215.settings1plus");
@@ -2177,7 +2216,7 @@ public final class KillBack {
             }
         } catch (Throwable ignored) {
         }
-        return "Приложение " + label + " закрыто.";
+        return Tr.t("Приложение ") + label + Tr.t(" закрыто.");
     }
 
     public static boolean wanted() {
@@ -2193,7 +2232,7 @@ public final class KillBack {
         if (!on()) {
             return;
         }
-        arm(displayId, "клавиша назад");
+        arm(displayId, Tr.t("клавиша назад"));
     }
 
     public static void noteUp() {
@@ -2318,6 +2357,7 @@ public final class KillBack {
     }
 
     private static float slop(Context ctx) {
+        Tr.attach(ctx);
         float density = 3f;
         try {
             if (ctx != null) {

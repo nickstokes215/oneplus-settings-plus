@@ -27,6 +27,7 @@ public final class LockButtonActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         Look.apply(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -59,7 +60,7 @@ public final class LockButtonActivity extends Activity {
             encoded = IconEncode.fromUri(this, data.getData());
         }
         if (encoded == null || encoded.length() == 0 || encoded.length() > 60000) {
-            android.widget.Toast.makeText(this, "Картинка не подошла", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(this, Tr.t("Картинка не подошла"), android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         if (requestCode == PICK_FILE || requestCode == PICK_APP_ICON || requestCode == PICK_PACK_ICON) {
@@ -70,14 +71,14 @@ public final class LockButtonActivity extends Activity {
 
     private void refill() {
         host.removeAllViews();
-        host.addView(text("Кнопка блокировки", 24, true, Look.text));
-        TextView lead = text("Левая кнопка внизу экрана блокировки. Справа камера остаётся как была. После смены нажми «Интерфейс» внизу модуля.", 14, false, Look.body);
+        host.addView(text(Tr.t("Кнопка блокировки"), 24, true, Look.text));
+        TextView lead = text(Tr.t("Левая кнопка внизу экрана блокировки. Справа камера остаётся как была. После смены нажми «Интерфейс» внизу модуля."), 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         host.addView(lead);
         String mode = TargetStore.get(this, LockLeft.MODE, "off");
-        host.addView(choice("Как в системе", "off", mode));
-        host.addView(choice("Телефон", "phone", mode));
-        host.addView(choice("Своё приложение", "app", mode));
+        host.addView(choice(Tr.t("Как в системе"), "off", mode));
+        host.addView(choice(Tr.t("Телефон"), "phone", mode));
+        host.addView(choice(Tr.t("Своё приложение"), "app", mode));
         if ("phone".equals(mode)) {
             host.addView(gapText("Откроется Телефон от Google. Если его нет, откроется обычный набор номера. На кнопке белая трубка."));
             ImageView preview = preview();
@@ -86,8 +87,8 @@ public final class LockButtonActivity extends Activity {
         }
         if ("app".equals(mode)) {
             String pkg = TargetStore.get(this, LockLeft.PKG, "");
-            host.addView(gapText(pkg.length() == 0 ? "Приложение ещё не выбрано." : pkg));
-            Button pick = button("Выбрать приложение");
+            host.addView(gapText(pkg.length() == 0 ? Tr.t("Приложение ещё не выбрано.") : pkg));
+            Button pick = button(Tr.t("Выбрать приложение"));
             pick.setOnClickListener(v -> {
                 Intent intent = new Intent(this, AppPickerActivity.class);
                 intent.putExtra(AppPickerActivity.EXTRA_KEY, LockLeft.PKG);
@@ -96,18 +97,18 @@ public final class LockButtonActivity extends Activity {
             });
             host.addView(pick, gap());
             host.addView(gapText("Значок. Если не выбирать, будет значок самого приложения."));
-            Button file = button("Из файла");
+            Button file = button(Tr.t("Из файла"));
             file.setOnClickListener(v -> {
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                 intent.setType("image/*");
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                startActivityForResult(Intent.createChooser(intent, "Значок"), PICK_FILE);
+                startActivityForResult(Intent.createChooser(intent, Tr.t("Значок")), PICK_FILE);
             });
             host.addView(file, gap());
-            Button apps = button("Из приложений");
+            Button apps = button(Tr.t("Из приложений"));
             apps.setOnClickListener(v -> startActivityForResult(source("apps"), PICK_APP_ICON));
             host.addView(apps, gap());
-            Button packs = button("Из иконопака");
+            Button packs = button(Tr.t("Из иконопака"));
             packs.setOnClickListener(v -> startActivityForResult(source("packs"), PICK_PACK_ICON));
             host.addView(packs, gap());
             String encoded = TargetStore.get(this, LockLeft.ICON, "");
@@ -119,7 +120,7 @@ public final class LockButtonActivity extends Activity {
                 } catch (Throwable ignored) {
                 }
                 host.addView(preview);
-                Button clear = button("Значок приложения");
+                Button clear = button(Tr.t("Значок приложения"));
                 clear.setOnClickListener(v -> {
                     TargetStore.clear(this, LockLeft.ICON);
                     refill();
@@ -170,7 +171,7 @@ public final class LockButtonActivity extends Activity {
     private Button button(String label) {
         Button view = new Button(this);
         view.setAllCaps(false);
-        view.setText(label);
+        view.setText(Tr.t(label));
         view.setTextColor(Look.text);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         GradientDrawable bg = new GradientDrawable();
@@ -182,7 +183,7 @@ public final class LockButtonActivity extends Activity {
 
     private TextView text(String value, int sp, boolean bold, int color) {
         TextView view = new TextView(this);
-        view.setText(value);
+        view.setText(Tr.t(value));
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         view.setTextColor(color);
         view.setTypeface(bold ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);

@@ -26,6 +26,7 @@ public class FolderActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         Look.apply(this);
         String section = getIntent() == null ? "" : getIntent().getStringExtra("section");
         if (!HomeOrder.isFolder(section)) {
@@ -141,14 +142,14 @@ public class FolderActivity extends Activity {
     private void open(UserApps app) {
         Intent launch = getPackageManager().getLaunchIntentForPackage(app.pkg);
         if (launch == null) {
-            Toast.makeText(this, "Не открыть " + app.pkg, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Tr.t("Не открыть ") + app.pkg, Toast.LENGTH_LONG).show();
             return;
         }
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             startActivity(launch);
         } catch (Throwable t) {
-            Toast.makeText(this, "Не открыть " + app.title, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Tr.t("Не открыть ") + app.title, Toast.LENGTH_LONG).show();
         }
     }
 

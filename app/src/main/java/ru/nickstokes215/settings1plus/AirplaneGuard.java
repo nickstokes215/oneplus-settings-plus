@@ -115,6 +115,7 @@ public final class AirplaneGuard {
 
     /** true — исходный вызов надо отменить, ждём кнопку. */
     public static boolean block(Context context, final Kind kind, final boolean enabling, final Runnable replay) {
+        Tr.attach(context);
         if (Boolean.TRUE.equals(PASS.get())) {
             return false;
         }
@@ -167,6 +168,7 @@ public final class AirplaneGuard {
 
     /** Карточка без значка: заголовок по центру, у обеих кнопок явный контур. */
     private static void showMaterial(final Activity activity, Kind kind, boolean enabling, final Runnable replay) {
+        Tr.attach(activity);
         final boolean dark = (activity.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         final int surface = dark ? 0xFF17181B : 0xFFF7F8FA;
@@ -241,7 +243,7 @@ public final class AirplaneGuard {
         dialog.setOnCancelListener(d -> showing = false);
         dialog.setOnDismissListener(d -> showing = false);
 
-        TextView cancel = materialButton(activity, "Отмена", onSurface, 0x00000000, stroke, false);
+        TextView cancel = materialButton(activity, Tr.t("Отмена"), onSurface, 0x00000000, stroke, false);
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -251,7 +253,7 @@ public final class AirplaneGuard {
         });
         row.addView(cancel, new LinearLayout.LayoutParams(0, dp(activity, 48), 1f));
 
-        TextView ok = materialButton(activity, enabling ? "Включить" : "Отключить", accentText, accentFill, accent, true);
+        TextView ok = materialButton(activity, enabling ? Tr.t("Включить") : Tr.t("Отключить"), accentText, accentFill, accent, true);
         LinearLayout.LayoutParams okLp = new LinearLayout.LayoutParams(0, dp(activity, 48), 1f);
         okLp.leftMargin = dp(activity, 10);
         ok.setOnClickListener(new View.OnClickListener() {
@@ -299,6 +301,7 @@ public final class AirplaneGuard {
     }
 
     private static TextView materialButton(Context context, String label, int text, int fill, int stroke, boolean strong) {
+        Tr.attach(context);
         TextView view = new TextView(context);
         view.setText(label);
         view.setTextColor(text);
@@ -327,42 +330,43 @@ public final class AirplaneGuard {
             return "Bluetooth";
         }
         if (kind == Kind.GPS) {
-            return "Геолокация";
+            return Tr.t("Геолокация");
         }
         if (kind == Kind.NFC) {
             return "NFC";
         }
-        return "Авиарежим";
+        return Tr.t("Авиарежим");
     }
 
     private static String bodyOf(Kind kind, boolean enabling) {
         if (kind == Kind.WIFI) {
             return enabling
-                    ? "Сейчас включится Wi-Fi. Телефон начнёт искать сети и сможет подключиться к уже сохранённой."
-                    : "Сейчас отключится Wi-Fi. Беспроводные сети отключатся, интернет по Wi-Fi пропадёт.";
+                    ? Tr.t("Сейчас включится Wi-Fi. Телефон начнёт искать сети и сможет подключиться к уже сохранённой.")
+                    : Tr.t("Сейчас отключится Wi-Fi. Беспроводные сети отключатся, интернет по Wi-Fi пропадёт.");
         }
         if (kind == Kind.BT) {
             return enabling
-                    ? "Сейчас включится Bluetooth. Телефон сможет снова соединиться с наушниками, часами и другими сопряжёнными устройствами."
-                    : "Сейчас отключится Bluetooth. Сопряжённые устройства отключатся, пока его снова не включат.";
+                    ? Tr.t("Сейчас включится Bluetooth. Телефон сможет снова соединиться с наушниками, часами и другими сопряжёнными устройствами.")
+                    : Tr.t("Сейчас отключится Bluetooth. Сопряжённые устройства отключатся, пока его снова не включат.");
         }
         if (kind == Kind.GPS) {
             return enabling
-                    ? "Сейчас включится геолокация. Приложения с разрешением снова смогут узнавать, где находится телефон."
-                    : "Сейчас отключится геолокация. Карты и другие приложения не будут получать местоположение, пока её не включат.";
+                    ? Tr.t("Сейчас включится геолокация. Приложения с разрешением снова смогут узнавать, где находится телефон.")
+                    : Tr.t("Сейчас отключится геолокация. Карты и другие приложения не будут получать местоположение, пока её не включат.");
         }
         if (kind == Kind.NFC) {
             return enabling
-                    ? "Сейчас включится NFC. Оплата телефоном и обмен с метками сработают, когда устройство поднесут вплотную."
-                    : "Сейчас отключится NFC. Оплата телефоном и быстрый обмен перестанут работать, пока его не включат.";
+                    ? Tr.t("Сейчас включится NFC. Оплата телефоном и обмен с метками сработают, когда устройство поднесут вплотную.")
+                    : Tr.t("Сейчас отключится NFC. Оплата телефоном и быстрый обмен перестанут работать, пока его не включат.");
         }
         return enabling
-                ? "Отметь, что отключить вместе с авиарежимом. Неотмеченное останется работать."
-                : "Сейчас отключится авиарежим. Связь сможет включиться снова. Это занимает несколько секунд.";
+                ? Tr.t("Отметь, что отключить вместе с авиарежимом. Неотмеченное останется работать.")
+                : Tr.t("Сейчас отключится авиарежим. Связь сможет включиться снова. Это занимает несколько секунд.");
     }
 
     /** Своя строка, не системный CheckBox: в теме Настроек он рисуется, но нажатие не принимает. */
     private static TextView radioRow(Context context, String label, boolean on, int text, int fill, int mark, int idle) {
+        Tr.attach(context);
         TextView view = new TextView(context);
         view.setTag(Boolean.valueOf(on));
         view.setTextColor(text);
@@ -409,11 +413,13 @@ public final class AirplaneGuard {
     }
 
     private static boolean prefOn(Context context, String key) {
+        Tr.attach(context);
         String value = readPref(context, key);
         return value == null || value.length() == 0 || !"0".equals(value);
     }
 
     private static void writePref(Context context, String key, boolean on) {
+        Tr.attach(context);
         String value = on ? "1" : "0";
         try {
             Bundle extras = new Bundle();
@@ -430,6 +436,7 @@ public final class AirplaneGuard {
 
     /** Сотовая связь, Wi-Fi, Bluetooth и NFC — как отметили. Остальное в списке не трогаем. */
     private static void applyRadios(Context context, boolean cell, boolean wifi, boolean bt, boolean nfc) {
+        Tr.attach(context);
         try {
             String current = android.provider.Settings.Global.getString(
                     context.getContentResolver(), "airplane_mode_radios");
@@ -514,6 +521,7 @@ public final class AirplaneGuard {
     }
 
     private static void armNfc(Context context) {
+        Tr.attach(context);
         try {
             context.getContentResolver().registerContentObserver(
                     Settings.Global.getUriFor("airplane_mode_on"),
@@ -537,6 +545,7 @@ public final class AirplaneGuard {
 
     /** Список радиомодулей OxygenOS NFC не слушает. Гасим адаптер сами и повторяем, если система включит его обратно. */
     public static void syncNfc(Context context) {
+        Tr.attach(context);
         if (context == null || !prefOn(context, "air_nfc") || !airplaneOn(context)) {
             return;
         }
@@ -563,6 +572,7 @@ public final class AirplaneGuard {
     }
 
     public static void restoreNfc(Context context) {
+        Tr.attach(context);
         if (context == null || airplaneOn(context)) {
             return;
         }
@@ -582,10 +592,12 @@ public final class AirplaneGuard {
     }
 
     private static boolean airplaneHoldsNfc(Context context) {
+        Tr.attach(context);
         return context != null && airplaneOn(context) && prefOn(context, "air_nfc");
     }
 
     private static boolean airplaneOn(Context context) {
+        Tr.attach(context);
         try {
             return Settings.Global.getInt(context.getContentResolver(), "airplane_mode_on", 0) == 1;
         } catch (Throwable throwable) {
@@ -594,6 +606,7 @@ public final class AirplaneGuard {
     }
 
     private static void quietDisable(Context context) {
+        Tr.attach(context);
         try {
             if (!airplaneOn(context)) {
                 return;
@@ -618,6 +631,7 @@ public final class AirplaneGuard {
     }
 
     private static Object nfcAdapter(Context context) throws Exception {
+        Tr.attach(context);
         Class<?> clazz = Class.forName("android.nfc.NfcAdapter");
         return clazz.getMethod("getDefaultAdapter", Context.class).invoke(null, context);
     }
@@ -636,6 +650,7 @@ public final class AirplaneGuard {
 
     /** Пустое значение берёт общий тумблер. «0» — этот пункт не спрашивает. */
     private static boolean confirmOn(Context context, Kind kind) {
+        Tr.attach(context);
         String key = "confirm_air";
         if (kind == Kind.WIFI) {
             key = "confirm_wifi";
@@ -655,6 +670,7 @@ public final class AirplaneGuard {
     }
 
     private static String readPref(Context context, String key) {
+        Tr.attach(context);
         if (context != null) {
             try {
                 Bundle bundle = context.getContentResolver().call(
@@ -694,6 +710,7 @@ public final class AirplaneGuard {
     }
 
     private static int dp(Context context, int value) {
+        Tr.attach(context);
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
@@ -1045,6 +1062,7 @@ public final class AirplaneGuard {
 
     @SuppressWarnings("unchecked")
     private static Activity activityOf(Context context) {
+        Tr.attach(context);
         Context cursor = context;
         while (cursor instanceof ContextWrapper) {
             if (cursor instanceof Activity) {

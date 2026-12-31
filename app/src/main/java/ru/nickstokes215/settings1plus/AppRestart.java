@@ -137,6 +137,7 @@ public final class AppRestart {
     }
 
     private static void place(Activity activity) {
+        Tr.attach(activity);
         try {
             View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
             if (!(decor instanceof ViewGroup)) {
@@ -210,6 +211,7 @@ public final class AppRestart {
     }
 
     private static LinearLayout newControl(Activity activity) {
+        Tr.attach(activity);
         LinearLayout box = new LinearLayout(activity);
         box.setTag(TAG);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -222,13 +224,14 @@ public final class AppRestart {
         TextView label = new TextView(activity);
         label.setTag(TAG + ".label");
         label.setGravity(Gravity.CENTER);
-        label.setText("Перезапуск");
+        label.setText(Tr.t("Перезапуск"));
         box.addView(icon);
         box.addView(label);
         return box;
     }
 
     private static void bind(View button, Activity activity, String pkg) {
+        Tr.attach(activity);
         button.setOnClickListener(v -> {
             v.setClickable(false);
             v.setAlpha(0.45f);
@@ -239,22 +242,22 @@ public final class AppRestart {
                 }
                 if (!RestartWork.allowed(target)) {
                     String text = target.length() == 0
-                            ? "Не вижу имя пакета на этой странице."
-                            : "Это системный процесс. Перезапуск с этой кнопки закрыт.";
+                            ? Tr.t("Не вижу имя пакета на этой странице.")
+                            : Tr.t("Это системный процесс. Перезапуск с этой кнопки закрыт.");
                     finishClick(activity, v, text, true);
                     return;
                 }
                 String name = appName(activity, target);
                 boolean show = toastWanted(activity);
-                toast(activity, show, "Закрываю «" + name + "». Если у него есть связанные приложения, они тоже погаснут.");
+                toast(activity, show, Tr.t("Закрываю «") + name + Tr.t("». Если у него есть связанные приложения, они тоже погаснут."));
                 String stopped;
                 boolean stopOk;
                 try {
                     Bundle result = activity.getContentResolver().call(PREFS, "restart_stop", target, null);
                     stopOk = result != null && "1".equals(result.getString("ok"));
-                    stopped = result == null ? "Модуль не ответил." : result.getString("message");
+                    stopped = result == null ? Tr.t("Модуль не ответил.") : result.getString("message");
                     if (!stopOk) {
-                        finishClick(activity, v, stopped == null ? "Модуль не ответил." : stopped, true);
+                        finishClick(activity, v, stopped == null ? Tr.t("Модуль не ответил.") : stopped, true);
                         return;
                     }
                 } catch (Throwable t) {
@@ -262,7 +265,7 @@ public final class AppRestart {
                             + (t.getMessage() == null ? "" : ": " + t.getMessage()), true);
                     return;
                 }
-                toast(activity, show, "«" + name + "» закрыто. Жду 2 секунды и открываю его заново.");
+                toast(activity, show, "«" + name + Tr.t("» закрыто. Жду 2 секунды и открываю его заново."));
                 try {
                     Thread.sleep(2000L);
                 } catch (InterruptedException ignored) {
@@ -272,17 +275,18 @@ public final class AppRestart {
                 try {
                     Bundle result = activity.getContentResolver().call(PREFS, "restart_start", target, null);
                     startOk = result != null && "1".equals(result.getString("ok"));
-                    opened = result == null ? "Модуль не ответил." : result.getString("message");
+                    opened = result == null ? Tr.t("Модуль не ответил.") : result.getString("message");
                 } catch (Throwable t) {
                     opened = t.getClass().getSimpleName()
                             + (t.getMessage() == null ? "" : ": " + t.getMessage());
                 }
-                finishClick(activity, v, opened == null || opened.length() == 0 ? "Модуль не ответил." : opened, !startOk);
+                finishClick(activity, v, opened == null || opened.length() == 0 ? Tr.t("Модуль не ответил.") : opened, !startOk);
             }).start();
         });
     }
 
     private static void finishClick(Activity activity, View view, String text, boolean error) {
+        Tr.attach(activity);
         activity.runOnUiThread(() -> {
             if (activity.isFinishing()) {
                 return;
@@ -296,6 +300,7 @@ public final class AppRestart {
     }
 
     private static void toast(Activity activity, boolean show, String text) {
+        Tr.attach(activity);
         if (!show) {
             return;
         }
@@ -308,6 +313,7 @@ public final class AppRestart {
 
     /** Читает тумблер в процессе модуля. Из Настроек файл настроек напрямую часто не виден, поэтому выключатель молча не срабатывал. */
     private static boolean toastWanted(Activity activity) {
+        Tr.attach(activity);
         try {
             Bundle flags = activity.getContentResolver().call(PREFS, "get", RestartWork.KEY_TOAST, null);
             if (flags != null && "0".equals(flags.getString(RestartWork.KEY_TOAST))) {
@@ -319,6 +325,7 @@ public final class AppRestart {
     }
 
     private static String appName(Activity activity, String packageName) {
+        Tr.attach(activity);
         try {
             android.content.pm.PackageManager pm = activity.getPackageManager();
             CharSequence label = pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0));
@@ -411,7 +418,7 @@ public final class AppRestart {
         if (!(label instanceof TextView) || icon == null) {
             return;
         }
-        label.setText("Перезапуск");
+        label.setText(Tr.t("Перезапуск"));
         label.setTextSize(TypedValue.COMPLEX_UNIT_PX, sample.getTextSize());
         label.setTypeface(sample.getTypeface());
         label.setIncludeFontPadding(sample.getIncludeFontPadding());
@@ -479,6 +486,7 @@ public final class AppRestart {
 
     /** Круговая стрелка той же линейной манерой, что значки «Открыть» и «Остановить». */
     private static Drawable restartGlyph(android.content.Context context, int color, int size) {
+        Tr.attach(context);
         if (size < 8) {
             size = dp(context, 24);
         }
@@ -516,10 +524,12 @@ public final class AppRestart {
     }
 
     private static int dp(android.content.Context context, int value) {
+        Tr.attach(context);
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
     private static ViewGroup findByIds(Activity activity, View root) {
+        Tr.attach(activity);
         String[] owners = {
                 activity.getPackageName(),
                 "com.android.settings",
@@ -552,6 +562,7 @@ public final class AppRestart {
     }
 
     private static View findId(Activity activity, View root, String name, String[] owners) {
+        Tr.attach(activity);
         for (int i = 0; i < owners.length; i++) {
             int id = activity.getResources().getIdentifier(name, "id", owners[i]);
             if (id != 0) {
@@ -697,6 +708,7 @@ public final class AppRestart {
     }
 
     private static String pagePackage(Activity activity) {
+        Tr.attach(activity);
         String fromIntent = fromIntent(activity.getIntent());
         if (RestartWork.allowed(fromIntent) || RestartWork.blocked(fromIntent)) {
             return fromIntent == null ? "" : fromIntent;
@@ -784,6 +796,7 @@ public final class AppRestart {
     }
 
     private static String fromFragments(Activity activity) {
+        Tr.attach(activity);
         String found = scanManager(activity, "getSupportFragmentManager");
         if (found.length() > 0) {
             return found;
@@ -792,6 +805,7 @@ public final class AppRestart {
     }
 
     private static String scanManager(Activity activity, String method) {
+        Tr.attach(activity);
         try {
             Object manager = activity.getClass().getMethod(method).invoke(activity);
             if (manager == null) {

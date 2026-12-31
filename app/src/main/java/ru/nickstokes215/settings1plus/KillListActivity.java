@@ -40,6 +40,7 @@ public final class KillListActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         Look.apply(this);
         readSelected();
         int pad = dp(16);
@@ -49,14 +50,14 @@ public final class KillListActivity extends Activity {
         root.setPadding(pad, pad, pad, 0);
 
         TextView header = new TextView(this);
-        header.setText("Белый список");
+        header.setText(Tr.t("Белый список"));
         header.setTextColor(Look.text);
         header.setTypeface(Look.face);
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         root.addView(header);
 
         TextView lead = new TextView(this);
-        lead.setText("Отмеченные приложения не закрываются удержанием «Назад». Тост для них не показывается. Список пишется сразу.");
+        lead.setText(Tr.t("Отмеченные приложения не закрываются удержанием «Назад». Тост для них не показывается. Список пишется сразу."));
         lead.setTextColor(Look.body);
         lead.setTypeface(Look.face);
         lead.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -64,7 +65,7 @@ public final class KillListActivity extends Activity {
         root.addView(lead);
 
         search = new EditText(this);
-        search.setHint("Поиск по названию или пакету");
+        search.setHint(Tr.t("Поиск по названию или пакету"));
         search.setHintTextColor(Look.muted);
         search.setTextColor(Look.text);
         search.setTypeface(Look.face);
@@ -76,7 +77,7 @@ public final class KillListActivity extends Activity {
 
         showSystem = false;
         Switch system = new Switch(this);
-        system.setText("Показывать системные приложения");
+        system.setText(Tr.t("Показывать системные приложения"));
         system.setChecked(false);
         system.setTextColor(Look.text);
         system.setTypeface(Look.face);
@@ -209,7 +210,7 @@ public final class KillListActivity extends Activity {
     }
 
     private void paintCount() {
-        count.setText("Выбрано: " + selected.size());
+        count.setText(Tr.t("Выбрано: ") + selected.size());
     }
 
     private void toggle(String pkg, boolean on) {

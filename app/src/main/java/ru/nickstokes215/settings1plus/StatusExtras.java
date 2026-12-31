@@ -469,6 +469,7 @@ public final class StatusExtras {
     }
 
     private static String playing(Context context) {
+        Tr.attach(context);
         try {
             Object service = context.getSystemService(Context.MEDIA_SESSION_SERVICE);
             if (!(service instanceof android.media.session.MediaSessionManager)) {
@@ -531,6 +532,7 @@ public final class StatusExtras {
     }
 
     private static LinearLayout buildChip(Context context, float density, int id, float iconDp, float textSp, float maxDp) {
+        Tr.attach(context);
         LinearLayout box = new LinearLayout(context);
         box.setId(id);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -832,6 +834,7 @@ public final class StatusExtras {
     }
 
     private static boolean widePad(Context context) {
+        Tr.attach(context);
         android.content.res.Configuration configuration = context.getResources().getConfiguration();
         return configuration.screenWidthDp >= 600 && configuration.screenHeightDp >= 500;
     }
@@ -872,8 +875,8 @@ public final class StatusExtras {
             return true;
         }
         String[] parts = splitTraffic(value);
-        String day = flag("traffic_day", "Трафик. Сегодня: ");
-        String month = flag("traffic_month", "В этом месяце: ");
+        String day = flag("traffic_day", Tr.t("Трафик. Сегодня: "));
+        String month = flag("traffic_month", Tr.t("В этом месяце: "));
         String built;
         if ("day".equals(mode)) {
             built = parts[0] == null ? value : day + parts[0];
@@ -1070,6 +1073,7 @@ public final class StatusExtras {
     }
 
     private static String foreground(Context context) {
+        Tr.attach(context);
         ComponentName top = top(context);
         if (top != null && !skip(top.getPackageName())) {
             lastPkg = top.getPackageName();
@@ -1186,6 +1190,7 @@ public final class StatusExtras {
     }
 
     private static boolean locked(Context context) {
+        Tr.attach(context);
         try {
             KeyguardManager manager = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
             return manager != null && manager.isKeyguardLocked();
@@ -1261,6 +1266,7 @@ public final class StatusExtras {
     }
 
     private static ComponentName top(Context context) {
+        Tr.attach(context);
         try {
             ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
             if (manager == null) {
@@ -1325,6 +1331,7 @@ public final class StatusExtras {
     }
 
     private static void accept(Activity activity) {
+        Tr.attach(activity);
         try {
             if (activity.isFinishing()) {
                 return;
@@ -1356,6 +1363,7 @@ public final class StatusExtras {
 
     /** ENTIRE_SCREEN в Android 14/15 равен 1. Выдаём весь экран, не одно приложение. */
     private static boolean grant(Activity activity) {
+        Tr.attach(activity);
         Class<?> type = activity.getClass();
         while (type != null && type != Object.class) {
             Method[] methods;

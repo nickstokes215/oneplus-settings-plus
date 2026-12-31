@@ -26,6 +26,7 @@ public final class HttpsProbe extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        Tr.attach(context);
         if (context == null || intent == null || !ASK.equals(intent.getAction())) {
             return;
         }
@@ -57,6 +58,7 @@ public final class HttpsProbe extends BroadcastReceiver {
 
     /** Пустая строка, если все адреса ответили. Иначе первый молчащий. */
     static String firstSilent(Context ctx, String raw, int timeoutMs) {
+        Tr.attach(ctx);
         String report = run(ctx, raw, timeoutMs);
         int at = report.indexOf("МОЛЧИТ ");
         if (at < 0) {
@@ -74,10 +76,12 @@ public final class HttpsProbe extends BroadcastReceiver {
     }
 
     static String report(Context ctx, String raw) {
+        Tr.attach(ctx);
         return run(ctx, raw, 5000);
     }
 
     private static String run(Context ctx, String raw, int timeoutMs) {
+        Tr.attach(ctx);
         String list = raw == null ? "" : raw.trim();
         if (list.length() == 0) {
             lastReport = "Список адресов пуст.";
@@ -128,6 +132,7 @@ public final class HttpsProbe extends BroadcastReceiver {
     }
 
     private static boolean vpnHere(Context ctx) {
+        Tr.attach(ctx);
         if (ctx == null) {
             return false;
         }
@@ -172,7 +177,7 @@ public final class HttpsProbe extends BroadcastReceiver {
             hit.code = connection.getResponseCode();
             hit.ms = SystemClock.elapsedRealtime() - start;
             if (hit.code < 100) {
-                hit.error = "код " + hit.code;
+                hit.error = Tr.t("код ") + hit.code;
             }
         } catch (SSLException e) {
             hit.ms = SystemClock.elapsedRealtime() - start;
@@ -180,7 +185,7 @@ public final class HttpsProbe extends BroadcastReceiver {
         } catch (IOException e) {
             hit.ms = SystemClock.elapsedRealtime() - start;
             String msg = e.getMessage();
-            hit.error = msg == null || msg.length() == 0 ? "сеть" : clip(msg);
+            hit.error = msg == null || msg.length() == 0 ? Tr.t("сеть") : clip(msg);
         } catch (Throwable t) {
             hit.ms = SystemClock.elapsedRealtime() - start;
             hit.error = t.getClass().getSimpleName();

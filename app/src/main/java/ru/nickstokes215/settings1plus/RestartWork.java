@@ -72,8 +72,8 @@ public final class RestartWork {
         }
         if (!allowed(requested)) {
             return message(false, blocked(requested)
-                    ? "Это системный процесс. Перезапуск с этой кнопки закрыт."
-                    : "Имя пакета не принято.");
+                    ? Tr.t("Это системный процесс. Перезапуск с этой кнопки закрыт.")
+                    : Tr.t("Имя пакета не принято."));
         }
         if ("0".equals(TargetStore.get(context, KEY_ON, "1"))) {
             return message(false, "Кнопка отключена в модуле.");
@@ -119,9 +119,9 @@ public final class RestartWork {
             if (error.length() == 0) {
                 error = "Команда запуска не подтвердила старт.";
             }
-            return message(false, "Не открылось. " + error);
+            return message(false, Tr.t("Не открылось. ") + error);
         }
-        return message(true, "Готово. Приложение закрыто и снова открыто: " + plainHow(how) + ".");
+        return message(true, Tr.t("Готово. Приложение закрыто и снова открыто: ") + plainHow(how) + ".");
     }
 
     /** Пустая строка — норма. Иначе текст, который нужно показать, ничего не записывая. */
@@ -138,11 +138,11 @@ public final class RestartWork {
             }
             int cut = line.indexOf('=');
             if (cut <= 0) {
-                return "Строка без знака равенства: " + line;
+                return Tr.t("Строка без знака равенства: ") + line;
             }
             String key = line.substring(0, cut).trim();
             if (!PACKAGE.matcher(key).matches()) {
-                return "Слева нужно имя пакета: " + line;
+                return Tr.t("Слева нужно имя пакета: ") + line;
             }
             String rest = line.substring(cut + 1).trim();
             if (rest.length() == 0) {
@@ -156,12 +156,12 @@ public final class RestartWork {
                     continue;
                 }
                 if (!PACKAGE.matcher(dep).matches()) {
-                    return "Справа нужно имя пакета: " + dep;
+                    return Tr.t("Справа нужно имя пакета: ") + dep;
                 }
             }
             kept++;
             if (kept > 40) {
-                return "Слишком много строк. Хватит сорока.";
+                return Tr.t("Слишком много строк. Хватит сорока.");
             }
         }
         return "";
@@ -196,6 +196,7 @@ public final class RestartWork {
     }
 
     private static ArrayList<String> related(Context context, String target) {
+        Tr.attach(context);
         LinkedHashSet<String> seen = new LinkedHashSet<String>();
         applyMap(seen, PRESET, target);
         applyMap(seen, TargetStore.get(context, KEY_BUNDLES, ""), target);
@@ -250,6 +251,7 @@ public final class RestartWork {
     }
 
     private static boolean presetSkipped(Context context, String target) {
+        Tr.attach(context);
         if (!"com.google.android.apps.bard".equals(target)) {
             return false;
         }
@@ -337,21 +339,21 @@ public final class RestartWork {
     /** Короткие слова для тоста. В команду уходит метка, человеку — что именно произошло. */
     private static String plainHow(String how) {
         if (how == null) {
-            return "оно снова на экране";
+            return Tr.t("оно снова на экране");
         }
         if ("main".equals(how)) {
-            return "нашёлся главный экран и он запущен";
+            return Tr.t("нашёлся главный экран и он запущен");
         }
         if ("sys".equals(how)) {
-            return "система сама запустила главный экран";
+            return Tr.t("система сама запустила главный экран");
         }
         if ("normal".equals(how)) {
-            return "открыто как обычное приложение";
+            return Tr.t("открыто как обычное приложение");
         }
         if ("spare".equals(how)) {
-            return "открыто запасным нажатием по ярлыку";
+            return Tr.t("открыто запасным нажатием по ярлыку");
         }
-        return "оно снова на экране";
+        return Tr.t("оно снова на экране");
     }
 
     private static String errorLine(String output) {
@@ -397,7 +399,7 @@ public final class RestartWork {
         }
         Su su = run(line + "\n");
         if (!su.ok) {
-            return message(false, su.output == null || su.output.length() == 0 ? "Root не выполнил команду." : su.output);
+            return message(false, su.output == null || su.output.length() == 0 ? Tr.t("Root не выполнил команду.") : su.output);
         }
         return message(true, "Команда выполнена.");
     }
@@ -424,7 +426,7 @@ public final class RestartWork {
                 details.append(labelOf(cmds[i])).append(": код сценария, без маркера\n");
                 details.append(tail(one.output));
             } else {
-                details.append(labelOf(cmds[i])).append(": нет\n");
+                details.append(labelOf(cmds[i])).append(Tr.t(": нет\n"));
             }
         }
         String[][] stdin = {
@@ -446,9 +448,9 @@ public final class RestartWork {
             id = exec(new String[] {"su", "-c", "id"}, null, 6);
         }
         if (id.output.contains("uid=0")) {
-            return new Su(false, "Root есть, uid=0. Сценарий не дошёл до конца.\n" + details);
+            return new Su(false, Tr.t("Root есть, uid=0. Сценарий не дошёл до конца.\n") + details);
         }
-        return new Su(false, "KSUN не подтвердил root. Проверь, что «Настройки 1+» разрешены в KernelSU Next.\n"
+        return new Su(false, Tr.t("KSUN не подтвердил root. Проверь, что «Настройки 1+» разрешены в KernelSU Next.\n")
                 + details + tail(id.output));
     }
 
@@ -496,7 +498,7 @@ public final class RestartWork {
             String out = new String(buf.toByteArray(), StandardCharsets.UTF_8);
             if (!finished) {
                 process.destroyForcibly();
-                return new Su(false, out + "\nтаймаут");
+                return new Su(false, out + Tr.t("\nтаймаут"));
             }
             return new Su(process.exitValue() == 0, out);
         } catch (Throwable t) {

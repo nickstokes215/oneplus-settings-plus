@@ -347,10 +347,10 @@ public final class SliderPercent {
             return null;
         }
         if (kind == KIND_BRIGHT) {
-            return "Яркость";
+            return Tr.t("Яркость");
         }
         if (kind == KIND_VOL) {
-            return "Громкость";
+            return Tr.t("Громкость");
         }
         return null;
     }
@@ -499,7 +499,7 @@ public final class SliderPercent {
         }
         float minReadable = density * 11f;
         PAINT.setTextSize(minReadable);
-        float wordWidth = PAINT.measureText("Громкость");
+        float wordWidth = PAINT.measureText(Tr.t("Громкость"));
         return wordWidth > width * 0.9f;
     }
 
@@ -835,6 +835,7 @@ public final class SliderPercent {
     }
 
     private static boolean night(Context context) {
+        Tr.attach(context);
         if (context == null) {
             return true;
         }
@@ -876,6 +877,7 @@ public final class SliderPercent {
     }
 
     private static void ensureReceiver(Context context) {
+        Tr.attach(context);
         if (receiverOn || context == null) {
             return;
         }

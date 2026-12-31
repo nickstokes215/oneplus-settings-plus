@@ -15,7 +15,7 @@ public final class SelfPower {
 
     public static void ask(Activity activity) {
         String pkg = activity.getPackageName();
-        Toast.makeText(activity, "Снимаю ограничение батареи…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(activity, Tr.t("Снимаю ограничение батареи…"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String script = ""
                     + "pkg=" + pkg + "\n"
@@ -30,8 +30,8 @@ public final class SelfPower {
             String out = su(script);
             boolean ok = out.contains("CHECK") && out.contains(pkg);
             String text = ok
-                    ? "Модуль исключён из энергосбережения"
-                    : "Не вышло: root не ответил или пакета нет в белом списке";
+                    ? Tr.t("Модуль исключён из энергосбережения")
+                    : Tr.t("Не вышло: root не ответил или пакета нет в белом списке");
             activity.runOnUiThread(() -> Toast.makeText(activity, text, Toast.LENGTH_LONG).show());
         }).start();
     }

@@ -18,17 +18,18 @@ import android.widget.Toast;
 public final class IslandActivity extends Activity {
 
     private static final Line[] LINES = {
-            new Line("Звонок", "island_call_on", "island_call", "Звонок"),
-            new Line("Вибрировать", "island_vib_on", "island_vib", "Вибрация"),
-            new Line("Без звука", "island_mute_on", "island_mute", "Тишина"),
-            new Line("Низкий Зарядка", "island_bat_on", "island_bat", "Батарея"),
-            new Line("Идет Зарядка", "island_chg_on", "island_chg", "Зарядка"),
-            new Line("Рекомендуется включить режим энергосбережения.", "island_save_on", "island_save", "Энергосбережение")
+            new Line(Tr.t("Звонок"), "island_call_on", "island_call", Tr.t("Звонок")),
+            new Line("Вибрировать", "island_vib_on", "island_vib", Tr.t("Вибрация")),
+            new Line("Без звука", "island_mute_on", "island_mute", Tr.t("Тишина")),
+            new Line("Низкий Зарядка", "island_bat_on", "island_bat", Tr.t("Батарея")),
+            new Line("Идет Зарядка", "island_chg_on", "island_chg", Tr.t("Зарядка")),
+            new Line("Рекомендуется включить режим энергосбережения.", "island_save_on", "island_save", Tr.t("Энергосбережение"))
     };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         Look.apply(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -38,8 +39,8 @@ public final class IslandActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.addView(text("Динамический остров", 24, true, Look.text));
-        TextView lead = text("Короткие слова капсулы сверху. «Низкий Зарядка» становится «Батарея», «Идет Зарядка» — «Зарядка». Для этих двух слов капсула шире примерно на две буквы вправо, а сама надпись сдвинута внутрь плашки, чтобы не обрезалась. Остальные слова не расширяют капсулу. Длинная рекомендация становится «Энергосбережение», без бегущей строки.", 14, false, Look.body);
+        root.addView(text(Tr.t("Динамический остров"), 24, true, Look.text));
+        TextView lead = text(Tr.t("Короткие слова капсулы сверху. «Низкий Зарядка» становится «Батарея», «Идет Зарядка» — «Зарядка». Для этих двух слов капсула шире примерно на две буквы вправо, а сама надпись сдвинута внутрь плашки, чтобы не обрезалась. Остальные слова не расширяют капсулу. Длинная рекомендация становится «Энергосбережение», без бегущей строки."), 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -57,7 +58,7 @@ public final class IslandActivity extends Activity {
 
         Button restart = new Button(this);
         restart.setAllCaps(false);
-        restart.setText("Перезапустить остров");
+        restart.setText(Tr.t("Перезапустить остров"));
         restart.setTextColor(Look.onAccent);
         restart.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
         GradientDrawable restartBg = new GradientDrawable();
@@ -69,7 +70,7 @@ public final class IslandActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         restartLp.topMargin = dp(16);
         root.addView(restart, restartLp);
-        root.addView(text("Кнопка гасит SystemUI (Интерфейс) и службу острова. Одного интерфейса мало: капсула часто живёт в другом процессе. В LSPosed у модуля должны стоять галочки на com.android.systemui, com.oplus.pantanal.ums, com.oplus.exsystemservice, com.oplus.metis и com.oplus.deepthinker, если такие пакеты есть в списке. Шторка на секунду пропадёт.", 13, false, Look.muted));
+        root.addView(text(Tr.t("Кнопка гасит SystemUI (Интерфейс) и службу острова. Одного интерфейса мало: капсула часто живёт в другом процессе. В LSPosed у модуля должны стоять галочки на com.android.systemui, com.oplus.pantanal.ums, com.oplus.exsystemservice, com.oplus.metis и com.oplus.deepthinker, если такие пакеты есть в списке. Шторка на секунду пропадёт."), 13, false, Look.muted));
 
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -94,13 +95,13 @@ public final class IslandActivity extends Activity {
         boolean on = !"0".equals(TargetStore.get(this, line.onKey, "1"));
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
-        toggle.setText(on ? "Замена включена" : "Замена отключена");
+        toggle.setText(on ? Tr.t("Замена включена") : Tr.t("Замена отключена"));
         toggle.setTextColor(Look.text);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         EditText field = field(shown);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, line.onKey, checked ? "1" : "0");
-            button.setText(checked ? "Замена включена" : "Замена отключена");
+            button.setText(checked ? Tr.t("Замена включена") : Tr.t("Замена отключена"));
             save(field, line);
         });
         field.addTextChangedListener(new android.text.TextWatcher() {
@@ -137,7 +138,7 @@ public final class IslandActivity extends Activity {
     }
 
     private void restartIsland() {
-        Toast.makeText(this, "Перезапуск SystemUI (Интерфейс) от root…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, Tr.t("Перезапуск SystemUI (Интерфейс) от root…"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String error = execRoot(
                     "killall com.android.systemui || am crash com.android.systemui\n"
@@ -174,18 +175,18 @@ public final class IslandActivity extends Activity {
                 boolean finished = process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS);
                 if (!finished) {
                     process.destroyForcibly();
-                    details.append(bin).append(": таймаут\n");
+                    details.append(bin).append(Tr.t(": таймаут\n"));
                     continue;
                 }
                 if (process.exitValue() == 0) {
                     return null;
                 }
-                details.append(bin).append(" код ").append(process.exitValue()).append('\n');
+                details.append(bin).append(Tr.t(" код ")).append(process.exitValue()).append('\n');
             } catch (Throwable t) {
-                details.append(bin).append(": нет\n");
+                details.append(bin).append(Tr.t(": нет\n"));
             }
         }
-        return "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details;
+        return Tr.t("Root не дан. Разреши «Настройки 1+» в KernelSU.\n") + details;
     }
 
     private TextView text(String value, int sp, boolean bold, int color) {
@@ -200,7 +201,7 @@ public final class IslandActivity extends Activity {
     private EditText field(String value) {
         EditText edit = new EditText(this);
         edit.setText(value);
-        edit.setHint("Своё слово");
+        edit.setHint(Tr.t("Своё слово"));
         edit.setSingleLine(true);
         edit.setTextColor(Look.text);
         edit.setHintTextColor(Look.muted);

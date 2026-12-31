@@ -158,18 +158,18 @@ public final class StorageGuard {
     private static String titleOf(String field) {
         String low = field == null ? "" : field.toLowerCase(java.util.Locale.ROOT);
         if (low.contains("cache")) {
-            return "Кэш";
+            return Tr.t("Кэш");
         }
         if (low.contains("data")) {
-            return "Данные";
+            return Tr.t("Данные");
         }
         if (low.contains("app")) {
-            return "Приложение";
+            return Tr.t("Приложение");
         }
         if (low.contains("total")) {
-            return "Всего";
+            return Tr.t("Всего");
         }
-        return "Размер";
+        return Tr.t("Размер");
     }
 
     private static void hook(ClassLoader loader, String name) {

@@ -40,6 +40,7 @@ public final class GeminiProbe extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        Tr.attach(context);
         if (context == null || intent == null || !ASK.equals(intent.getAction())) {
             return;
         }
@@ -68,17 +69,19 @@ public final class GeminiProbe extends BroadcastReceiver {
 
     /** Кнопка в модуле. Всегда свежая, без кэша. */
     static String report(Context ctx) {
+        Tr.attach(ctx);
         return check(ctx, LiveFlag.get("vpn_gemini_allow", ""), true);
     }
 
     private static String check(Context ctx, String allow, boolean fresh) {
+        Tr.attach(ctx);
         boolean vpn = vpnOn(ctx);
         long now = SystemClock.elapsedRealtime();
         if (!fresh && cachedLine.startsWith("OK") && cachedVpn == vpn && now - cachedAt < 60000L) {
             return cachedLine;
         }
         if (!online(ctx)) {
-            return "НЕТ СЕТИ";
+            return Tr.t("НЕТ СЕТИ");
         }
         long start = SystemClock.elapsedRealtime();
         Page page = loadGemini(false);
@@ -120,33 +123,33 @@ public final class GeminiProbe extends BroadcastReceiver {
             where = where + " (" + source + ")";
         }
         if (!page.limited && (page.badFlag || page.stub || blocked(country))) {
-            return "ЗАБЛОКИРОВАН • " + (where.length() == 0 ? "?" : where) + " • " + ms + " мс";
+            return Tr.t("ЗАБЛОКИРОВАН • ") + (where.length() == 0 ? "?" : where) + " • " + ms + Tr.t(" мс");
         }
         if (blocked(country)) {
-            return "ЗАБЛОКИРОВАН • " + where + " • " + ms + " мс";
+            return Tr.t("ЗАБЛОКИРОВАН • ") + where + " • " + ms + Tr.t(" мс");
         }
         if (allow != null && allow.trim().length() > 0 && country.length() > 0 && !listed(allow, country)) {
-            return "НЕ ТА СТРАНА • " + where + " (нужны: " + normalize(allow) + ") • " + ms + " мс";
+            return Tr.t("НЕ ТА СТРАНА • ") + where + Tr.t(" (нужны: ") + normalize(allow) + ") • " + ms + Tr.t(" мс");
         }
         if (country.length() > 0 && !api) {
-            return "API НЕДОСТУПЕН • " + where + " • " + ms + " мс";
+            return Tr.t("API НЕДОСТУПЕН • ") + where + " • " + ms + Tr.t(" мс");
         }
         if (page.limited && api && country.length() > 0) {
-            return "OK ДОСТУПЕН (веб 429, API ок) • " + where + " • " + ms + " мс";
+            return Tr.t("OK ДОСТУПЕН (веб 429, API ок) • ") + where + " • " + ms + Tr.t(" мс");
         }
         if (page.limited && api) {
-            return "НЕЯСНО • HTTP 429, API ок, страна не определена • " + ms + " мс";
+            return Tr.t("НЕЯСНО • HTTP 429, API ок, страна не определена • ") + ms + Tr.t(" мс");
         }
         if (country.length() == 0 && !page.goodFlag) {
             if (page.error.length() > 0) {
-                return "СЕТЬ • " + clip(page.error) + " • " + ms + " мс";
+                return Tr.t("СЕТЬ • ") + clip(page.error) + " • " + ms + Tr.t(" мс");
             }
-            return "НЕЯСНО • HTTP " + page.code + " • " + ms + " мс";
+            return Tr.t("НЕЯСНО • HTTP ") + page.code + " • " + ms + Tr.t(" мс");
         }
         if (!api) {
-            return "API НЕДОСТУПЕН • " + (where.length() == 0 ? "?" : where) + " • " + ms + " мс";
+            return Tr.t("API НЕДОСТУПЕН • ") + (where.length() == 0 ? "?" : where) + " • " + ms + Tr.t(" мс");
         }
-        return "OK ДОСТУПЕН • " + (where.length() == 0 ? "страна подходит" : where) + " • " + ms + " мс";
+        return Tr.t("OK ДОСТУПЕН • ") + (where.length() == 0 ? Tr.t("страна подходит") : where) + " • " + ms + Tr.t(" мс");
     }
 
     private static Page loadGemini(boolean unused) {
@@ -179,7 +182,7 @@ public final class GeminiProbe extends BroadcastReceiver {
         } catch (SSLException e) {
             page.error = "TLS";
         } catch (IOException e) {
-            page.error = e.getMessage() == null ? "сеть" : e.getMessage();
+            page.error = e.getMessage() == null ? Tr.t("сеть") : e.getMessage();
         } catch (Throwable t) {
             page.error = t.getClass().getSimpleName();
         } finally {
@@ -398,6 +401,7 @@ public final class GeminiProbe extends BroadcastReceiver {
     }
 
     private static boolean online(Context ctx) {
+        Tr.attach(ctx);
         try {
             ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) {
@@ -415,6 +419,7 @@ public final class GeminiProbe extends BroadcastReceiver {
     }
 
     private static boolean vpnOn(Context ctx) {
+        Tr.attach(ctx);
         try {
             ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) {

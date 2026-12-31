@@ -25,6 +25,7 @@ public final class RingLive {
     }
 
     public static void show(Activity activity) {
+        Tr.attach(activity);
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -39,7 +40,7 @@ public final class RingLive {
         LinearLayout bars = new LinearLayout(activity);
         bars.setOrientation(LinearLayout.VERTICAL);
         TextView caption = new TextView(activity);
-        caption.setText("Серый круг — реальный вырез камеры, в том же месте и размере. Кольца не уменьшаются. Красная линия — край экрана: что уходит за неё, на экране уже не видно.");
+        caption.setText(Tr.t("Серый круг — реальный вырез камеры, в том же месте и размере. Кольца не уменьшаются. Красная линия — край экрана: что уходит за неё, на экране уже не видно."));
         caption.setTextColor(Color.WHITE);
         caption.setTextSize(13);
         caption.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 4));
@@ -60,7 +61,7 @@ public final class RingLive {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         TextView close = new TextView(activity);
-        close.setText("Закрыть");
+        close.setText(Tr.t("Закрыть"));
         close.setTextColor(Color.WHITE);
         close.setTextSize(18);
         close.setGravity(android.view.Gravity.CENTER);
@@ -90,6 +91,7 @@ public final class RingLive {
     }
 
     private static LinearLayout bar(Activity activity, Stage stage, String title, String key, int fallback, int color, boolean thick) {
+        Tr.attach(activity);
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(activity, 16), dp(activity, 4), dp(activity, 16), 0);
@@ -128,6 +130,7 @@ public final class RingLive {
     }
 
     private static int read(Activity activity, String key, int fallback) {
+        Tr.attach(activity);
         try {
             return Integer.parseInt(TargetStore.get(activity, key, String.valueOf(fallback)));
         } catch (Throwable t) {
@@ -136,6 +139,7 @@ public final class RingLive {
     }
 
     private static boolean installed(Activity activity, String pkg) {
+        Tr.attach(activity);
         try {
             activity.getPackageManager().getPackageInfo(pkg, 0);
             return true;
@@ -145,6 +149,7 @@ public final class RingLive {
     }
 
     private static int dp(Activity activity, int value) {
+        Tr.attach(activity);
         return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
 
@@ -239,7 +244,7 @@ public final class RingLive {
             paint.setStyle(Paint.Style.FILL);
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setTextSize(dp(activity, 11));
-            canvas.drawText("край экрана", dp(activity, 8), dp(activity, 16), paint);
+            canvas.drawText(Tr.t("край экрана"), dp(activity, 8), dp(activity, 16), paint);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0xFF2A2A2A);
             canvas.drawCircle(cx, cy, hole, paint);

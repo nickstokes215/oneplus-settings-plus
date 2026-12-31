@@ -85,6 +85,7 @@ public final class WifiPass {
     }
 
     public static boolean owns(Context context) {
+        Tr.attach(context);
         Activity activity = activityOf(context);
         if (activity == null) {
             return false;
@@ -101,6 +102,7 @@ public final class WifiPass {
     }
 
     public static void apply(Object root, Context context) {
+        Tr.attach(context);
         if (root == null || context == null || !owns(context)) {
             return;
         }
@@ -143,7 +145,7 @@ public final class WifiPass {
                 call(pref, "setOrder", Integer.valueOf(-50));
                 call(host, "addPreference", pref);
             }
-            call(pref, "setTitle", "Пароль");
+            call(pref, "setTitle", Tr.t("Пароль"));
             call(pref, "setSummary", secret);
             try {
                 call(pref, "setWidgetLayoutResource", Integer.valueOf(0));
@@ -164,6 +166,7 @@ public final class WifiPass {
     }
 
     private static boolean shown(Context context) {
+        Tr.attach(context);
         String value = readPref(context, TOGGLE);
         return value == null || value.length() == 0 || !"0".equals(value);
     }
@@ -180,6 +183,7 @@ public final class WifiPass {
     }
 
     private static String readPref(Context context, String key) {
+        Tr.attach(context);
         if (context != null) {
             try {
                 Bundle bundle = context.getContentResolver().call(
@@ -210,7 +214,7 @@ public final class WifiPass {
     }
 
     private static Object hostFor(Object root) {
-        Object found = findByTitle(root, "уровень сигнала", 0);
+        Object found = findByTitle(root, Tr.t("уровень сигнала"), 0);
         if (found == null) {
             found = findByTitle(root, "signal strength", 0);
         }
@@ -248,6 +252,7 @@ public final class WifiPass {
     }
 
     private static Object newRow(Object host, Context context) {
+        Tr.attach(context);
         // Сначала обычная строка без стрелки. Jump рисует «>», как будто это переход.
         String[] names = {
                 "com.coui.appcompat.preference.COUIPreference",
@@ -270,6 +275,7 @@ public final class WifiPass {
 
     /** Пароль только этой страницы. Общий список и текущее подключение сами по себе не берём. */
     private static String secretOf(Context context, Object root) {
+        Tr.attach(context);
         Activity activity = activityOf(context);
         ArrayList<Hit> hits = pageHits(activity);
         ArrayList<Saved> saved = loadSaved(context);
@@ -319,6 +325,7 @@ public final class WifiPass {
 
     /** В журнал пишется только факт, не сам пароль. */
     private static void note(Activity activity, boolean found) {
+        Tr.attach(activity);
         if (activity == null) {
             return;
         }
@@ -334,6 +341,7 @@ public final class WifiPass {
     }
 
     private static ArrayList<Hit> pageHits(Activity activity) {
+        Tr.attach(activity);
         ArrayList<Hit> hits = new ArrayList<>();
         if (activity == null) {
             return hits;
@@ -355,6 +363,7 @@ public final class WifiPass {
     }
 
     private static ArrayList<Saved> loadSaved(Context context) {
+        Tr.attach(context);
         ArrayList<Saved> out = new ArrayList<>();
         if (context == null) {
             return out;
@@ -580,6 +589,7 @@ public final class WifiPass {
     }
 
     private static int pageNetworkId(Activity activity) {
+        Tr.attach(activity);
         if (activity == null) {
             return -1;
         }
@@ -647,6 +657,7 @@ public final class WifiPass {
     }
 
     private static ArrayList<String> pageTexts(Activity activity, Object root) {
+        Tr.attach(activity);
         ArrayList<String> out = new ArrayList<>();
         if (activity != null) {
             addText(out, stringOf(activity.getTitle()));
@@ -741,6 +752,7 @@ public final class WifiPass {
     }
 
     private static String pageSsid(Activity activity, Object root) {
+        Tr.attach(activity);
         if (activity == null) {
             String early = ssidFromPrefs(root);
             return usableSsid(early) ? early : "";
@@ -774,6 +786,7 @@ public final class WifiPass {
     }
 
     private static String ssidFromIntent(Activity activity) {
+        Tr.attach(activity);
         try {
             Intent intent = activity.getIntent();
             if (intent != null && intent.getExtras() != null) {
@@ -954,6 +967,7 @@ public final class WifiPass {
     }
 
     private static String passwordFromEntry(Activity activity, String ssid) {
+        Tr.attach(activity);
         if (activity == null) {
             return "";
         }
@@ -1110,12 +1124,13 @@ public final class WifiPass {
         }
         Object none = read(config, "allowedKeyManagement");
         if (none != null && none.toString().contains("{0}")) {
-            return "У этой сети пароля нет.";
+            return Tr.t("У этой сети пароля нет.");
         }
         return "";
     }
 
     private static String fromSaved(Context context, String ssid) {
+        Tr.attach(context);
         if (ssid.length() == 0) {
             return "";
         }
@@ -1221,15 +1236,16 @@ public final class WifiPass {
     }
 
     private static void copy(Context context, String text) {
+        Tr.attach(context);
         if (context == null || placeholder(text)) {
             return;
         }
         try {
             ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
             clipboard.setPrimaryClip(ClipData.newPlainText("wifi", text));
-            Toast.makeText(context, "Пароль скопирован", Toast.LENGTH_SHORT).show();
+            Toast.makeText(context, Tr.t("Пароль скопирован"), Toast.LENGTH_SHORT).show();
         } catch (Throwable t) {
-            Toast.makeText(context, "Скопировать не вышло", Toast.LENGTH_SHORT).show();
+            Toast.makeText(context, Tr.t("Скопировать не вышло"), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1554,6 +1570,7 @@ public final class WifiPass {
     }
 
     private static Activity activityOf(Context context) {
+        Tr.attach(context);
         while (context instanceof ContextWrapper) {
             if (context instanceof Activity) {
                 return (Activity) context;

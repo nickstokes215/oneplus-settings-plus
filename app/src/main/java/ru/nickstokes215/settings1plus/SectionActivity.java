@@ -70,6 +70,7 @@ public class SectionActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         section = getIntent().getStringExtra("section");
         boolean folder = HomeOrder.isFolder(section);
         if (!SectionMap.has(section) && !folder) {
@@ -94,17 +95,17 @@ public class SectionActivity extends Activity {
         root.addView(title(folder ? UserFolders.titleOf(this, section) : SectionMap.screenTitle(section), 26));
         String leadText;
         if (folder) {
-            leadText = "На экране раздела будет только то, что добавлено здесь: имя, подзаголовок и текст отступа. Служебных подписей там нет.";
+            leadText = Tr.t("На экране раздела будет только то, что добавлено здесь: имя, подзаголовок и текст отступа. Служебных подписей там нет.");
         } else if ("notify".equals(section)) {
-            leadText = "Экран уведомлений. Подзаголовок здесь не задаётся. Тяни за ⋮⋮. Золотая строка — граница карточки. Серая — живой список приложений. «Оповещения приложений» прячет Swiggy и Zomato на экране живых оповещений, отдельной кнопки там нет. У «Другие настройки уведомлений» есть «Состав экрана».";
+            leadText = Tr.t("Экран уведомлений. Подзаголовок здесь не задаётся. Тяни за ⋮⋮. Золотая строка — граница карточки. Серая — живой список приложений. «Оповещения приложений» прячет Swiggy и Zomato на экране живых оповещений, отдельной кнопки там нет. У «Другие настройки уведомлений» есть «Состав экрана».");
         } else if (SectionMap.plain(section)) {
-            leadText = "Пункты этого экрана можно скрыть по одному. Подзаголовки не задаются и не создаются.";
+            leadText = Tr.t("Пункты этого экрана можно скрыть по одному. Подзаголовки не задаются и не создаются.");
         } else if ("developer".equals(section)) {
-            leadText = "Карта «Возможности разработчика» сейчас выключена. Oxygen роняет этот экран, как только модуль читает его список. Тумблеры журнала Wi-Fi, сглаживания, тёмной подмены и герц остаются в карточке модуля и список не трогают.";
+            leadText = Tr.t("Карта «Возможности разработчика» сейчас выключена. Oxygen роняет этот экран, как только модуль читает его список. Тумблеры журнала Wi-Fi, сглаживания, тёмной подмены и герц остаются в карточке модуля и список не трогают.");
         } else if ("wallpaper".equals(section) || "wall_aod".equals(section)) {
-            leadText = "Страница обоев — карусель и сетка, не обычный список. Скрыть и переименовать получится только у подписи, чей текст совпал с пунктом. Галерею, палитру и выбор шрифта этот слой не двигает. Чтобы подписи вообще слушались, в LSPosed отметь com.oplus.wallpapers и com.oplus.aod. Уже стоящий модуль новые галочки сам не ставит. У строки «Всегда включенный дисплей» есть «Состав экрана».";
+            leadText = Tr.t("Страница обоев — карусель и сетка, не обычный список. Скрыть и переименовать получится только у подписи, чей текст совпал с пунктом. Галерею, палитру и выбор шрифта этот слой не двигает. Чтобы подписи вообще слушались, в LSPosed отметь com.oplus.wallpapers и com.oplus.aod. Уже стоящий модуль новые галочки сам не ставит. У строки «Всегда включенный дисплей» есть «Состав экрана».");
         } else {
-            leadText = "Персонализация этого раздела. Тяни за ⋮⋮. Золотая строка без имени — граница карточки. Отступ с полем — название карточки и размер шрифта. Серая строка — живой блок, его состав не меняем. Пустой подзаголовок не затирает системный текст. Где статус живой, поля подзаголовка нет.";
+            leadText = Tr.t("Персонализация этого раздела. Тяни за ⋮⋮. Золотая строка без имени — граница карточки. Отступ с полем — название карточки и размер шрифта. Серая строка — живой блок, его состав не меняем. Пустой подзаголовок не затирает системный текст. Где статус живой, поля подзаголовка нет.");
         }
         TextView lead = body(leadText);
         lead.setPadding(0, dp(8), 0, dp(12));
@@ -123,13 +124,13 @@ public class SectionActivity extends Activity {
         actions.setOrientation(LinearLayout.VERTICAL);
 
         if (folder || !SectionMap.plain(section)) {
-            Button gap = button("Отступ", Look.onAccent, Look.accent);
+            Button gap = button(Tr.t("Отступ"), Look.onAccent, Look.accent);
             gap.setOnClickListener(v -> insert(HomeOrder.GAP));
             actions.addView(gap, topGap());
-            Button sep = button("Разделитель", Look.text, Look.chip);
+            Button sep = button(Tr.t("Разделитель"), Look.text, Look.chip);
             sep.setOnClickListener(v -> insert(SectionMap.sepToken("")));
             actions.addView(sep, topGap());
-            Button app = button("Свой пункт", Look.onAccent, Look.accent);
+            Button app = button(Tr.t("Свой пункт"), Look.onAccent, Look.accent);
             app.setOnClickListener(v -> {
                 Intent intent = new Intent(this, AddEntryActivity.class);
                 intent.putExtra("section", section);
@@ -139,21 +140,21 @@ public class SectionActivity extends Activity {
         }
 
         if (!folder) {
-            Button mesh = button("Сетка как на экране", Look.accent, Look.card);
+            Button mesh = button(Tr.t("Сетка как на экране"), Look.accent, Look.card);
             mesh.setOnClickListener(v -> {
                 rows.clear();
                 rows.addAll(SectionMap.defaultLayout(section));
                 saveLayout();
                 paint();
-                Toast.makeText(this, "Границы карточек снова как на экране", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, Tr.t("Границы карточек снова как на экране"), Toast.LENGTH_SHORT).show();
             });
             actions.addView(mesh, topGap());
         }
 
-        Button restart = button("Перезапуск Настроек", Look.onAccent, Look.accent);
+        Button restart = button(Tr.t("Перезапуск Настроек"), Look.onAccent, Look.accent);
         restart.setOnClickListener(v -> restartSettings());
         actions.addView(restart, topGap());
-        TextView restartHint = body("От root. Гасит Настройки, беспроводные настройки и менеджер уведомлений. Процесс телефона не трогает, связь из-за этой кнопки не пропадает. Менеджер нужен, чтобы скрытие и имена на экране уведомлений перечитались.");
+        TextView restartHint = body(Tr.t("От root. Гасит Настройки, беспроводные настройки и менеджер уведомлений. Процесс телефона не трогает, связь из-за этой кнопки не пропадает. Менеджер нужен, чтобы скрытие и имена на экране уведомлений перечитались."));
         restartHint.setTextColor(Look.muted);
         restartHint.setPadding(0, dp(8), 0, dp(12));
         actions.addView(restartHint);
@@ -262,7 +263,7 @@ public class SectionActivity extends Activity {
         hot.setStroke(dp(1), 0x66B8860B);
         box.setBackground(hot);
         if (box instanceof LinearLayout) {
-            Button off = tiny("Убрать выделение");
+            Button off = tiny(Tr.t("Убрать выделение"));
             off.setOnClickListener(v -> settleFresh());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -317,7 +318,7 @@ public class SectionActivity extends Activity {
             mark.setCornerRadius(dp(16));
             mark.setStroke(dp(1), Look.stroke);
             box.setBackground(mark);
-            col.addView(label("Динамический элемент"));
+            col.addView(label(Tr.t("Динамический элемент")));
             TextView hint = body(SectionMap.dynText(token));
             hint.setTextColor(Look.muted);
             col.addView(hint);
@@ -329,7 +330,7 @@ public class SectionActivity extends Activity {
             mark.setStroke(dp(1), Look.accent);
             box.setBackground(mark);
             String id = SectionMap.capId(token);
-            box.addView(label("ntf_place".equals(id) ? "Блок из трёх карточек" : "Отступ"));
+            box.addView(label("ntf_place".equals(id) ? Tr.t("Блок из трёх карточек") : Tr.t("Отступ")));
             String original = SectionMap.capDefaultTitle(id);
             String custom = TargetStore.get(this, SectionMap.titleKey(section, id), "");
             box.addView(nameField(id, custom.length() == 0 ? original : custom, original));
@@ -350,13 +351,13 @@ public class SectionActivity extends Activity {
             mark.setCornerRadius(dp(16));
             mark.setStroke(dp(1), Look.accent);
             box.setBackground(mark);
-            box.addView(label("Отступ. Здесь на телефоне кончается карточка"));
-            TextView hint = body("Пункты выше и ниже живут в разных серых карточках. Убрать границу — склеить их, когда слой уже включён.");
+            box.addView(label(Tr.t("Отступ. Здесь на телефоне кончается карточка")));
+            TextView hint = body(Tr.t("Пункты выше и ниже живут в разных серых карточках. Убрать границу — склеить их, когда слой уже включён."));
             hint.setTextColor(Look.muted);
             box.addView(hint);
         } else if (HomeOrder.isGap(token)) {
             markAdded(box);
-            box.addView(label("Отступ, новая карточка"));
+            box.addView(label(Tr.t("Отступ, новая карточка")));
             box.addView(gapField(token, index));
             box.addView(sizeLine(HomeOrder.gapSize(token), size -> {
                 if (index < 0 || index >= rows.size() || !HomeOrder.isGap(rows.get(index))) {
@@ -367,7 +368,7 @@ public class SectionActivity extends Activity {
             }));
         } else if (SectionMap.isSep(token)) {
             markAdded(box);
-            box.addView(label("Разделитель внутри карточки"));
+            box.addView(label(Tr.t("Разделитель внутри карточки")));
             box.addView(sepField(token, index));
         } else if (HomeOrder.isUser(token)) {
             markAdded(box);
@@ -411,8 +412,8 @@ public class SectionActivity extends Activity {
                 fixed.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
                 box.addView(fixed);
                 String lockNote = "ntfm_bubble".equals(token)
-                        ? "На телефоне было «Bubble-уведомления». Имя заменяется само, поле закрыто."
-                        : "Имя системное. Здесь его не меняем.";
+                        ? Tr.t("На телефоне было «Bubble-уведомления». Имя заменяется само, поле закрыто.")
+                        : Tr.t("Имя системное. Здесь его не меняем.");
                 TextView lockedNote = body(lockNote);
                 lockedNote.setTextColor(Look.muted);
                 lockedNote.setPadding(0, dp(6), 0, 0);
@@ -432,13 +433,13 @@ public class SectionActivity extends Activity {
             } else if (SectionMap.noSubtitle(token)) {
                 String lockedText;
                 if ("bt_name".equals(token)) {
-                    lockedText = "Подзаголовок системный: имя устройства задают сами Настройки.";
+                    lockedText = Tr.t("Подзаголовок системный: имя устройства задают сами Настройки.");
                 } else if (SectionMap.isPlainToggle(token)) {
-                    lockedText = "Это переключатель. Подзаголовок здесь не показываем.";
+                    lockedText = Tr.t("Это переключатель. Подзаголовок здесь не показываем.");
                 } else if (SectionMap.isFixedRow(token)) {
-                    lockedText = "Подзаголовок у этого пункта не задаётся.";
+                    lockedText = Tr.t("Подзаголовок у этого пункта не задаётся.");
                 } else {
-                    lockedText = "Здесь живой статус. Его не заменяем, чтобы было видно реальное состояние.";
+                    lockedText = Tr.t("Здесь живой статус. Его не заменяем, чтобы было видно реальное состояние.");
                 }
                 TextView locked = body(lockedText);
                 locked.setTextColor(Look.muted);
@@ -464,7 +465,7 @@ public class SectionActivity extends Activity {
                 addCanon(actions, id);
             }
         } else if (HomeOrder.isGap(token) || SectionMap.isSep(token) || SectionMap.isBrk(token) || HomeOrder.isUser(token)) {
-            Button remove = tiny("Убрать");
+            Button remove = tiny(Tr.t("Убрать"));
             remove.setMinWidth(dp(112));
             remove.setOnClickListener(v -> removeAt(index));
             actions.addView(remove);
@@ -478,7 +479,7 @@ public class SectionActivity extends Activity {
             box.addView(actions, actionsLp);
         }
         if ("ntf_other".equals(token) || "bat_level".equals(token) || "bat_save".equals(token) || "wall_aod".equals(token)) {
-            Button door = button("Состав экрана", Look.onAccent, Look.accent);
+            Button door = button(Tr.t("Состав экрана"), Look.onAccent, Look.accent);
             door.setOnClickListener(v -> {
                 Intent intent = new Intent(this, SectionActivity.class);
                 String next = "ntf_more";
@@ -499,15 +500,15 @@ public class SectionActivity extends Activity {
 
     private String userKind(UserApps app) {
         if (app != null && UserApps.isCmd(app.pkg)) {
-            return "Команда root";
+            return Tr.t("Команда root");
         }
         if (app != null && UserApps.isGray(app.pkg)) {
-            return "Серый пункт";
+            return Tr.t("Серый пункт");
         }
         if (app != null && UserApps.isLink(app.pkg)) {
-            return "Своя ссылка";
+            return Tr.t("Своя ссылка");
         }
-        return "Своё приложение";
+        return Tr.t("Своё приложение");
     }
 
     private String userTarget(UserApps app) {
@@ -515,7 +516,7 @@ public class SectionActivity extends Activity {
             return UserApps.commandOf(app.pkg);
         }
         if (UserApps.isGray(app.pkg)) {
-            return "Не нажимается. На телефоне строка серая.";
+            return Tr.t("Не нажимается. На телефоне строка серая.");
         }
         if (UserApps.isLink(app.pkg)) {
             return app.pkg;
@@ -536,15 +537,15 @@ public class SectionActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(12);
         card.setLayoutParams(lp);
-        card.addView(label("Обновления"));
-        TextView note = body("Пункт «Обновление программного обеспечения» стоит отдельной карточкой, без подписи. Если модуль отключения обновлений установлен, отметь это: строка спрячется. Остальной раздел не трогается.");
+        card.addView(label(Tr.t("Обновления")));
+        TextView note = body(Tr.t("Пункт «Обновление программного обеспечения» стоит отдельной карточкой, без подписи. Если модуль отключения обновлений установлен, отметь это: строка спрячется. Остальной раздел не трогается."));
         note.setTextColor(Look.muted);
         card.addView(note);
         String key = SectionMap.hideKey(section, "sys_update");
         boolean on = "1".equals(TargetStore.get(this, key, ""));
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
-        toggle.setText(on ? "Модуль отключения установлен" : "Модуль отключения не отмечен");
+        toggle.setText(on ? Tr.t("Модуль отключения установлен") : Tr.t("Модуль отключения не отмечен"));
         toggle.setTextColor(Look.text);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         toggle.setPadding(0, dp(10), 0, 0);
@@ -554,7 +555,7 @@ public class SectionActivity extends Activity {
             } else {
                 TargetStore.clear(this, key);
             }
-            button.setText(checked ? "Модуль отключения установлен" : "Модуль отключения не отмечен");
+            button.setText(checked ? Tr.t("Модуль отключения установлен") : Tr.t("Модуль отключения не отмечен"));
             markCustom();
             paint();
         });
@@ -584,7 +585,7 @@ public class SectionActivity extends Activity {
         line.setOrientation(LinearLayout.HORIZONTAL);
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setPadding(0, dp(8), 0, 0);
-        TextView caption = body("Шрифт названия");
+        TextView caption = body(Tr.t("Шрифт названия"));
         caption.setTextColor(Look.muted);
         line.addView(caption, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final int[] size = new int[] {HomeOrder.clampSize(initial)};
@@ -624,7 +625,7 @@ public class SectionActivity extends Activity {
     }
 
     private EditText nameField(String id, String value, String original) {
-        EditText edit = field(value, "Имя");
+        EditText edit = field(value, Tr.t("Имя"));
         edit.addTextChangedListener(new android.text.TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -650,7 +651,7 @@ public class SectionActivity extends Activity {
 
     private EditText summaryField(String id, String value) {
         String hint = SectionMap.summaryHint(id);
-        EditText edit = field(value, hint.length() == 0 ? "Подзаголовок" : hint);
+        EditText edit = field(value, hint.length() == 0 ? Tr.t("Подзаголовок") : hint);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(8);
@@ -679,7 +680,7 @@ public class SectionActivity extends Activity {
     }
 
     private EditText gapField(String token, int index) {
-        EditText edit = field(HomeOrder.gapTitle(token), "Подпись карточки");
+        EditText edit = field(HomeOrder.gapTitle(token), Tr.t("Подпись карточки"));
         edit.addTextChangedListener(new android.text.TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -702,7 +703,7 @@ public class SectionActivity extends Activity {
     }
 
     private EditText sepField(String token, int index) {
-        EditText edit = field(SectionMap.sepTitle(token), "Текст разделителя");
+        EditText edit = field(SectionMap.sepTitle(token), Tr.t("Текст разделителя"));
         edit.addTextChangedListener(new android.text.TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -741,7 +742,7 @@ public class SectionActivity extends Activity {
         freshAt = at;
         saveLayout();
         paint();
-        Toast.makeText(this, "Добавлено в этот раздел", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, Tr.t("Добавлено в этот раздел"), Toast.LENGTH_SHORT).show();
     }
 
     private void move(int from, int to) {
@@ -781,22 +782,22 @@ public class SectionActivity extends Activity {
 
     private String kindLabel(String kind) {
         if ("header".equals(kind)) {
-            return "Отступ";
+            return Tr.t("Отступ");
         }
         if ("block".equals(kind)) {
-            return "Системный блок. Состав живой, подпись можно сменить";
+            return Tr.t("Системный блок. Состав живой, подпись можно сменить");
         }
-        return "Пункт";
+        return Tr.t("Пункт");
     }
 
     /** Сначала «Сброс», потом «Скрыть». Ширина одна, места не меняются. */
     private void addCanon(LinearLayout actions, String id) {
-        Button reset = tiny("Сброс");
+        Button reset = tiny(Tr.t("Сброс"));
         reset.setMinWidth(dp(112));
         reset.setOnClickListener(v -> resetText(id));
         actions.addView(reset);
         boolean hidden = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, id), ""));
-        Button hide = tiny(hidden ? "Показать" : "Скрыть");
+        Button hide = tiny(hidden ? Tr.t("Показать") : Tr.t("Скрыть"));
         hide.setMinWidth(dp(112));
         hide.setOnClickListener(v -> {
             boolean now = "1".equals(TargetStore.get(this, SectionMap.hideKey(section, id), ""));
@@ -1111,15 +1112,15 @@ public class SectionActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(12);
         card.setLayoutParams(lp);
-        card.addView(label("Режим работы"));
-        TextView note = body("Оба метода ничего не прячут сами. Прячет кнопка «Скрыть» у пункта. Метод 1 узнаёт экран уведомлений: так скрытие сработало после перезапуска менеджера уведомлений. Метод 2 прячет те же строки по самому тексту, если экран не узнался. По умолчанию метод 1.");
+        card.addView(label(Tr.t("Режим работы")));
+        TextView note = body(Tr.t("Оба метода ничего не прячут сами. Прячет кнопка «Скрыть» у пункта. Метод 1 узнаёт экран уведомлений: так скрытие сработало после перезапуска менеджера уведомлений. Метод 2 прячет те же строки по самому тексту, если экран не узнался. По умолчанию метод 1."));
         note.setTextColor(Look.muted);
         card.addView(note);
         LinearLayout line = new LinearLayout(this);
         line.setOrientation(LinearLayout.HORIZONTAL);
         line.setPadding(0, dp(10), 0, 0);
-        method1 = button("Метод 1", Look.text, Look.chip);
-        method2 = button("Метод 2", Look.text, Look.chip);
+        method1 = button(Tr.t("Метод 1"), Look.text, Look.chip);
+        method2 = button(Tr.t("Метод 2"), Look.text, Look.chip);
         method1.setOnClickListener(v -> saveMode(false));
         method2.setOnClickListener(v -> saveMode(true));
         line.addView(method1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1158,7 +1159,7 @@ public class SectionActivity extends Activity {
     }
 
     private void restartSettings() {
-        Toast.makeText(this, "Перезапуск Настроек от root…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, Tr.t("Перезапуск Настроек от root…"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String error = execRoot(
                     "am force-stop com.android.settings || true\n"
@@ -1174,7 +1175,7 @@ public class SectionActivity extends Activity {
                 try {
                     startActivity(intent);
                 } catch (Throwable t) {
-                    Toast.makeText(this, "Настройки остановлены, но не открылись", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, Tr.t("Настройки остановлены, но не открылись"), Toast.LENGTH_LONG).show();
                 }
             });
         }).start();
@@ -1201,18 +1202,18 @@ public class SectionActivity extends Activity {
                 boolean finished = process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS);
                 if (!finished) {
                     process.destroyForcibly();
-                    details.append(bin).append(": таймаут\n");
+                    details.append(bin).append(Tr.t(": таймаут\n"));
                     continue;
                 }
                 if (process.exitValue() == 0) {
                     return null;
                 }
-                details.append(bin).append(" код ").append(process.exitValue()).append('\n');
+                details.append(bin).append(Tr.t(" код ")).append(process.exitValue()).append('\n');
             } catch (Throwable t) {
-                details.append(bin).append(": нет\n");
+                details.append(bin).append(Tr.t(": нет\n"));
             }
         }
-        return "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details;
+        return Tr.t("Root не дан. Разреши «Настройки 1+» в KernelSU.\n") + details;
     }
 
     private int dp(int value) {

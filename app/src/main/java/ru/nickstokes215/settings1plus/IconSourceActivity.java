@@ -43,6 +43,7 @@ public final class IconSourceActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         Look.apply(this);
         String mode = getIntent().getStringExtra(EXTRA_MODE);
         ScrollView scroll = new ScrollView(this);
@@ -53,9 +54,9 @@ public final class IconSourceActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         boolean apps = !"packs".equals(mode);
-        root.addView(text(apps ? "Значок приложения" : "Иконопак", 22, true, Look.text));
+        root.addView(text(apps ? Tr.t("Значок приложения") : Tr.t("Иконопак"), 22, true, Look.text));
         EditText search = new EditText(this);
-        search.setHint(apps ? "Поиск" : "Имя значка");
+        search.setHint(apps ? Tr.t("Поиск") : Tr.t("Имя значка"));
         search.setSingleLine(true);
         search.setTextColor(Look.text);
         search.setHintTextColor(Look.muted);
@@ -79,7 +80,7 @@ public final class IconSourceActivity extends Activity {
         } else {
             loadPacks();
             if (packs.size() == 0) {
-                host.addView(text("Установленных иконопаков не найдено.", 15, false, Look.body));
+                host.addView(text(Tr.t("Установленных иконопаков не найдено."), 15, false, Look.body));
             } else {
                 showPacks("");
                 search.addTextChangedListener(watch(s -> {
@@ -213,7 +214,7 @@ public final class IconSourceActivity extends Activity {
         }
         if (drawables.size() == 0) {
             host.removeAllViews();
-            host.addView(text("В этом пакете нет списка значков.", 15, false, Look.body));
+            host.addView(text(Tr.t("В этом пакете нет списка значков."), 15, false, Look.body));
             return;
         }
         showDrawables("");
@@ -322,7 +323,7 @@ public final class IconSourceActivity extends Activity {
 
     private void finishWith(String encoded) {
         if (encoded == null || encoded.length() == 0 || encoded.length() > 60000) {
-            android.widget.Toast.makeText(this, "Картинка не подошла", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(this, Tr.t("Картинка не подошла"), android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         Intent data = new Intent();

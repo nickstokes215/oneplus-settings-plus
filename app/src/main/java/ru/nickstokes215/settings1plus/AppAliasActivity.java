@@ -37,6 +37,7 @@ public final class AppAliasActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         Look.apply(this);
         rows.addAll(AppAlias.parseRows(TargetStore.get(this, AppAlias.KEY, "")));
         ScrollView scroll = new ScrollView(this);
@@ -46,18 +47,18 @@ public final class AppAliasActivity extends Activity {
         scroll.setBackgroundColor(Look.bg);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.addView(text("Имена и значки", 24, true, Look.text));
-        TextView lead = text("Имя подменяется в боковой панели, недавних и на рабочем столе. Алфавит лаунчера тоже берёт новое имя: перезапусти лаунчер кнопкой внизу модуля. Список в системных Настройках по-прежнему может показывать настоящее имя.", 14, false, Look.body);
+        root.addView(text(Tr.t("Имена и значки"), 24, true, Look.text));
+        TextView lead = text(Tr.t("Имя подменяется в боковой панели, недавних и на рабочем столе. Алфавит лаунчера тоже берёт новое имя: перезапусти лаунчер кнопкой внизу модуля. Список в системных Настройках по-прежнему может показывать настоящее имя."), 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
         host = new LinearLayout(this);
         host.setOrientation(LinearLayout.VERTICAL);
         root.addView(host);
-        Button add = button("Добавить приложение", Look.onAccent, Look.accent);
+        Button add = button(Tr.t("Добавить приложение"), Look.onAccent, Look.accent);
         add.setOnClickListener(v -> {
             Intent intent = new Intent(this, AppPickerActivity.class);
             intent.putExtra(AppPickerActivity.EXTRA_KEY, "alias_pick");
-            intent.putExtra(AppPickerActivity.EXTRA_TITLE, "Приложение");
+            intent.putExtra(AppPickerActivity.EXTRA_TITLE, Tr.t("Приложение"));
             startActivity(intent);
         });
         LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(
@@ -108,11 +109,11 @@ public final class AppAliasActivity extends Activity {
             encoded = IconEncode.fromUri(this, data.getData());
         }
         if (encoded == null) {
-            android.widget.Toast.makeText(this, "Картинка не подошла", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(this, Tr.t("Картинка не подошла"), android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         if (encoded.length() > 60000) {
-            android.widget.Toast.makeText(this, "Картинка слишком большая", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(this, Tr.t("Картинка слишком большая"), android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         rows.get(iconAt).icon = encoded;
@@ -145,7 +146,7 @@ public final class AppAliasActivity extends Activity {
         card.addView(text(row.pkg, 12, false, Look.muted));
         EditText name = new EditText(this);
         name.setText(row.name);
-        name.setHint("Новое имя");
+        name.setHint(Tr.t("Новое имя"));
         name.setSingleLine(true);
         name.setTextColor(Look.text);
         name.setHintTextColor(Look.muted);
@@ -177,16 +178,16 @@ public final class AppAliasActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nameLp.topMargin = dp(8);
         card.addView(name, nameLp);
-        Button icon = button(row.icon.length() == 0 ? "Из файла" : "Другой файл", Look.text, Look.chip);
+        Button icon = button(row.icon.length() == 0 ? Tr.t("Из файла") : Tr.t("Другой файл"), Look.text, Look.chip);
         icon.setOnClickListener(v -> {
             iconAt = index;
             Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
             intent.setType("image/*");
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            startActivityForResult(Intent.createChooser(intent, "Значок"), PICK_ICON);
+            startActivityForResult(Intent.createChooser(intent, Tr.t("Значок")), PICK_ICON);
         });
         card.addView(icon, gap());
-        Button fromApp = button("Из приложений", Look.text, Look.chip);
+        Button fromApp = button(Tr.t("Из приложений"), Look.text, Look.chip);
         fromApp.setOnClickListener(v -> {
             iconAt = index;
             Intent intent = new Intent(this, IconSourceActivity.class);
@@ -194,7 +195,7 @@ public final class AppAliasActivity extends Activity {
             startActivityForResult(intent, PICK_APP_ICON);
         });
         card.addView(fromApp, gap());
-        Button fromPack = button("Из иконопака", Look.text, Look.chip);
+        Button fromPack = button(Tr.t("Из иконопака"), Look.text, Look.chip);
         fromPack.setOnClickListener(v -> {
             iconAt = index;
             Intent intent = new Intent(this, IconSourceActivity.class);
@@ -203,7 +204,7 @@ public final class AppAliasActivity extends Activity {
         });
         card.addView(fromPack, gap());
         if (row.icon.length() > 0) {
-            Button clear = button("Убрать значок", Look.text, Look.chip);
+            Button clear = button(Tr.t("Убрать значок"), Look.text, Look.chip);
             clear.setOnClickListener(v -> {
                 row.icon = "";
                 persist();
@@ -211,7 +212,7 @@ public final class AppAliasActivity extends Activity {
             });
             card.addView(clear, gap());
         }
-        Button remove = button("Удалить", Look.text, Look.chip);
+        Button remove = button(Tr.t("Удалить"), Look.text, Look.chip);
         remove.setOnClickListener(v -> {
             rows.remove(row);
             persist();

@@ -47,15 +47,18 @@ public final class DevHold {
      * Выключенный здесь ничего не пишет: системный пункт, который пользователь включил сам, не гасим.
      */
     public static void applyBoot(Context ctx) {
+        Tr.attach(ctx);
         apply(ctx, true);
     }
 
     /** Тумблер в модуле. Включил — команда сразу. Выключил — обратная команда сразу, не ждёт перезагрузки. */
     public static boolean applyRoot(Context ctx) {
+        Tr.attach(ctx);
         return apply(ctx, false);
     }
 
     private static boolean apply(Context ctx, boolean boot) {
+        Tr.attach(ctx);
         if (ctx == null) {
             return false;
         }
@@ -104,7 +107,7 @@ public final class DevHold {
                 process.destroy();
                 return false;
             }
-            note("команды разработчика " + (boot ? "после загрузки" : "с тумблера"));
+            note(Tr.t("команды разработчика ") + (boot ? Tr.t("после загрузки") : Tr.t("с тумблера")));
             return process.exitValue() == 0;
         } catch (Throwable t) {
             note("команды разработчика не ушли " + t.getClass().getSimpleName());
@@ -121,6 +124,7 @@ public final class DevHold {
     }
 
     private static String readApp(Context ctx, String key) {
+        Tr.attach(ctx);
         try {
             String value = TargetStore.prefs(ctx).getString(key, "0");
             return value == null || value.length() == 0 ? "0" : value;

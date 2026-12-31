@@ -46,6 +46,7 @@ public class AddEntryActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         Look.apply(this);
         TargetStore.clear(this, DRAFT);
         String kind = getIntent().getStringExtra("kind");
@@ -59,7 +60,7 @@ public class AddEntryActivity extends Activity {
         root.setBackgroundColor(Look.bg);
 
         TextView header = new TextView(this);
-        header.setText(folderMode ? "Новый раздел" : "Новый пункт");
+        header.setText(folderMode ? Tr.t("Новый раздел") : Tr.t("Новый пункт"));
         header.setTextColor(Look.text);
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
         root.addView(header);
@@ -68,17 +69,17 @@ public class AddEntryActivity extends Activity {
         boolean forSection = SectionMap.has(sectionNow) || HomeOrder.isFolder(sectionNow);
         TextView lead = new TextView(this);
         lead.setText(folderMode
-                ? "Имя и значок папки на главной Настроек. Внутри пункты добавляются через «Персонализация». После сохранения перезапусти Настройки."
+                ? Tr.t("Имя и значок папки на главной Настроек. Внутри пункты добавляются через «Персонализация». После сохранения перезапусти Настройки.")
                 : forSection
-                ? "Имя пункта в этом разделе. Можно открыть приложение, ссылку, команду root или оставить серую строку. После сохранения перезапусти Настройки."
-                : "Имя на главной Настроек. Можно открыть приложение, ссылку, команду root или оставить серую строку. Значок — у приложения, ссылки и команды. После сохранения перезапусти Настройки.");
+                ? Tr.t("Имя пункта в этом разделе. Можно открыть приложение, ссылку, команду root или оставить серую строку. После сохранения перезапусти Настройки.")
+                : Tr.t("Имя на главной Настроек. Можно открыть приложение, ссылку, команду root или оставить серую строку. Значок — у приложения, ссылки и команды. После сохранения перезапусти Настройки."));
         lead.setTextColor(Look.body);
         lead.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         lead.setPadding(0, dp(8), 0, dp(16));
         root.addView(lead);
 
         nameField = new EditText(this);
-        nameField.setHint("Название");
+        nameField.setHint(Tr.t("Название"));
         nameField.setHintTextColor(Look.muted);
         nameField.setTextColor(Look.text);
         nameField.setSingleLine(true);
@@ -90,7 +91,7 @@ public class AddEntryActivity extends Activity {
         LinearLayout modes = new LinearLayout(this);
         modes.setOrientation(LinearLayout.HORIZONTAL);
         modes.setPadding(0, dp(12), 0, 0);
-        Button appMode = modeButton("Приложение");
+        Button appMode = modeButton(Tr.t("Приложение"));
         Button linkMode = modeButton("Ссылка");
         Button grayMode = modeButton("Серый");
         Button cmdMode = modeButton("Команда");
@@ -128,7 +129,7 @@ public class AddEntryActivity extends Activity {
 
         pick = new Button(this);
         pick.setAllCaps(false);
-        pick.setText("Выбрать приложение");
+        pick.setText(Tr.t("Выбрать приложение"));
         pick.setTextColor(Look.onAccent);
         pick.setBackground(roundFill(Look.accent));
         LinearLayout.LayoutParams pickLp = new LinearLayout.LayoutParams(
@@ -155,7 +156,7 @@ public class AddEntryActivity extends Activity {
         root.addView(linkField, linkLp);
 
         cmdField = new EditText(this);
-        cmdField.setHint("одна команда, без кавычек, ; и |");
+        cmdField.setHint(Tr.t("одна команда, без кавычек, ; и |"));
         cmdField.setHintTextColor(Look.muted);
         cmdField.setTextColor(Look.text);
         cmdField.setSingleLine(true);
@@ -188,14 +189,14 @@ public class AddEntryActivity extends Activity {
         lineLp.topMargin = dp(12);
         root.addView(cmdLine, lineLp);
         cmdHint = new TextView(this);
-        cmdHint.setText("Поле пустое. Маленькая «?» справа подставляет готовую команду, в том числе редкие экраны. Одна строка, без кавычек, ; и |. Команда уходит в модуль, Настройки сами root не получают.");
+        cmdHint.setText(Tr.t("Поле пустое. Маленькая «?» справа подставляет готовую команду, в том числе редкие экраны. Одна строка, без кавычек, ; и |. Команда уходит в модуль, Настройки сами root не получают."));
         cmdHint.setTextColor(Look.muted);
         cmdHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         cmdHint.setPadding(0, dp(8), 0, dp(8));
         root.addView(cmdHint);
 
         pkgView = new TextView(this);
-        pkgView.setText("Пакет не выбран");
+        pkgView.setText(Tr.t("Пакет не выбран"));
         pkgView.setTextColor(Look.muted);
         pkgView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         pkgView.setPadding(0, dp(8), 0, dp(12));
@@ -205,7 +206,7 @@ public class AddEntryActivity extends Activity {
 
         if (!forSection) {
         TextView icons = new TextView(this);
-        icons.setText("Значок");
+        icons.setText(Tr.t("Значок"));
         icons.setTextColor(Look.body);
         icons.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         root.addView(icons);
@@ -259,7 +260,7 @@ public class AddEntryActivity extends Activity {
 
         Button save = new Button(this);
         save.setAllCaps(false);
-        save.setText("Добавить");
+        save.setText(Tr.t("Добавить"));
         save.setTextColor(Look.onAccent);
         save.setBackground(roundFill(Look.accent));
         save.setOnClickListener(v -> saveEntry());
@@ -285,7 +286,7 @@ public class AddEntryActivity extends Activity {
         super.onResume();
         String pkg = TargetStore.get(this, DRAFT, "");
         if (pkgView != null) {
-            pkgView.setText(pkg.length() == 0 ? "Пакет не выбран" : pkg);
+            pkgView.setText(pkg.length() == 0 ? Tr.t("Пакет не выбран") : pkg);
         }
     }
 
@@ -293,7 +294,7 @@ public class AddEntryActivity extends Activity {
         String title = nameField.getText() == null ? "" : nameField.getText().toString().trim();
         if ("folder".equals(getIntent().getStringExtra("kind"))) {
             if (title.length() == 0) {
-                Toast.makeText(this, "Нужно название", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, Tr.t("Нужно название"), Toast.LENGTH_SHORT).show();
                 return;
             }
             ArrayList<UserFolders> folders = UserFolders.parse(TargetStore.get(this, UserFolders.KEY, ""));
@@ -306,7 +307,7 @@ public class AddEntryActivity extends Activity {
             }
             TargetStore.put(this, HomeOrder.LAYOUT, HomeOrder.join(home));
             TargetStore.put(this, HomeOrder.CUSTOM, "1");
-            Toast.makeText(this, "Раздел добавлен", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Tr.t("Раздел добавлен"), Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
@@ -328,7 +329,7 @@ public class AddEntryActivity extends Activity {
             TargetStore.put(this, SectionMap.layoutKey(section), SectionMap.join(sectionRows));
             TargetStore.put(this, SectionMap.customKey(section), "1");
             TargetStore.clear(this, DRAFT);
-            Toast.makeText(this, "Пункт добавлен в раздел", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Tr.t("Пункт добавлен в раздел"), Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
@@ -343,7 +344,7 @@ public class AddEntryActivity extends Activity {
         TargetStore.put(this, HomeOrder.LAYOUT, HomeOrder.join(rows));
         TargetStore.put(this, HomeOrder.CUSTOM, "1");
         TargetStore.clear(this, DRAFT);
-        Toast.makeText(this, "Пункт добавлен", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, Tr.t("Пункт добавлен"), Toast.LENGTH_SHORT).show();
         finish();
     }
 
@@ -438,24 +439,24 @@ public class AddEntryActivity extends Activity {
         };
         final String[] titles = {
                 "Always on Display",
-                "Настройки",
+                Tr.t("Настройки"),
                 "Wi-Fi",
                 "Bluetooth",
-                "Экран",
-                "Звук",
-                "Для разработчиков",
+                Tr.t("Экран"),
+                Tr.t("Звук"),
+                Tr.t("Для разработчиков"),
                 "Геолокация",
-                "Приложения",
-                "Батарея",
+                Tr.t("Приложения"),
+                Tr.t("Батарея"),
                 "О телефоне",
                 "Заставка",
                 "Ночной свет",
                 "Экстра-затемнение",
-                "Автоповорот",
+                Tr.t("Автоповорот"),
                 "Спецвозможности",
                 "Субтитры",
-                "Не беспокоить",
-                "Уведомления",
+                Tr.t("Не беспокоить"),
+                Tr.t("Уведомления"),
                 "Уведомления приложений",
                 "Службы уведомлений",
                 "Доступ «Не беспокоить»",
@@ -463,7 +464,7 @@ public class AddEntryActivity extends Activity {
                 "VPN",
                 "Точки доступа APN",
                 "Оператор сети",
-                "Трафик",
+                Tr.t("Трафик"),
                 "Роуминг данных",
                 "IP-адрес Wi-Fi",
                 "Языки",
@@ -493,9 +494,9 @@ public class AddEntryActivity extends Activity {
             labels[i] = titles[i];
         }
         new AlertDialog.Builder(this)
-                .setTitle("Команды")
+                .setTitle(Tr.t("Команды"))
                 .setItems(labels, (dialog, which) -> copyCommand(lines[which], titles[which]))
-                .setNegativeButton("Закрыть", null)
+                .setNegativeButton(Tr.t("Закрыть"), null)
                 .show();
     }
 
@@ -507,7 +508,7 @@ public class AddEntryActivity extends Activity {
         if (cmdField != null) {
             cmdField.setText(line);
         }
-        Toast.makeText(this, "Скопировано: " + title, Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, Tr.t("Скопировано: ") + title, Toast.LENGTH_SHORT).show();
     }
 
     private void paintModeButton(Button button, String value) {
@@ -543,21 +544,21 @@ public class AddEntryActivity extends Activity {
 
     private String modeHint() {
         if ("cmd".equals(mode)) {
-            return "Нужны название и одна команда без ; и |";
+            return Tr.t("Нужны название и одна команда без ; и |");
         }
         if ("link".equals(mode)) {
-            return "Нужны название и ссылка http или https";
+            return Tr.t("Нужны название и ссылка http или https");
         }
         if ("gray".equals(mode)) {
-            return "Нужно название";
+            return Tr.t("Нужно название");
         }
-        return "Нужны название и приложение";
+        return Tr.t("Нужны название и приложение");
     }
 
     private Button modeButton(String label) {
         Button button = new Button(this);
         button.setAllCaps(false);
-        button.setText(label);
+        button.setText(Tr.t(label));
         button.setTextColor(Look.text);
         button.setBackground(roundFill(Look.card));
         return button;

@@ -30,11 +30,13 @@ public final class AodPreview extends View {
 
     public AodPreview(Context context, boolean full) {
         super(context);
+        Tr.attach(context);
         this.full = full;
         setBackgroundColor(Color.BLACK);
     }
 
     public static void showFull(Activity activity) {
+        Tr.attach(activity);
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -43,7 +45,7 @@ public final class AodPreview extends View {
         box.addView(preview, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         Button close = new Button(activity);
-        close.setText("Закрыть");
+        close.setText(Tr.t("Закрыть"));
         close.setTextColor(Look.text);
         close.setBackgroundColor(Look.chip);
         close.setOnClickListener(v -> dialog.dismiss());
@@ -75,7 +77,7 @@ public final class AodPreview extends View {
             paint.setColor(0xFF9A9A9A);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(sp(16));
-            canvas.drawText("Календарь выключен", w / 2f, h / 2f, paint);
+            canvas.drawText(Tr.t("Календарь выключен"), w / 2f, h / 2f, paint);
             postInvalidateDelayed(1000L);
             return;
         }
@@ -120,7 +122,7 @@ public final class AodPreview extends View {
             y += dp(10);
         }
         if (!"0".equals(pref("aod_part_grid", "1"))) {
-            String[] heads = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
+            String[] heads = {Tr.t("Пн"), Tr.t("Вт"), Tr.t("Ср"), Tr.t("Чт"), Tr.t("Пт"), Tr.t("Сб"), Tr.t("Вс")};
             float cell = Math.min((w - dp(32)) / 7f, dp(Math.round(36 * gridScale)));
             float left = (w - cell * 7f) / 2f;
             paint.setTextSize(sp(Math.max(10, Math.round(11 * gridScale))));
@@ -210,9 +212,9 @@ public final class AodPreview extends View {
         paint.setTextAlign(Paint.Align.LEFT);
         paint.setColor(0xFF8A8A8A);
         paint.setTextSize(sp(12));
-        String caption = "2".equals(mode) ? "Вместо всего" : "Поверх";
+        String caption = "2".equals(mode) ? Tr.t("Вместо всего") : Tr.t("Поверх");
         if ("1".equals(pref("aod_num_center", "1"))) {
-            caption = caption + " · числа по центру";
+            caption = caption + Tr.t(" · числа по центру");
         }
         canvas.drawText(caption, dp(12), h - dp(12), paint);
         postInvalidateDelayed(1000L);

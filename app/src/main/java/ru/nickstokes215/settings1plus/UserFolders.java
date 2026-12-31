@@ -63,13 +63,14 @@ public final class UserFolders {
     }
 
     public static String titleOf(Context context, String id) {
+        Tr.attach(context);
         String custom = TargetStore.get(context, "title_" + id, "");
         if (custom.length() > 0) {
             return custom;
         }
         UserFolders folder = find(parse(TargetStore.get(context, KEY, "")), id);
         if (folder == null || folder.title.length() == 0) {
-            return "Раздел";
+            return Tr.t("Раздел");
         }
         return folder.title;
     }

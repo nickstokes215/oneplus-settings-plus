@@ -26,6 +26,7 @@ public final class NotifyPatch {
     }
 
     public static boolean owns(Object root, Context context) {
+        Tr.attach(context);
         String key = titleOf(context);
         if (key.startsWith("живые оповещения")) {
             return true;
@@ -37,6 +38,7 @@ public final class NotifyPatch {
     }
 
     public static void apply(Object root, Context context) {
+        Tr.attach(context);
         if (root == null || context == null) {
             return;
         }
@@ -59,6 +61,7 @@ public final class NotifyPatch {
      * а строки Swiggy, Zomato и «Погода и время» уже нарисованы.
      */
     public static void sweep(Activity activity) {
+        Tr.attach(activity);
         if (activity == null) {
             return;
         }
@@ -85,6 +88,7 @@ public final class NotifyPatch {
     }
 
     static boolean notesish(Activity activity) {
+        Tr.attach(activity);
         if (activity == null) {
             return false;
         }
@@ -99,6 +103,7 @@ public final class NotifyPatch {
 
     /** Прячет подпись и карточку вокруг неё, если карточка уже измерена и не на всю ширину экрана. */
     public static void hideViews(Activity activity, String... titles) {
+        Tr.attach(activity);
         if (activity == null || activity.getWindow() == null) {
             return;
         }
@@ -215,6 +220,7 @@ public final class NotifyPatch {
     }
 
     private static String titleOf(Context context) {
+        Tr.attach(context);
         Activity activity = activityOf(context);
         if (activity == null) {
             return "";
@@ -228,6 +234,7 @@ public final class NotifyPatch {
     }
 
     private static Activity activityOf(Context context) {
+        Tr.attach(context);
         while (context instanceof ContextWrapper) {
             if (context instanceof Activity) {
                 return (Activity) context;
@@ -238,6 +245,7 @@ public final class NotifyPatch {
     }
 
     private static String stored(Context context, String key) {
+        Tr.attach(context);
         try {
             Bundle bundle = context.getContentResolver().call(
                     Uri.parse("content://ru.nickstokes215.settings1plus.prefs"), "get", key, null);
@@ -282,6 +290,7 @@ public final class NotifyPatch {
 
     /** Метод 2: прятать по тексту. Пустое значение и всё, кроме «2», — метод 1. */
     public static boolean textMethod(Context context) {
+        Tr.attach(context);
         return "2".equals(stored(context, "notify_hide_mode"));
     }
 
@@ -289,10 +298,12 @@ public final class NotifyPatch {
      * Скрытие только когда в слое нажато «Скрыть». Само по себе не включается.
      */
     public static boolean foodWanted(Context context) {
+        Tr.attach(context);
         return "1".equals(stored(context, SectionMap.hideKey("notify", "ntf_food")));
     }
 
     public static boolean weatherWanted(Context context) {
+        Tr.attach(context);
         return "1".equals(stored(context, SectionMap.hideKey("ntf_more", "ntfm_weather")));
     }
 
@@ -374,6 +385,7 @@ public final class NotifyPatch {
     }
 
     private static int menuLine(Context context, String raw, String norm) {
+        Tr.attach(context);
         String[] sections = {"notify", "ntf_more"};
         for (int s = 0; s < sections.length; s++) {
             SectionMap.Item[] items = SectionMap.items(sections[s]);
@@ -414,6 +426,7 @@ public final class NotifyPatch {
     }
 
     private static boolean notesScreen(Context context) {
+        Tr.attach(context);
         Activity activity = activityOf(context);
         if (activity == null) {
             return false;
@@ -437,6 +450,7 @@ public final class NotifyPatch {
     }
 
     private static boolean host(Context context) {
+        Tr.attach(context);
         if (context == null) {
             return false;
         }

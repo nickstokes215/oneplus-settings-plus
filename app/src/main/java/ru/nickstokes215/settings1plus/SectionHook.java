@@ -56,6 +56,7 @@ public final class SectionHook {
     }
 
     public static boolean owns(Object root, Context context) {
+        Tr.attach(context);
         String section = sectionOf(context, root);
         if (!SectionMap.has(section)) {
             return false;
@@ -64,6 +65,7 @@ public final class SectionHook {
     }
 
     public static void apply(Object root, Context context) {
+        Tr.attach(context);
         String section = sectionOf(context, root);
         if (!SectionMap.has(section) || context == null || root == null) {
             return;
@@ -104,6 +106,7 @@ public final class SectionHook {
     }
 
     private static boolean paint(HashMap<String, Object> found, String section, Context context) {
+        Tr.attach(context);
         boolean hid = false;
         SectionMap.Item[] items = SectionMap.items(section);
         for (int i = 0; i < items.length; i++) {
@@ -172,6 +175,7 @@ public final class SectionHook {
 
     /** Имя и размер уже стоящей подписи. Новую карточку не создаём, живой список под ней не трогаем. */
     private static void paintCaps(Object root, String section, Context context, ArrayList<String> layout) {
+        Tr.attach(context);
         for (int i = 0; i < layout.size(); i++) {
             String token = layout.get(i);
             if (!SectionMap.isCap(token)) {
@@ -205,6 +209,7 @@ public final class SectionHook {
     }
 
     private static void place(Object root, Context context, String section, ArrayList<String> layout, HashMap<String, Object> found) {
+        Tr.attach(context);
         boolean structural = false;
         for (int i = 0; i < layout.size(); i++) {
             if (SectionMap.isBrk(layout.get(i)) || SectionMap.isCap(layout.get(i))) {
@@ -730,6 +735,7 @@ public final class SectionHook {
     }
 
     private static boolean paintWatched(Context context, Object pref, android.view.View item, String raw, String norm) {
+        Tr.attach(context);
         String[] sections = {"notify", "ntf_more"};
         for (int s = 0; s < sections.length; s++) {
             SectionMap.Item[] items = SectionMap.items(sections[s]);
@@ -764,6 +770,7 @@ public final class SectionHook {
     }
 
     static boolean notesScreen(Context context) {
+        Tr.attach(context);
         Activity activity = activityOf(context);
         if (activity == null) {
             return false;
@@ -833,6 +840,7 @@ public final class SectionHook {
     }
 
     private static Object cardFor(Object root, Context context, String section, int index, String title) {
+        Tr.attach(context);
         String key = "settings_plus_sec_card_" + section + "_" + index;
         Object existing = call(root, "findPreference", key);
         if (existing == null) {
@@ -852,6 +860,7 @@ public final class SectionHook {
     }
 
     private static Object ensureSep(Object host, Context context, String section, int index, String title) {
+        Tr.attach(context);
         String key = "settings_plus_sec_sep_" + section + "_" + index;
         Object pref = call(host, "findPreference", key);
         if (pref == null) {
@@ -870,6 +879,7 @@ public final class SectionHook {
     }
 
     private static Object ensureApp(Object host, Context context, String section, UserApps app) {
+        Tr.attach(context);
         String key = "settings_plus_sec_" + app.id;
         Object pref = call(host, "findPreference", key);
         if (pref == null) {
@@ -924,6 +934,7 @@ public final class SectionHook {
     }
 
     private static void collect(Object node, String section, Context context, HashMap<String, Object> found, int depth) {
+        Tr.attach(context);
         if (node == null || depth > 8) {
             return;
         }
@@ -952,6 +963,7 @@ public final class SectionHook {
     }
 
     private static String match(String section, Context context, String title, boolean group) {
+        Tr.attach(context);
         String key = HomeOrder.norm(title);
         if (key.length() == 0) {
             return null;
@@ -1045,6 +1057,7 @@ public final class SectionHook {
     }
 
     private static String sectionOf(Context context, Object root) {
+        Tr.attach(context);
         Activity activity = activityOf(context);
         String className = activity == null ? "" : activity.getClass().getName();
         if (activity != null) {
@@ -1087,6 +1100,7 @@ public final class SectionHook {
 
     /** Класс фрагмента, если активность общая и в её имени раздела нет. */
     private static String fragmentNames(Activity activity) {
+        Tr.attach(activity);
         StringBuilder sb = new StringBuilder();
         appendFragments(activity, sb, 0);
         return sb.toString();
@@ -1169,6 +1183,7 @@ public final class SectionHook {
     private static final java.util.HashSet<String> UNKNOWN = new java.util.HashSet<String>();
 
     private static void noteUnknown(Activity activity, String className, String title) {
+        Tr.attach(activity);
         if (activity == null) {
             return;
         }
@@ -1190,6 +1205,7 @@ public final class SectionHook {
 
     /** Заголовок тулбара ColorOS. Activity.getTitle() его часто не видит. */
     static String chromeTitle(Activity activity) {
+        Tr.attach(activity);
         if (activity == null) {
             return "";
         }
@@ -1291,23 +1307,26 @@ public final class SectionHook {
     private static final ThreadLocal<Boolean> THEME_LABEL = new ThreadLocal<Boolean>();
 
     private static String themeLabel(Context context, String raw) {
+        Tr.attach(context);
         String key = HomeOrder.norm(raw);
         if ("светлый режим".equals(key)) {
-            return chosen(context, "disp_light", "Светлая тема");
+            return chosen(context, "disp_light", Tr.t("Светлая тема"));
         }
         if ("режим затемнения".equals(key)) {
-            return chosen(context, "disp_dark_card", "Тёмная тема");
+            return chosen(context, "disp_dark_card", Tr.t("Тёмная тема"));
         }
         return null;
     }
 
     private static String chosen(Context context, String id, String fallback) {
+        Tr.attach(context);
         String custom = pref(context, SectionMap.titleKey("display", id));
         String show = custom.length() > 0 ? custom : fallback;
         return show;
     }
 
     private static Activity activityOf(Context context) {
+        Tr.attach(context);
         while (context instanceof ContextWrapper) {
             if (context instanceof Activity) {
                 return (Activity) context;
@@ -1318,6 +1337,7 @@ public final class SectionHook {
     }
 
     private static Object newCategory(Object root, Context context) {
+        Tr.attach(context);
         Object sample = firstGroup(root, 0);
         if (sample != null) {
             try {
@@ -1340,6 +1360,7 @@ public final class SectionHook {
     }
 
     private static Object newPreference(Object host, Context context) {
+        Tr.attach(context);
         Object sample = firstLeaf(host, 0);
         if (sample != null) {
             try {
@@ -1509,6 +1530,7 @@ public final class SectionHook {
     }
 
     private static void open(Context context, String pkg, String title) {
+        Tr.attach(context);
         if (context == null || pkg == null || pkg.length() == 0 || UserApps.isGray(pkg)) {
             return;
         }
@@ -1517,12 +1539,12 @@ public final class SectionHook {
             try {
                 Bundle result = context.getContentResolver().call(
                         Uri.parse("content://ru.nickstokes215.settings1plus.prefs"), "run_cmd", command, null);
-                String text = result == null ? "Модуль не ответил." : result.getString("message");
+                String text = result == null ? Tr.t("Модуль не ответил.") : result.getString("message");
                 boolean ok = result != null && "1".equals(result.getString("ok"));
-                Toast.makeText(context, ok ? title + ": " + text : (text == null ? "Команда не выполнилась" : text),
+                Toast.makeText(context, ok ? title + ": " + text : (text == null ? Tr.t("Команда не выполнилась") : text),
                         Toast.LENGTH_LONG).show();
             } catch (Throwable t) {
-                Toast.makeText(context, "Команда не ушла в модуль", Toast.LENGTH_LONG).show();
+                Toast.makeText(context, Tr.t("Команда не ушла в модуль"), Toast.LENGTH_LONG).show();
             }
             return;
         }
@@ -1532,7 +1554,7 @@ public final class SectionHook {
                 view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 context.startActivity(view);
             } catch (Throwable t) {
-                Toast.makeText(context, title + " не открылась", Toast.LENGTH_LONG).show();
+                Toast.makeText(context, title + Tr.t(" не открылась"), Toast.LENGTH_LONG).show();
             }
             return;
         }
@@ -1552,17 +1574,18 @@ public final class SectionHook {
                 }
             }
             if (intent == null) {
-                Toast.makeText(context, title + " не найден (" + pkg + ")", Toast.LENGTH_LONG).show();
+                Toast.makeText(context, title + Tr.t(" не найден (") + pkg + ")", Toast.LENGTH_LONG).show();
                 return;
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(intent);
         } catch (Throwable t) {
-            Toast.makeText(context, title + " не открылся", Toast.LENGTH_LONG).show();
+            Toast.makeText(context, title + Tr.t(" не открылся"), Toast.LENGTH_LONG).show();
         }
     }
 
     private static String pref(Context context, String key) {
+        Tr.attach(context);
         String value = readProvider(context, key);
         if (value == null) {
             value = readXposed(key);
@@ -1571,6 +1594,7 @@ public final class SectionHook {
     }
 
     private static String readProvider(Context context, String key) {
+        Tr.attach(context);
         try {
             Bundle bundle = context.getContentResolver().call(
                     Uri.parse("content://ru.nickstokes215.settings1plus.prefs"), "get", key, null);

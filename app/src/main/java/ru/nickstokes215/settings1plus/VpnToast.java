@@ -22,7 +22,7 @@ import de.robv.android.xposed.XposedBridge;
 public final class VpnToast {
 
     private static final String DEFAULT =
-            "Без VPN это приложение не заработает. Включи VPN и открой его снова.";
+            Tr.t("Без VPN это приложение не заработает. Включи VPN и открой его снова.");
     private static long lastAt;
     private static String lastPkg = "";
     private static String waiting = "";
@@ -44,6 +44,7 @@ public final class VpnToast {
     }
 
     public static void tick(Context ctx) {
+        Tr.attach(ctx);
         if (ctx == null) {
             return;
         }
@@ -132,6 +133,7 @@ public final class VpnToast {
 
     /** Ждёт туннель, три проверки, потом запасной клиент и ещё три. Дальше спрашивает. */
     private static void follow(Context host, String back) {
+        Tr.attach(host);
         int settle = seconds("vpn_settle", 5, 0, 15);
         int window = seconds("vpn_ping_sec", 5, 1, 10);
         String hosts = LiveFlag.get("vpn_ping", "").trim();
@@ -140,9 +142,9 @@ public final class VpnToast {
         String whoEarly = profile(back);
         boolean named = "gemini".equals(whoEarly) || "youtube".equals(whoEarly) || "grok".equals(whoEarly);
         if ("skip".equals(whoEarly) || !pingOn || (hosts.length() == 0 && !named)) {
-            say(host, settle > 0 ? "VPN включён. Жду " + settle + " с." : "VPN включён.");
+            say(host, settle > 0 ? Tr.t("VPN включён. Жду ") + settle + Tr.t(" с.") : Tr.t("VPN включён."));
             sleep(settle * 1000);
-            say(host, "Открываю «" + label(host, back) + "».");
+            say(host, Tr.t("Открываю «") + label(host, back) + "».");
             openBack(host, back);
             return;
         }
@@ -156,13 +158,13 @@ public final class VpnToast {
                     return;
                 }
                 if (attempt == 1 && round == 0) {
-                    say(host, settle > 0 ? "VPN включён. Жду " + settle + " с." : "VPN включён.");
+                    say(host, settle > 0 ? Tr.t("VPN включён. Жду ") + settle + Tr.t(" с.") : Tr.t("VPN включён."));
                     sleep(settle * 1000);
                 }
                 if (!vpnOn(host)) {
-                    say(host, "Жду включение VPN.");
+                    say(host, Tr.t("Жду включение VPN."));
                     if (!waitVpn(host, 40, live)) {
-                        say(host, "VPN так и не включился.");
+                        say(host, Tr.t("VPN так и не включился."));
                         break;
                     }
                     sleep(1000);
@@ -170,23 +172,23 @@ public final class VpnToast {
                 String bad = pingFail(host, window, live, attempt, tries, who);
                 if (bad.length() == 0) {
                     if ("1".equals(LiveFlag.get("vpn_speed_on", "0"))) {
-                        say(host, "Замеряю скорость…");
+                        say(host, Tr.t("Замеряю скорость…"));
                         String speed = speedLine(host);
                         if (speed.length() > 0) {
                             say(host, speed);
                         } else {
-                            say(host, "Скорость не замерилась.");
+                            say(host, Tr.t("Скорость не замерилась."));
                         }
                     }
-                    say(host, "Проверка прошла. Открываю «" + label(host, back) + "».");
+                    say(host, Tr.t("Проверка прошла. Открываю «") + label(host, back) + "».");
                     XposedBridge.log("SettingsPlus: проверка ок " + who + " " + back);
                     openBack(host, back);
                     return;
                 }
                 XposedBridge.log("SettingsPlus: проверка молчит " + bad + " попытка " + attempt + " из " + tries);
-                say(host, clipLine(bad) + " Попытка " + attempt + " из " + tries + ".");
+                say(host, clipLine(bad) + Tr.t(" Попытка ") + attempt + Tr.t(" из ") + tries + ".");
                 if (attempt < tries) {
-                    say(host, "Смени страну в VPN.");
+                    say(host, Tr.t("Смени страну в VPN."));
                     waitNext(host, Math.max(settle, 3), live);
                 }
             }
@@ -197,8 +199,8 @@ public final class VpnToast {
             if (next.length() == 0 || next.equals(current)) {
                 break;
             }
-            say(host, tries + " провалов подряд. Закрываю «" + label(host, current)
-                    + "» и открываю «" + label(host, next) + "».");
+            say(host, tries + Tr.t(" провалов подряд. Закрываю «") + label(host, current)
+                    + Tr.t("» и открываю «") + label(host, next) + "».");
             mask(host, current, next, "");
             usedFallback = true;
             current = next;
@@ -206,10 +208,10 @@ public final class VpnToast {
             waitVpn(host, 45, live);
             sleep(Math.max(settle, 3) * 1000);
         }
-        say(host, "И запасной VPN не достучался. Выбери, что делать.");
+        say(host, Tr.t("И запасной VPN не достучался. Выбери, что делать."));
         String pick = KillBack.offer(host, advice(host, back, tries));
         if ("open".equals(pick)) {
-            say(host, "Открываю «" + label(host, back) + "». Скорее всего работать не будет.");
+            say(host, Tr.t("Открываю «") + label(host, back) + Tr.t("». Скорее всего работать не будет."));
             openBack(host, back);
             return;
         }
@@ -221,6 +223,7 @@ public final class VpnToast {
     }
 
     private static void openBack(Context host, String back) {
+        Tr.attach(host);
         if (back != null && back.length() > 0 && back.equals(waiting)) {
             mask(host, "", back, "");
         }
@@ -256,6 +259,7 @@ public final class VpnToast {
     }
 
     private static boolean waitVpn(Context ctx, int sec, boolean live) {
+        Tr.attach(ctx);
         long until = SystemClock.uptimeMillis() + sec * 1000L;
         int told = -1;
         while (SystemClock.uptimeMillis() < until) {
@@ -265,7 +269,7 @@ public final class VpnToast {
             int left = (int) ((until - SystemClock.uptimeMillis()) / 1000L);
             if (live && left != told && left % 2 == 0) {
                 told = left;
-                say(ctx, "Жду туннель… " + left + " с");
+                say(ctx, Tr.t("Жду туннель… ") + left + Tr.t(" с"));
             }
             sleep(500);
         }
@@ -273,6 +277,7 @@ public final class VpnToast {
     }
 
     private static void waitNext(Context ctx, int sec, boolean live) {
+        Tr.attach(ctx);
         long until = SystemClock.uptimeMillis() + sec * 1000L;
         boolean dropped = false;
         int told = -1;
@@ -290,7 +295,7 @@ public final class VpnToast {
             int left = (int) ((until - SystemClock.uptimeMillis()) / 1000L);
             if (live && left != told && left >= 0 && left % 2 == 0) {
                 told = left;
-                say(ctx, dropped ? "Жду туннель… " + left + " с" : "Смени страну. Проверка через " + left + " с");
+                say(ctx, dropped ? Tr.t("Жду туннель… ") + left + Tr.t(" с") : Tr.t("Смени страну. Проверка через ") + left + Tr.t(" с"));
             }
             sleep(500);
         }
@@ -337,6 +342,7 @@ public final class VpnToast {
 
     /** Пустая строка — можно открывать. Иначе текст, почему проверка не прошла. */
     private static String pingFail(Context ctx, int windowSec, boolean live, int attempt, int tries, String who) {
+        Tr.attach(ctx);
         if ("gemini".equals(who)) {
             return geminiFail(ctx, windowSec, live, attempt, tries);
         }
@@ -352,7 +358,7 @@ public final class VpnToast {
         }
         String name = firstHost(raw);
         if (live) {
-            say(ctx, "Проверяю «" + name + "», попытка " + attempt + " из " + tries + ".");
+            say(ctx, Tr.t("Проверяю «") + name + Tr.t("», попытка ") + attempt + Tr.t(" из ") + tries + ".");
         }
         if (ctx != null) {
             try {
@@ -384,7 +390,7 @@ public final class VpnToast {
                     int sec = (int) ((SystemClock.uptimeMillis() - began) / 1000L);
                     if (sec >= 1 && sec != told) {
                         told = sec;
-                        say(ctx, "Жду «" + name + "»… " + sec + " с");
+                        say(ctx, Tr.t("Жду «") + name + "»… " + sec + Tr.t(" с"));
                     }
                 }
                 try {
@@ -395,7 +401,7 @@ public final class VpnToast {
             }
         }
         if (!httpsReady) {
-            return name.length() == 0 ? "адрес" : name;
+            return name.length() == 0 ? Tr.t("адрес") : name;
         }
         if (live && httpsLine != null && httpsLine.length() > 0) {
             say(ctx, clipLine(httpsLine));
@@ -404,8 +410,9 @@ public final class VpnToast {
     }
 
     private static String geminiFail(Context ctx, int windowSec, boolean live, int attempt, int tries) {
+        Tr.attach(ctx);
         if (live) {
-            say(ctx, "Gemini: страна по версии Google, попытка " + attempt + " из " + tries + ".");
+            say(ctx, Tr.t("Gemini: страна по версии Google, попытка ") + attempt + Tr.t(" из ") + tries + ".");
         }
         if (ctx != null) {
             try {
@@ -446,18 +453,19 @@ public final class VpnToast {
             }
         }
         if (!geminiReady) {
-            return "Gemini не ответил";
+            return Tr.t("Gemini не ответил");
         }
         String line = geminiLine == null ? "" : geminiLine;
         if (live && line.length() > 0) {
             say(ctx, clipLine(line));
         }
-        return line.startsWith("OK") ? "" : (line.length() == 0 ? "Gemini молчит" : line);
+        return line.startsWith("OK") ? "" : (line.length() == 0 ? Tr.t("Gemini молчит") : line);
     }
 
     private static String youtubeFail(Context ctx, boolean live, int attempt, int tries) {
+        Tr.attach(ctx);
         if (live) {
-            say(ctx, "YouTube: сайт, видео-CDN и скорость, попытка " + attempt + " из " + tries + ".");
+            say(ctx, Tr.t("YouTube: сайт, видео-CDN и скорость, попытка ") + attempt + Tr.t(" из ") + tries + ".");
         }
         if (ctx != null) {
             try {
@@ -470,7 +478,7 @@ public final class VpnToast {
                         }
                         return "";
                     }
-                    return head.length() == 0 ? "YouTube молчит" : head;
+                    return head.length() == 0 ? Tr.t("YouTube молчит") : head;
                 }
             } catch (Throwable ignored) {
             }
@@ -496,16 +504,17 @@ public final class VpnToast {
             }
         }
         if (!youtubeReady) {
-            return "YouTube не ответил";
+            return Tr.t("YouTube не ответил");
         }
         String line = firstLine(youtubeLine);
         if (live && line.length() > 0) {
             say(ctx, clipLine(line));
         }
-        return line.startsWith("OK") ? "" : (line.length() == 0 ? "YouTube молчит" : line);
+        return line.startsWith("OK") ? "" : (line.length() == 0 ? Tr.t("YouTube молчит") : line);
     }
 
     private static String speedLine(Context ctx) {
+        Tr.attach(ctx);
         if (ctx != null) {
             try {
                 if ("ru.nickstokes215.settings1plus".equals(ctx.getPackageName())) {
@@ -553,6 +562,7 @@ public final class VpnToast {
     private static boolean geminiHeard;
 
     private static void hearGemini(Context ctx) {
+        Tr.attach(ctx);
         if (geminiHeard || ctx == null) {
             return;
         }
@@ -616,6 +626,7 @@ public final class VpnToast {
 
     /** true — это тост Telegram, маскировку не запускать. Приложение не закрывается. */
     private static boolean telegram(Context ctx, String pkg) {
+        Tr.attach(ctx);
         if (!"1".equals(LiveFlag.get("vpn_tg_on", "0")) || pkg == null || pkg.length() == 0) {
             return false;
         }
@@ -636,7 +647,7 @@ public final class VpnToast {
         tgAt = now;
         String text = LiveFlag.get("vpn_tg_text", "").trim();
         if (text.length() == 0) {
-            text = "Telegram в России не ходит напрямую. Нужен VPN, прокси или tgwsproxy.";
+            text = Tr.t("Telegram в России не ходит напрямую. Нужен VPN, прокси или tgwsproxy.");
         }
         int size = 15;
         try {
@@ -686,6 +697,7 @@ public final class VpnToast {
     }
 
     private static void hearYoutube(Context ctx) {
+        Tr.attach(ctx);
         if (youtubeHeard || ctx == null) {
             return;
         }
@@ -714,6 +726,7 @@ public final class VpnToast {
     }
 
     private static void hearSpeed(Context ctx) {
+        Tr.attach(ctx);
         if (speedHeard || ctx == null) {
             return;
         }
@@ -753,24 +766,25 @@ public final class VpnToast {
     }
 
     private static String advice(Context host, String back, int tries) {
+        Tr.attach(host);
         String kind = profile(back);
-        String head = "Проверка не прошла " + tries + " раз и в запасном VPN.\n«"
-                + label(host, back) + "» скорее всего не заработает.";
+        String head = Tr.t("Проверка не прошла ") + tries + Tr.t(" раз и в запасном VPN.\n«")
+                + label(host, back) + Tr.t("» скорее всего не заработает.");
         String extra = "";
         if ("gemini".equals(kind)) {
             extra = "\nУ Gemini обычный пинг сайта врёт: Google отдаёт 200 и заглушку. Смотрелась страна, которую вписал сам Google, и мобильный бэкенд.";
         } else if ("youtube".equals(kind)) {
             extra = "\nДля YouTube смотрелись сайт, кэш googlevideo и кусок реального потока. Медленнее 180 КБ/с — это замедление, не «сайт открылся».";
         }
-        return head + extra + "\nЧто можно сделать"
-                + "\n• Сменить страну ещё раз. Для Gemini лучше США, Германия или Нидерланды."
-                + "\n• Выключить Wi-Fi и включить снова."
-                + "\n• Выключить мобильные данные и включить снова."
-                + "\n• На секунду включить авиарежим и выключить."
-                + "\n• В клиенте VPN выключить IPv6: Google часто режет подсеть по IPv6, хотя IPv4 чистый."
-                + "\n• В раздельном туннеле добавить и само приложение, и Google (com.google.android.googlequicksearchbox)."
-                + "\n• Перезагрузить телефон и открыть заново."
-                + "\n«Всё равно открыть» запустит приложение с предупреждением.";
+        return head + extra + Tr.t("\nЧто можно сделать")
+                + Tr.t("\n• Сменить страну ещё раз. Для Gemini лучше США, Германия или Нидерланды.")
+                + Tr.t("\n• Выключить Wi-Fi и включить снова.")
+                + Tr.t("\n• Выключить мобильные данные и включить снова.")
+                + Tr.t("\n• На секунду включить авиарежим и выключить.")
+                + Tr.t("\n• В клиенте VPN выключить IPv6: Google часто режет подсеть по IPv6, хотя IPv4 чистый.")
+                + Tr.t("\n• В раздельном туннеле добавить и само приложение, и Google (com.google.android.googlequicksearchbox).")
+                + Tr.t("\n• Перезагрузить телефон и открыть заново.")
+                + Tr.t("\n«Всё равно открыть» запустит приложение с предупреждением.");
     }
 
     private static String clipLine(String raw) {
@@ -805,6 +819,7 @@ public final class VpnToast {
     private static boolean httpsHeard;
 
     private static void hearHttps(Context ctx) {
+        Tr.attach(ctx);
         if (httpsHeard || ctx == null) {
             return;
         }
@@ -836,10 +851,12 @@ public final class VpnToast {
 
     /** Кнопка в модуле. HTTPS HEAD из этого процесса, не ICMP и не root. */
     public static String report(Context ctx, String hosts) {
+        Tr.attach(ctx);
         return HttpsProbe.report(ctx, hosts);
     }
 
     private static void mask(Context ctx, String kill, String open, String cmd) {
+        Tr.attach(ctx);
         if (ctx == null) {
             return;
         }
@@ -892,6 +909,7 @@ public final class VpnToast {
     }
 
     private static void say(Context ctx, String text) {
+        Tr.attach(ctx);
         try {
             KillBack.say(ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx, text);
         } catch (Throwable ignored) {
@@ -899,6 +917,7 @@ public final class VpnToast {
     }
 
     private static String label(Context ctx, String pkg) {
+        Tr.attach(ctx);
         if (pkg == null || pkg.length() == 0) {
             return "";
         }
@@ -914,6 +933,7 @@ public final class VpnToast {
     }
 
     private static void ask(Context ctx, String kill, String open) {
+        Tr.attach(ctx);
         final String stop = kill == null ? "" : kill;
         final String start = open == null ? "" : open;
         final Context host = ctx;
@@ -922,20 +942,20 @@ public final class VpnToast {
             public void run() {
                 try {
                     if (stop.length() > 0 && copyThis(stop)) {
-                        say(host, "Копирую строку…");
+                        say(host, Tr.t("Копирую строку…"));
                         String typed = InputGrab.pull(host);
                         if (typed.length() > 0) {
                             InputGrab.copy(host, typed);
-                            say(host, "Строка скопирована.");
+                            say(host, Tr.t("Строка скопирована."));
                         } else {
-                            say(host, "Строку скопировать не удалось.");
+                            say(host, Tr.t("Строку скопировать не удалось."));
                         }
                     }
                     boolean auto = autoCmd().length() > 0;
                     if (stop.length() > 0) {
                         say(host, auto
-                                ? "Закрываю «" + label(host, stop) + "». Открываю «" + label(host, start) + "» и подключаю."
-                                : "Закрываю «" + label(host, stop) + "». Открываю «" + label(host, start) + "». Выбери страну.");
+                                ? Tr.t("Закрываю «") + label(host, stop) + Tr.t("». Открываю «") + label(host, start) + Tr.t("» и подключаю.")
+                                : Tr.t("Закрываю «") + label(host, stop) + Tr.t("». Открываю «") + label(host, start) + Tr.t("». Выбери страну."));
                     }
                     mask(host, stop, start, stop.length() > 0 ? autoCmd() : "");
                 } finally {
@@ -982,6 +1002,7 @@ public final class VpnToast {
     }
 
     private static String front(Context ctx) {
+        Tr.attach(ctx);
         String live = fromTasks();
         if (live.length() > 0) {
             return live;
@@ -1069,6 +1090,7 @@ public final class VpnToast {
 
     /** Пользовательский VPN. Системный туннель (zapret и подобные, uid < 10000) не считается. */
     private static boolean vpnOn(Context ctx) {
+        Tr.attach(ctx);
         try {
             ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) {

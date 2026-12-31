@@ -29,6 +29,7 @@ public final class StickyActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         Look.apply(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -52,8 +53,8 @@ public final class StickyActivity extends Activity {
 
     private void paint() {
         root.removeAllViews();
-        root.addView(text("Не смахивать", 24, true, Look.text));
-        TextView lead = text("Выбранное уведомление нельзя смахнуть, в том числе закреплённое. Пока отключено, шторка как была. Открой шторку и вернись сюда: список ниже — то, что модуль увидел.", 14, false, Look.body);
+        root.addView(text(Tr.t("Не смахивать"), 24, true, Look.text));
+        TextView lead = text(Tr.t("Выбранное уведомление нельзя смахнуть, в том числе закреплённое. Пока отключено, шторка как была. Открой шторку и вернись сюда: список ниже — то, что модуль увидел."), 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -61,23 +62,23 @@ public final class StickyActivity extends Activity {
         boolean on = !"0".equals(TargetStore.get(this, StickyGuard.KEY_ON, "0"));
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
-        toggle.setText(on ? "Защита включена" : "Защита отключена");
+        toggle.setText(on ? Tr.t("Защита включена") : Tr.t("Защита отключена"));
         toggle.setTextColor(Look.text);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, StickyGuard.KEY_ON, checked ? "1" : "0");
-            button.setText(checked ? "Защита включена" : "Защита отключена");
+            button.setText(checked ? Tr.t("Защита включена") : Tr.t("Защита отключена"));
             PrefsBus.send(this);
         });
         card.addView(toggle);
 
-        card.addView(caption("Пакет, вручную"));
+        card.addView(caption(Tr.t("Пакет, вручную")));
         packageField = field("", "com.example.app");
         card.addView(packageField, gap());
-        card.addView(caption("Заголовок, можно пустым"));
+        card.addView(caption(Tr.t("Заголовок, можно пустым")));
         titleField = field("", "пусто — все уведомления пакета");
         card.addView(titleField, gap());
-        Button add = button("Добавить в список", Look.onAccent, Look.accent);
+        Button add = button(Tr.t("Добавить в список"), Look.onAccent, Look.accent);
         add.setOnClickListener(v -> addManual());
         card.addView(add, gap());
         root.addView(card, gap());
@@ -95,17 +96,17 @@ public final class StickyActivity extends Activity {
             String[] p = line.split(String.valueOf(SEP), -1);
             String pkg = p.length > 0 ? p[0] : "";
             String title = p.length > 2 ? p[2] : "";
-            String caption = title.length() == 0 ? "все уведомления" : title;
+            String caption = title.length() == 0 ? Tr.t("все уведомления") : title;
             LinearLayout row = card();
             row.addView(text(caption, 16, true, Look.text));
             row.addView(text(pkg, 13, false, Look.body));
-            Button drop = button("Убрать защиту", Look.text, Look.chip);
+            Button drop = button(Tr.t("Убрать защиту"), Look.text, Look.chip);
             drop.setOnClickListener(v -> remove(line));
             row.addView(drop, gap());
             root.addView(row, gap());
         }
         if (shown == 0) {
-            root.addView(text("Пока пусто.", 14, false, Look.muted), gap());
+            root.addView(text(Tr.t("Пока пусто."), 14, false, Look.muted), gap());
         }
 
         root.addView(section("Сейчас в шторке"));
@@ -131,14 +132,14 @@ public final class StickyActivity extends Activity {
             row.addView(text(head, 16, true, Look.text));
             row.addView(text(app + "\n" + pkg, 13, false, Look.body));
             boolean has = contains(key(pkg, channel, title));
-            Button protect = button(has ? "Уже в списке" : "Защитить", Look.onAccent, has ? Look.chip : Look.accent);
+            Button protect = button(has ? Tr.t("Уже в списке") : Tr.t("Защитить"), Look.onAccent, has ? Look.chip : Look.accent);
             protect.setEnabled(!has);
             protect.setOnClickListener(v -> add(pkg, channel, title));
             row.addView(protect, gap());
             root.addView(row, gap());
         }
         if (live == 0) {
-            root.addView(text("Пока ничего не видно. Открой шторку и вернись на этот экран.", 14, false, Look.muted), gap());
+            root.addView(text(Tr.t("Пока ничего не видно. Открой шторку и вернись на этот экран."), 14, false, Look.muted), gap());
         }
     }
 
@@ -226,7 +227,7 @@ public final class StickyActivity extends Activity {
 
     private TextView text(String value, int sp, boolean bold, int color) {
         TextView view = new TextView(this);
-        view.setText(value);
+        view.setText(Tr.t(value));
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         view.setTextColor(color);
         view.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
@@ -236,7 +237,7 @@ public final class StickyActivity extends Activity {
     private EditText field(String value, String hint) {
         EditText edit = new EditText(this);
         edit.setText(value);
-        edit.setHint(hint);
+        edit.setHint(Tr.t(hint));
         edit.setSingleLine(true);
         edit.setTextColor(Look.text);
         edit.setHintTextColor(Look.muted);
@@ -251,7 +252,7 @@ public final class StickyActivity extends Activity {
 
     private Button button(String label, int text, int fill) {
         Button button = new Button(this);
-        button.setText(label);
+        button.setText(Tr.t(label));
         button.setAllCaps(false);
         button.setTextColor(text);
         GradientDrawable bg = new GradientDrawable();

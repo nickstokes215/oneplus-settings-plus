@@ -22,17 +22,18 @@ import android.widget.Toast;
 public final class QsNamesActivity extends Activity {
 
     private static final Row[] ROWS = {
-            new Row("Автоповорот", "qs_name_auto_on", "qs_name_auto", "Авто-", "поворот", true),
-            new Row("Персональная точка доступа", "qs_name_hot_on", "qs_name_hot", "Точка", "доступа", true),
-            new Row("Местоположение", "qs_name_gps_on", "qs_name_gps", "GPS", "", true),
-            new Row("Запись экрана", "qs_name_rec_on", "qs_name_rec", "Запись", "экрана", true),
+            new Row(Tr.t("Автоповорот"), "qs_name_auto_on", "qs_name_auto", "Авто-", "поворот", true),
+            new Row(Tr.t("Персональная точка доступа"), "qs_name_hot_on", "qs_name_hot", "Точка", "доступа", true),
+            new Row(Tr.t("Местоположение"), "qs_name_gps_on", "qs_name_gps", "GPS", "", true),
+            new Row(Tr.t("Запись экрана"), "qs_name_rec_on", "qs_name_rec", "Запись", "экрана", true),
             new Row("X-plore WiFi", "qs_name_xpl_on", "qs_name_xpl", "X-Plore", "Wi-Fi", true),
-            new Row("Энергосбережение", "qs_name_save_on", "qs_name_save", "Энерго-", "сбережение", true)
+            new Row(Tr.t("Энергосбережение"), "qs_name_save_on", "qs_name_save", "Энерго-", "сбережение", true)
     };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         Look.apply(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -42,9 +43,9 @@ public final class QsNamesActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        TextView titleView = text("Названия быстрых настроек", 24, true, Look.text);
+        TextView titleView = text(Tr.t("Названия быстрых настроек"), 24, true, Look.text);
         root.addView(titleView);
-        TextView lead = text("Первая строка и вторая. Пустая вторая — подпись в одну строку. Размер ниже относится ко всем подписям плиток. Свои пункты ниже: пиши название так, как оно сейчас в шторке. Суперэнергосбережение больше не берёт замену обычного режима.", 14, false, Look.body);
+        TextView lead = text(Tr.t("Первая строка и вторая. Пустая вторая — подпись в одну строку. Размер ниже относится ко всем подписям плиток. Свои пункты ниже: пиши название так, как оно сейчас в шторке. Суперэнергосбережение больше не берёт замену обычного режима."), 14, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
         root.addView(lead);
 
@@ -63,7 +64,7 @@ public final class QsNamesActivity extends Activity {
         root.addView(card);
         Button restart = new Button(this);
         restart.setAllCaps(false);
-        restart.setText("Перезапустить SystemUI (Интерфейс)");
+        restart.setText(Tr.t("Перезапустить SystemUI (Интерфейс)"));
         restart.setTextColor(Look.onAccent);
         restart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         GradientDrawable restartBg = new GradientDrawable();
@@ -75,7 +76,7 @@ public final class QsNamesActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         restartLp.topMargin = dp(16);
         root.addView(restart, restartLp);
-        root.addView(text("Кнопка гасит SystemUI (Интерфейс) от root. Подписи плиток читаются заново. Шторка на секунду пропадёт.", 13, false, Look.muted));
+        root.addView(text(Tr.t("Кнопка гасит SystemUI (Интерфейс) от root. Подписи плиток читаются заново. Шторка на секунду пропадёт."), 13, false, Look.muted));
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);
@@ -83,7 +84,7 @@ public final class QsNamesActivity extends Activity {
     }
 
     private void addSizes(LinearLayout card) {
-        card.addView(text("Размер подписей", 13, false, Look.muted));
+        card.addView(text(Tr.t("Размер подписей"), 13, false, Look.muted));
         String current = TargetStore.get(this, "qs_label_scale", "100");
         String[] values = {"70", "80", "90", "100", "115"};
         String[] labels = {"70%", "80%", "90%", "Как есть", "Крупнее"};
@@ -146,14 +147,14 @@ public final class QsNamesActivity extends Activity {
         splitLp.topMargin = dp(18);
         splitLp.bottomMargin = dp(8);
         card.addView(split, splitLp);
-        card.addView(text("Свои пункты", 16, true, Look.text));
-        card.addView(text("Скопируй название с плитки целиком. Если у двух кнопок одно и то же слово, это один пункт.", 13, false, Look.muted));
+        card.addView(text(Tr.t("Свои пункты"), 16, true, Look.text));
+        card.addView(text(Tr.t("Скопируй название с плитки целиком. Если у двух кнопок одно и то же слово, это один пункт."), 13, false, Look.muted));
         customHost = new LinearLayout(this);
         customHost.setOrientation(LinearLayout.VERTICAL);
         card.addView(customHost);
         Button add = new Button(this);
         add.setAllCaps(false);
-        add.setText("Добавить пункт");
+        add.setText(Tr.t("Добавить пункт"));
         add.setTextColor(Look.onAccent);
         add.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         GradientDrawable bg = new GradientDrawable();
@@ -180,18 +181,18 @@ public final class QsNamesActivity extends Activity {
     }
 
     private void addCustomRow(QsCustom.Row row) {
-        customHost.addView(text("Как в шторке", 13, false, Look.muted), gap());
+        customHost.addView(text(Tr.t("Как в шторке"), 13, false, Look.muted), gap());
         EditText original = field(row.original, "Например, Суперэнергосбережение");
         EditText first = field(row.line1, "Первая строка");
         EditText second = field(row.line2, "Вторая строка");
         Switch toggle = new Switch(this);
         toggle.setChecked(row.on);
-        toggle.setText(row.on ? "Замена включена" : "Замена отключена");
+        toggle.setText(row.on ? Tr.t("Замена включена") : Tr.t("Замена отключена"));
         toggle.setTextColor(Look.text);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             row.on = checked;
-            button.setText(checked ? "Замена включена" : "Замена отключена");
+            button.setText(checked ? Tr.t("Замена включена") : Tr.t("Замена отключена"));
             persistCustom();
         });
         android.text.TextWatcher watcher = new android.text.TextWatcher() {
@@ -220,7 +221,7 @@ public final class QsNamesActivity extends Activity {
         customHost.addView(second, gap());
         Button remove = new Button(this);
         remove.setAllCaps(false);
-        remove.setText("Удалить пункт");
+        remove.setText(Tr.t("Удалить пункт"));
         remove.setTextColor(0xFFFFFFFF);
         GradientDrawable removeBg = new GradientDrawable();
         removeBg.setColor(0xFF3D5A80);
@@ -281,14 +282,14 @@ public final class QsNamesActivity extends Activity {
         boolean on = !"0".equals(TargetStore.get(this, row.onKey, onFallback));
         Switch toggle = new Switch(this);
         toggle.setChecked(on);
-        toggle.setText(on ? "Замена включена" : "Замена отключена");
+        toggle.setText(on ? Tr.t("Замена включена") : Tr.t("Замена отключена"));
         toggle.setTextColor(Look.text);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         EditText first = field(line1, "Первая строка");
         EditText second = field(line2, "Вторая строка");
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, row.onKey, checked ? "1" : "0");
-            button.setText(checked ? "Замена включена" : "Замена отключена");
+            button.setText(checked ? Tr.t("Замена включена") : Tr.t("Замена отключена"));
             save(first, second, row);
         });
         card.addView(toggle, gap());
@@ -331,7 +332,7 @@ public final class QsNamesActivity extends Activity {
     }
 
     private void restartSystemUi() {
-        Toast.makeText(this, "Перезапуск SystemUI (Интерфейс) от root…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, Tr.t("Перезапуск SystemUI (Интерфейс) от root…"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String error = execRoot("killall com.android.systemui || am crash com.android.systemui\n");
             runOnUiThread(() -> {
@@ -363,18 +364,18 @@ public final class QsNamesActivity extends Activity {
                 boolean finished = process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS);
                 if (!finished) {
                     process.destroyForcibly();
-                    details.append(bin).append(": таймаут\n");
+                    details.append(bin).append(Tr.t(": таймаут\n"));
                     continue;
                 }
                 if (process.exitValue() == 0) {
                     return null;
                 }
-                details.append(bin).append(" код ").append(process.exitValue()).append('\n');
+                details.append(bin).append(Tr.t(" код ")).append(process.exitValue()).append('\n');
             } catch (Throwable t) {
-                details.append(bin).append(": нет\n");
+                details.append(bin).append(Tr.t(": нет\n"));
             }
         }
-        return "Root не дан. Разреши «Настройки 1+» в KernelSU.\n" + details;
+        return Tr.t("Root не дан. Разреши «Настройки 1+» в KernelSU.\n") + details;
     }
 
     private TextView text(String value, int sp, boolean bold, int color) {
