@@ -182,7 +182,7 @@ public final class ScenePreview {
         if ("nav".equals(kind)) return "Удержание «Недавние» и двойной тап «Домой». Пока выбрано «Ничего», кнопки системные.";
         if ("lock".equals(kind)) return "Календарь месяца на выбранном месте. Сам по экрану не ездит.";
         if ("music".equals(kind)) return "Короткий тап открывает плавающее окно паузы и перемотки. Удержание открывает само приложение. Пока тумблер выключен, всё наоборот, как в системе.";
-        if ("volume".equals(kind)) return "Клавиши «громче» и «тише» меняются местами отдельно на крышке и на раскрытом экране. Пока стоит «Громкость +» на клавише вверх, нажатие не перехватывается.";
+        if ("volume".equals(kind)) return "Шесть положений: портрет, альбом кнопками сверху и альбом кнопками снизу, отдельно для крышки и для раскрытого экрана. У каждого своя пара «громче» и «тише».";
         if ("confirm".equals(kind)) return "Перед сменой Wi-Fi, авиарежима, Bluetooth, геолокации или NFC появляется вопрос. Выключенный пункт переключается сразу.";
         if ("killback".equals(kind)) return "Палец держит «Назад» дольше порога. Приложение в фокусе гаснет, короткое нажатие остаётся обычным «Назад».";
         return "Схема того, что делает этот пункт. Это не скриншот системы.";
@@ -860,35 +860,49 @@ public final class ScenePreview {
         }
 
         private void drawVolume(Canvas canvas, int w, int h, float phase) {
-            int step = (int) (phase * 4f);
-            if (step > 3) {
-                step = 3;
+            String[] titles = {
+                    "крышка", "крышка", "крышка",
+                    "внутри", "внутри", "внутри"
+            };
+            String[] subs = {
+                    "портрет", "270° сверху", "90° снизу",
+                    "портрет", "270° сверху", "90° снизу"
+            };
+            int step = (int) (phase * 6f);
+            if (step > 5) {
+                step = 5;
             }
-            boolean land = step % 2 == 1;
-            boolean inner = step >= 2;
-            paint.setColor(0xFF1A1A1A);
-            float left = land ? w * 0.08f : w * 0.30f;
-            float right = land ? w * 0.92f : w * 0.70f;
-            float top = land ? h * 0.30f : h * 0.12f;
-            float bottom = land ? h * 0.68f : h * 0.70f;
-            canvas.drawRoundRect(left, top, right, bottom, 36, 36, paint);
-            boolean swapped = land;
-            String topMark = swapped ? "−" : "+";
-            String botMark = swapped ? "+" : "−";
-            float keyW = land ? dp(54) : dp(36);
-            float keyH = land ? dp(22) : dp(34);
-            float keyX = right - keyW - dp(10);
-            paint.setColor(0xFF1E3D2F);
-            canvas.drawRoundRect(keyX, top + dp(28), keyX + keyW, top + dp(28) + keyH, 10, 10, paint);
-            paint.setColor(0xFF243044);
-            canvas.drawRoundRect(keyX, top + dp(28) + keyH + dp(8), keyX + keyW, top + dp(28) + keyH + dp(8) + keyH, 10, 10, paint);
-            paint.setColor(0xFFFFFFFF);
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(sp(14));
-            canvas.drawText(topMark, keyX + keyW / 2f, top + dp(28) + keyH * 0.72f, paint);
-            canvas.drawText(botMark, keyX + keyW / 2f, top + dp(28) + keyH + dp(8) + keyH * 0.72f, paint);
-            String where = (inner ? "внутренний" : "крышка") + (land ? ", альбом" : ", портрет");
-            label(canvas, where + (swapped ? ": клавиши местами" : ": как в системе"), w, h);
+            float cellW = w / 3f;
+            float cellH = (h - dp(28)) / 2f;
+            for (int i = 0; i < 6; i++) {
+                int col = i % 3;
+                int row = i / 3;
+                float cx = cellW * col + cellW / 2f;
+                float cy = cellH * row + cellH * 0.46f;
+                boolean on = i == step;
+                boolean land = i % 3 != 0;
+                boolean keysTop = i % 3 == 1;
+                paint.setColor(on ? 0xFF1E3D2F : 0xFF1A1A1A);
+                float phoneW = land ? cellW * 0.62f : cellW * 0.38f;
+                float phoneH = land ? cellH * 0.34f : cellH * 0.48f;
+                canvas.drawRoundRect(cx - phoneW / 2f, cy - phoneH / 2f, cx + phoneW / 2f, cy + phoneH / 2f, 14, 14, paint);
+                paint.setColor(on ? 0xFFD1FAE5 : 0xFF9AD7B0);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(sp(10));
+                if (!land) {
+                    canvas.drawText("+", cx - phoneW / 2f - dp(7), cy - dp(4), paint);
+                    canvas.drawText("−", cx - phoneW / 2f - dp(7), cy + dp(10), paint);
+                } else if (keysTop) {
+                    canvas.drawText("+   −", cx, cy - phoneH / 2f - dp(1), paint);
+                } else {
+                    canvas.drawText("+   −", cx, cy + phoneH / 2f + dp(11), paint);
+                }
+                paint.setColor(0xFFE8E8E8);
+                paint.setTextSize(sp(8));
+                canvas.drawText(titles[i], cx, cy - dp(1), paint);
+                canvas.drawText(subs[i], cx, cy + dp(11), paint);
+            }
+            label(canvas, "все шесть исходов, сейчас " + (step + 1), w, h);
         }
 
         private void drawConfirm(Canvas canvas, int w, int h, float phase) {

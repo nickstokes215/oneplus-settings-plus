@@ -641,21 +641,7 @@ public final class KillBack {
             stopLater(ctx, displayId, pkg);
             if (pkg.length() > 0) {
                 dropCard(ctx, pkg);
-                final Context host = ctx;
-                final String target = pkg;
-                sendForget(host, target);
-                MAIN.postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        sendForget(host, target);
-                    }
-                }, 700L);
-                MAIN.postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        sendForget(host, target);
-                    }
-                }, 1600L);
+                sendForget(ctx, pkg);
             }
         } catch (Throwable t) {
             XposedBridge.log(TAG + " закрытие " + t.getClass().getSimpleName() + " " + t.getMessage());

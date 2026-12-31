@@ -74,11 +74,23 @@ public final class VolumeOrient {
         if (ctx == null) {
             return;
         }
-        boolean land = landscape(ctx);
         boolean inner = inner(ctx);
+        int rot = rotation(ctx);
         String natural = up ? "plus" : "minus";
-        String key = (inner ? "vol_in_" : "vol_") + (land ? "land_" : "port_") + (up ? "up" : "down");
-        String act = LiveFlag.get(key, natural);
+        String pose = "port_";
+        String legacy = "port_";
+        if (rot == Surface.ROTATION_90) {
+            pose = "land90_";
+            legacy = "land_";
+        } else if (rot == Surface.ROTATION_270) {
+            pose = "land270_";
+            legacy = "land_";
+        }
+        String prefix = (inner ? "vol_in_" : "vol_") ;
+        String act = LiveFlag.get(prefix + pose + (up ? "up" : "down"), "");
+        if (act.length() == 0) {
+            act = LiveFlag.get(prefix + legacy + (up ? "up" : "down"), natural);
+        }
         // Старые значения 5.57 (медиа, яркость, глотать) больше не действия. Клавиша остаётся штатной.
         if (!"plus".equals(act) && !"minus".equals(act)) {
             return;
@@ -117,6 +129,18 @@ public final class VolumeOrient {
             return ctx.getResources().getConfiguration().smallestScreenWidthDp >= 600;
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+    private static int rotation(Context ctx) {
+        try {
+            WindowManager wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
+            if (wm == null || wm.getDefaultDisplay() == null) {
+                return Surface.ROTATION_0;
+            }
+            return wm.getDefaultDisplay().getRotation();
+        } catch (Throwable t) {
+            return Surface.ROTATION_0;
         }
     }
 

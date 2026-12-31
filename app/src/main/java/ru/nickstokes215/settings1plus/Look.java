@@ -78,6 +78,65 @@ public final class Look {
             mark = 0xFF2A1216;
             chip = 0xFF2E2E2E;
         }
+        paintDynamic(context, useLight);
+    }
+
+    /**
+     * Material You. Те же системные роли, что читает DynamicColors: accent и neutral с обоев.
+     * Выключенный тумблер или Android старше 12 оставляют сдержанную палитру выше.
+     */
+    private static void paintDynamic(Context context, boolean useLight) {
+        if (context == null || android.os.Build.VERSION.SDK_INT < 31) {
+            return;
+        }
+        if ("0".equals(TargetStore.get(context, "theme_dynamic", "1"))) {
+            return;
+        }
+        if (useLight) {
+            bg = tone(context, "system_neutral1_50", bg);
+            card = tone(context, "system_neutral1_10", card);
+            text = tone(context, "system_neutral1_900", text);
+            body = tone(context, "system_neutral2_700", body);
+            muted = tone(context, "system_neutral2_500", muted);
+            field = tone(context, "system_neutral1_100", field);
+            stroke = tone(context, "system_neutral2_200", stroke);
+            line = tone(context, "system_neutral2_100", line);
+            accent = tone(context, "system_accent1_600", accent);
+            onAccent = tone(context, "system_accent1_50", onAccent);
+            chip = tone(context, "system_neutral2_100", chip);
+            mark = tone(context, "system_accent2_100", mark);
+        } else {
+            bg = tone(context, "system_neutral1_900", bg);
+            card = tone(context, "system_neutral1_800", card);
+            text = tone(context, "system_neutral1_50", text);
+            body = tone(context, "system_neutral2_200", body);
+            muted = tone(context, "system_neutral2_400", muted);
+            field = tone(context, "system_neutral1_900", field);
+            stroke = tone(context, "system_neutral2_700", stroke);
+            line = tone(context, "system_neutral1_700", line);
+            accent = tone(context, "system_accent1_200", accent);
+            onAccent = tone(context, "system_accent1_800", onAccent);
+            chip = tone(context, "system_neutral1_700", chip);
+            mark = tone(context, "system_accent2_900", mark);
+        }
+        paper = card;
+        ink = text;
+    }
+
+    private static int tone(Context context, String name, int fallback) {
+        try {
+            int id = context.getResources().getIdentifier(name, "color", "android");
+            if (id == 0) {
+                return fallback;
+            }
+            int color = context.getColor(id);
+            if ((color >>> 24) == 0) {
+                return fallback;
+            }
+            return color;
+        } catch (Throwable t) {
+            return fallback;
+        }
     }
 
     /** Размер текста только экранов модуля. 100 — как в системе. */

@@ -193,11 +193,7 @@ public class SettingsActivity extends Activity {
         if (Screen.twoColumns(this)) {
             LinearLayout columns = new LinearLayout(this);
             columns.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams col = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            columns.addView(primary, col);
-            LinearLayout.LayoutParams colRight = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            colRight.leftMargin = dp(20);
-            columns.addView(secondary, colRight);
+            Fold.fillRow(this, columns, primary, secondary, false);
             root.addView(columns);
         } else {
             root.addView(primary);
@@ -4179,8 +4175,20 @@ public class SettingsActivity extends Activity {
         card.addView(body("Тёмная, светлая или как в системе. Цвета карточек, текста и кнопок берутся из выбранного режима и применяются сразу, без отдельного экрана."));
         String current = TargetStore.get(this, "theme_mode", "dark");
         choiceRow(card, "Тема", "theme_mode", "dark",
-                new String[]{"dark", "light", "system"},
-                new String[]{"Тёмная", "Светлая", "Система"});
+                new String[]{"system", "light", "dark"},
+                new String[]{"Системная", "Светлая", "Тёмная"});
+        card.addView(body("Динамические цвета берут фон, карточки и акцент с обоев, как Material You на Android 12 и новее. Выключено — сдержанная своя палитра. На Android 11 и ниже всегда она."));
+        Switch dynamic = devSwitch("theme_dynamic", "Динамические цвета Material You", "1");
+        dynamic.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "theme_dynamic", checked ? "1" : "0");
+            try {
+                PrefsBus.send(this);
+            } catch (Throwable ignored) {
+            }
+            button.setText("Динамические цвета Material You" + (checked ? ": включено" : ": отключено"));
+            recreate();
+        });
+        card.addView(dynamic);
         card.addView(body("Шрифт и размер только этого модуля. Системные Настройки, шторка и AOD остаются со своим шрифтом. Смена применяется сразу, экран модуля открывается заново."));
         choiceRow(card, "Шрифт модуля", "theme_font", "system",
                 new String[]{"system", "sans", "serif", "mono", "cond"},
@@ -4385,22 +4393,35 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Клавиши"));
         card.addView(title("Громкость", 20, true));
-        card.addView(body("Физические «громче» и «тише» можно поменять местами отдельно для портрета и для альбома. «Громкость +» на клавише вверх ничего не перехватывает. «Громкость −» на клавише вверх крутит тише, и наоборот. Пока тумблер выключен, клавиши штатные. Старые значения «медиа», «яркость» и «глотать» больше не действия: такая клавиша снова как в системе. Хук стоит в системном сервере."));
+        card.addView(body("Физические «громче» и «тише» можно поменять местами отдельно для каждого положения. Телефон в альбоме кладётся на одну грань или на другую: кнопки оказываются то сверху, то снизу, и это разные карты. «Громкость +» на клавише вверх ничего не перехватывает. «Громкость −» на клавише вверх крутит тише. Пока тумблер выключен или направление естественное, клавиша штатная. Старые «медиа», «яркость» и «глотать» тоже не перехватываются. Демонстрация рисует все шесть исходов."));
         card.addView(flagSwitch("vol_on", "Менять громкость + и − местами"));
         addPreview(card, "volume");
         String[] volValues = new String[] {"plus", "minus"};
         String[] volLabels = new String[] {"Громкость +", "Громкость −"};
         card.addView(title("Внешний экран", 16, true));
-        choiceRow(card, "Альбом, клавиша вверх", "vol_land_up", "plus", volValues, volLabels);
-        choiceRow(card, "Альбом, клавиша вниз", "vol_land_down", "minus", volValues, volLabels);
+        card.addView(body("На крышке в портрете качель слева. Поворот на 270° кладёт её сверху, на 90° — снизу. Если отдельная грань ещё не выбрана, берётся прежняя общая настройка альбома."));
         choiceRow(card, "Портрет, клавиша вверх", "vol_port_up", "plus", volValues, volLabels);
         choiceRow(card, "Портрет, клавиша вниз", "vol_port_down", "minus", volValues, volLabels);
+        choiceRow(card, "Альбом 270°, кнопки сверху, вверх", "vol_land270_up",
+                TargetStore.get(this, "vol_land_up", "plus"), volValues, volLabels);
+        choiceRow(card, "Альбом 270°, кнопки сверху, вниз", "vol_land270_down",
+                TargetStore.get(this, "vol_land_down", "minus"), volValues, volLabels);
+        choiceRow(card, "Альбом 90°, кнопки снизу, вверх", "vol_land90_up",
+                TargetStore.get(this, "vol_land_up", "plus"), volValues, volLabels);
+        choiceRow(card, "Альбом 90°, кнопки снизу, вниз", "vol_land90_down",
+                TargetStore.get(this, "vol_land_down", "minus"), volValues, volLabels);
         card.addView(title("Внутренний экран", 16, true));
-        card.addView(body("У OnePlus Open на раскрытом экране клавиши стоят иначе, чем на крышке. Эта карта читается, когда меньшая сторона экрана от 600 dp. Пока здесь «Громкость +» сверху и «Громкость −» снизу, поведение штатное."));
-        choiceRow(card, "Альбом, клавиша вверх", "vol_in_land_up", "plus", volValues, volLabels);
-        choiceRow(card, "Альбом, клавиша вниз", "vol_in_land_down", "minus", volValues, volLabels);
+        card.addView(body("Раскрытый экран — когда меньшая сторона от 600 dp. Клавиши те же физические, но система считает ориентацию уже внутреннего экрана. У каждой грани своя пара."));
         choiceRow(card, "Портрет, клавиша вверх", "vol_in_port_up", "plus", volValues, volLabels);
         choiceRow(card, "Портрет, клавиша вниз", "vol_in_port_down", "minus", volValues, volLabels);
+        choiceRow(card, "Альбом 270°, кнопки сверху, вверх", "vol_in_land270_up",
+                TargetStore.get(this, "vol_in_land_up", "plus"), volValues, volLabels);
+        choiceRow(card, "Альбом 270°, кнопки сверху, вниз", "vol_in_land270_down",
+                TargetStore.get(this, "vol_in_land_down", "minus"), volValues, volLabels);
+        choiceRow(card, "Альбом 90°, кнопки снизу, вверх", "vol_in_land90_up",
+                TargetStore.get(this, "vol_in_land_up", "plus"), volValues, volLabels);
+        choiceRow(card, "Альбом 90°, кнопки снизу, вниз", "vol_in_land90_down",
+                TargetStore.get(this, "vol_in_land_down", "minus"), volValues, volLabels);
         return card;
     }
 

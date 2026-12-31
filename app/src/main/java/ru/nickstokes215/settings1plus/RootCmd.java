@@ -180,27 +180,13 @@ public final class RootCmd extends BroadcastReceiver {
 
     private static boolean stopAndForget(Context ctx, String pkg) {
         String safe = clean(pkg);
+        // Сначала гасим. Раньше dumpsys шёл до force-stop и держал пакет ещё около четырёх секунд.
+        boolean ok = run("am force-stop " + safe + "\nexit\n");
         java.util.LinkedHashSet<String> ids = taskIds(read(
-                "dumpsys activity recents 2>/dev/null | head -n 400\nexit\n", 120000, 5000), safe);
-        StringBuilder script = new StringBuilder();
-        java.util.Iterator<String> it = ids.iterator();
-        while (it.hasNext()) {
-            String id = it.next();
-            script.append("am task remove ").append(id).append('\n');
-            script.append("cmd activity remove-task ").append(id).append('\n');
-        }
-        script.append("am force-stop ").append(safe).append('\n');
-        script.append("sleep 0.4\n");
-        script.append("exit\n");
-        boolean ok = run(script.toString());
-        java.util.LinkedHashSet<String> again = taskIds(read(
-                "dumpsys activity recents 2>/dev/null | head -n 400\nexit\n", 120000, 5000), safe);
-        if (!ids.equals(again)) {
-            note(ctx, "недавние " + safe + " было " + ids + " стало " + again);
-        }
-        if (!again.isEmpty()) {
+                "dumpsys activity recents 2>/dev/null | head -n 200\nexit\n", 40000, 1500), safe);
+        if (!ids.isEmpty()) {
             StringBuilder second = new StringBuilder();
-            it = again.iterator();
+            java.util.Iterator<String> it = ids.iterator();
             while (it.hasNext()) {
                 String id = it.next();
                 second.append("am task remove ").append(id).append('\n');
@@ -208,6 +194,7 @@ public final class RootCmd extends BroadcastReceiver {
             }
             second.append("exit\n");
             run(second.toString());
+            note(ctx, "недавние " + safe + " сняты " + ids);
         }
         return ok;
     }

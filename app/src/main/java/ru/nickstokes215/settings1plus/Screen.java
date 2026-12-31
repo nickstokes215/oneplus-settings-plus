@@ -21,22 +21,19 @@ public final class Screen {
     }
 
     public static Posture posture(Activity activity) {
-        android.content.res.Configuration configuration = activity.getResources().getConfiguration();
-        int width = configuration.screenWidthDp;
-        int height = configuration.screenHeightDp;
-        if (width < 600) {
+        Fold fold = Fold.read(activity);
+        if (fold.widthDp < 600) {
             return Posture.COVER;
         }
-        // Широкий, но низкий: flex или альбом внешнего. Через шарнир колонку не тянем.
-        if (height < 520) {
+        if (fold.stacked() || fold.heightDp < 520) {
             return Posture.FLEX;
         }
         return Posture.INNER;
     }
 
-    /** Две колонки на раскрытом внутреннем экране и на планшете. На flex — одна. */
+    /** Две колонки, только если сгиб вертикальный или окно широкое и высокое. Стол — одна колонка. */
     public static boolean twoColumns(Activity activity) {
-        return posture(activity) == Posture.INNER;
+        return Fold.read(activity).sideBySide();
     }
 
     public static int iconColumns(Activity activity) {
