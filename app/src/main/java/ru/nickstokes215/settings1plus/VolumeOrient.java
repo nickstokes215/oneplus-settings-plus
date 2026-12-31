@@ -2,7 +2,6 @@ package ru.nickstokes215.settings1plus;
 
 import android.content.Context;
 import android.media.AudioManager;
-import android.provider.Settings;
 import android.view.Display;
 import android.view.KeyEvent;
 import android.view.Surface;
@@ -13,8 +12,11 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
 /**
- * Кнопки громкости по ориентации. Пока тумблер выключен или действие «как в системе», клавиша идёт штатно.
- * Хук только в system_server. Чужой процесс его не ставит.
+ * Клавиши громкости меняются местами по ориентации.
+ * «Громкость +» на физической клавише вверх ничего не перехватывает.
+ * «Громкость −» на клавише вверх съедает нажатие и крутит тише, и наоборот.
+ * Внешний и внутренний экран OnePlus Open — разные карты: кнопки при раскрытии стоят иначе.
+ * Пока тумблер выключен, клавиши штатные. Хук только в system_server.
  */
 public final class VolumeOrient {
 
@@ -73,9 +75,15 @@ public final class VolumeOrient {
             return;
         }
         boolean land = landscape(ctx);
-        String key = (land ? "vol_land_" : "vol_port_") + (up ? "up" : "down");
-        String act = LiveFlag.get(key, "stock");
-        if (act == null || act.length() == 0 || "stock".equals(act)) {
+        boolean inner = inner(ctx);
+        String natural = up ? "plus" : "minus";
+        String key = (inner ? "vol_in_" : "vol_") + (land ? "land_" : "port_") + (up ? "up" : "down");
+        String act = LiveFlag.get(key, natural);
+        // Старые значения 5.57 (медиа, яркость, глотать) больше не действия. Клавиша остаётся штатной.
+        if (!"plus".equals(act) && !"minus".equals(act)) {
+            return;
+        }
+        if (natural.equals(act)) {
             return;
         }
         long now = android.os.SystemClock.uptimeMillis();
@@ -83,36 +91,31 @@ public final class VolumeOrient {
             return;
         }
         lastAt = now;
-        if (apply(ctx, act, up)) {
+        if (nudge(ctx, "plus".equals(act))) {
             param.setResult(Integer.valueOf(0));
         }
     }
 
-    private static boolean apply(Context ctx, String act, boolean up) {
+    /** true — нажатие съедено. raise крутит тот поток, который система считает текущим. */
+    private static boolean nudge(Context ctx, boolean raise) {
         try {
-            if ("none".equals(act)) {
-                return true;
-            }
-            if ("bright".equals(act)) {
-                int cur = Settings.System.getInt(ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128);
-                int next = up ? Math.min(255, cur + 18) : Math.max(1, cur - 18);
-                Settings.System.putInt(ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, next);
-                return true;
-            }
-            int stream = AudioManager.STREAM_MUSIC;
-            if ("ring".equals(act)) {
-                stream = AudioManager.STREAM_RING;
-            } else if ("alarm".equals(act)) {
-                stream = AudioManager.STREAM_ALARM;
-            }
             AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
             if (am == null) {
                 return false;
             }
-            am.adjustStreamVolume(stream, up ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+            am.adjustVolume(raise ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
             return true;
         } catch (Throwable t) {
-            XposedBridge.log("SettingsPlus: хук упал VolumeOrient.apply " + t.getClass().getSimpleName());
+            XposedBridge.log("SettingsPlus: хук упал VolumeOrient.nudge " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** Внутренний экран раскладушки шире ~600 dp. Крышка OnePlus Open около 400 dp. */
+    private static boolean inner(Context ctx) {
+        try {
+            return ctx.getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        } catch (Throwable t) {
             return false;
         }
     }

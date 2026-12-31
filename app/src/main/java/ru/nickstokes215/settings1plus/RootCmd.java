@@ -182,7 +182,6 @@ public final class RootCmd extends BroadcastReceiver {
         String safe = clean(pkg);
         java.util.LinkedHashSet<String> ids = taskIds(read(
                 "dumpsys activity recents 2>/dev/null | head -n 400\nexit\n", 120000, 5000), safe);
-        note(ctx, "недавние до " + safe + " id=" + ids);
         StringBuilder script = new StringBuilder();
         java.util.Iterator<String> it = ids.iterator();
         while (it.hasNext()) {
@@ -196,7 +195,9 @@ public final class RootCmd extends BroadcastReceiver {
         boolean ok = run(script.toString());
         java.util.LinkedHashSet<String> again = taskIds(read(
                 "dumpsys activity recents 2>/dev/null | head -n 400\nexit\n", 120000, 5000), safe);
-        note(ctx, "недавние после " + safe + " id=" + again);
+        if (!ids.equals(again)) {
+            note(ctx, "недавние " + safe + " было " + ids + " стало " + again);
+        }
         if (!again.isEmpty()) {
             StringBuilder second = new StringBuilder();
             it = again.iterator();

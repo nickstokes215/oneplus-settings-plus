@@ -172,7 +172,7 @@ public final class StatusBarPlus {
                     int bucket = notes.getWidth() / 12;
                     int sig = notesSig(notes);
                     if (island != islandLaid || bucket != widthLaid || sig != laidSig) {
-                        forceNotes();
+                        pokeNotes();
                     }
                 }
             } catch (Throwable ignored) {
@@ -343,18 +343,24 @@ public final class StatusBarPlus {
         return false;
     }
 
-    /** Капсула и музыка меняют ширину полосы. Раскладка ставится сразу и ещё несколько раз, пока анимация не сядет. */
+    /** Смена острова не ждёт паузу: свёрнутая капсула должна сразу вернуть значки на места. */
+    private static void pokeNotes() {
+        nextForce = android.os.SystemClock.uptimeMillis() + 280L;
+        MAIN.removeCallbacks(RELAY);
+        MAIN.post(RELAY);
+        MAIN.postDelayed(RELAY, 70L);
+        MAIN.postDelayed(RELAY, 180L);
+        MAIN.postDelayed(RELAY, 420L);
+        MAIN.postDelayed(RELAY, 900L);
+    }
+
+    /** Капсула и музыка меняют ширину полосы. Если пауза ещё не прошла, этот путь ждёт. Смена острова идёт через pokeNotes. */
     private static void scheduleNotes() {
         long now = android.os.SystemClock.uptimeMillis();
         if (now < nextForce) {
             return;
         }
-        nextForce = now + 1600L;
-        MAIN.post(RELAY);
-        MAIN.postDelayed(RELAY, 140L);
-        MAIN.postDelayed(RELAY, 380L);
-        MAIN.postDelayed(RELAY, 820L);
-        MAIN.postDelayed(RELAY, 1500L);
+        pokeNotes();
     }
 
     private static final Runnable RELAY = new Runnable() {
@@ -398,6 +404,12 @@ public final class StatusBarPlus {
         } catch (Throwable ignored) {
         }
         sig = sig * 2 + (island ? 1 : 0);
+        int[] cap = capsuleBox(statusBarOf(group));
+        if (cap == null) {
+            sig += 5;
+        } else {
+            sig += 10007 + (cap[2] / 8) * 19 + (cap[0] / 16);
+        }
         int shown = 0;
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
@@ -487,6 +499,15 @@ public final class StatusBarPlus {
         if (!cross && hole != null) {
             room = Math.min(room, Math.max(step, hole[0] - dp(group, extraX)));
         }
+        int[] cap = capsuleBox(statusBarOf(group));
+        if (cap != null) {
+            int[] groupAt = new int[2];
+            group.getLocationOnScreen(groupAt);
+            int capLeft = cap[0] - groupAt[0];
+            if (capLeft > dp(group, 28)) {
+                room = Math.min(room, Math.max(step, capLeft - dp(group, 6)));
+            }
+        }
         int fit = Math.max(1, room / Math.max(step, 1));
         int per = fit;
         int rows = two ? 2 : 1;
@@ -495,7 +516,7 @@ public final class StatusBarPlus {
             per = Math.min(half, fit);
         }
         int keep = num(flag("sb_island_keep", "3"), 3, 0, 8);
-        boolean island = keep > 0 && islandOpen(group);
+        boolean island = keep > 0 && cap != null && cap[2] >= dp(group, 64);
         islandCapped = island;
         if (island) {
             per = Math.min(per, keep);
@@ -909,16 +930,57 @@ public final class StatusBarPlus {
     }
 
     private static boolean islandOpen(View group) {
-        if (android.os.SystemClock.uptimeMillis() < islandUntil) {
+        View bar = statusBarOf(group);
+        if (capsuleBox(bar) != null) {
             return true;
         }
-        View bar = statusBarOf(group);
+        return android.os.SystemClock.uptimeMillis() < islandUntil;
+    }
+
+    /** Самая широкая плашка острова рядом с вырезом, включая развёрнутую запись. */
+    private static int[] capsuleBox(View bar) {
         if (bar == null) {
-            return false;
+            return null;
         }
         int[] at = new int[2];
         bar.getLocationOnScreen(at);
-        return findCapsule(bar, at[0] + bar.getWidth() / 2, at[1] + bar.getHeight() + dp(bar, 12), 0);
+        int center = at[0] + Math.max(bar.getWidth(), 1) / 2;
+        int bottom = at[1] + bar.getHeight() + dp(bar, 28);
+        return widestCapsule(bar, center, bottom, 0);
+    }
+
+    private static int[] widestCapsule(View view, int center, int bottom, int depth) {
+        if (view == null || depth > 8 || view.getVisibility() != View.VISIBLE) {
+            return null;
+        }
+        int[] best = null;
+        if (depth > 0) {
+            int w = view.getWidth();
+            int h = view.getHeight();
+            if (w >= dp(view, 48) && w <= dp(view, 980) && h >= dp(view, 12) && h <= dp(view, 140)) {
+                int[] at = new int[2];
+                view.getLocationOnScreen(at);
+                int mid = at[0] + w / 2;
+                String low = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+                boolean skip = low.contains("clock") || low.contains("battery") || low.contains("notificationicon")
+                        || low.contains("statusicon") || low.contains("iconcontainer") || low.contains("keyguard");
+                boolean named = capsuleName(view);
+                boolean band = !skip && Math.abs(mid - center) < dp(view, 110) && at[1] <= bottom;
+                if ((named || band) && Math.abs(mid - center) < dp(view, 140)) {
+                    best = new int[]{at[0], at[1], w, h};
+                }
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup parent = (ViewGroup) view;
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                int[] child = widestCapsule(parent.getChildAt(i), center, bottom, depth + 1);
+                if (child != null && (best == null || child[2] > best[2])) {
+                    best = child;
+                }
+            }
+        }
+        return best;
     }
 
     private static boolean findCapsule(View view, int center, int bottom, int depth) {
@@ -966,8 +1028,8 @@ public final class StatusBarPlus {
     }
 
     static void islandSeen() {
-        islandUntil = android.os.SystemClock.uptimeMillis() + 1500L;
-        scheduleNotes();
+        islandUntil = android.os.SystemClock.uptimeMillis() + 320L;
+        pokeNotes();
     }
 
     private static boolean islandHeard;

@@ -18,25 +18,35 @@ public final class VpnMask extends BroadcastReceiver {
             return;
         }
         final String kill = clean(intent.getStringExtra("kill"));
+        final String also = intent.getStringExtra("also");
         final String open = clean(intent.getStringExtra("open"));
         final String cmd = command(intent.getStringExtra("cmd"));
-        if (kill.length() == 0 && open.length() == 0) {
+        if (kill.length() == 0 && open.length() == 0 && (also == null || also.trim().length() == 0)) {
             return;
         }
         final PendingResult pending = goAsync();
         new Thread(() -> {
             try {
-                run(script(kill, open, cmd));
+                run(script(kill, also, open, cmd));
             } finally {
                 pending.finish();
             }
         }, "vpn-mask").start();
     }
 
-    private static String script(String kill, String open, String cmd) {
+    private static String script(String kill, String also, String open, String cmd) {
         StringBuilder out = new StringBuilder("set +e\n");
         if (kill.length() > 0) {
             out.append("am force-stop ").append(kill).append('\n');
+        }
+        if (also != null) {
+            String[] extra = also.split("[,\\s]+");
+            for (int i = 0; i < extra.length; i++) {
+                String pkg = clean(extra[i]);
+                if (pkg.length() > 0 && !pkg.equals(kill)) {
+                    out.append("am force-stop ").append(pkg).append('\n');
+                }
+            }
         }
         if (open.length() > 0) {
             out.append("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ")

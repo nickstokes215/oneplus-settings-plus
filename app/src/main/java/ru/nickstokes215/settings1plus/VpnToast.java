@@ -49,8 +49,15 @@ public final class VpnToast {
         }
         hearHttps(ctx);
         hearGemini(ctx);
+        hearYoutube(ctx);
+        hearSpeed(ctx);
+        String seen = alias(front(ctx));
+        if (telegram(ctx, seen)) {
+            return;
+        }
         String raw = LiveFlag.get("vpn_pkgs", "");
-        if (raw.trim().length() == 0) {
+        boolean ytWatch = ytWanted(seen);
+        if (raw.trim().length() == 0 && !ytWatch) {
             waiting = "";
             phase = IDLE;
             pingDone = false;
@@ -81,8 +88,8 @@ public final class VpnToast {
         if (mask && (phase == CLOSING || phase == CHECKING || gate)) {
             return;
         }
-        String pkg = front(ctx);
-        if (pkg.length() == 0 || !listed(raw, pkg) || !safe(pkg)) {
+        String pkg = seen;
+        if (pkg.length() == 0 || (!listed(raw, pkg) && !ytWatch) || !safe(pkg)) {
             if (!pkg.equals(lastPkg)) {
                 lastPkg = pkg;
             }
@@ -132,7 +139,7 @@ public final class VpnToast {
         boolean live = !"0".equals(LiveFlag.get("vpn_ping_live", "1"));
         String whoEarly = profile(back);
         boolean named = "gemini".equals(whoEarly) || "youtube".equals(whoEarly) || "grok".equals(whoEarly);
-        if (!pingOn || (hosts.length() == 0 && !named)) {
+        if ("skip".equals(whoEarly) || !pingOn || (hosts.length() == 0 && !named)) {
             say(host, settle > 0 ? "VPN включён. Жду " + settle + " с." : "VPN включён.");
             sleep(settle * 1000);
             say(host, "Открываю «" + label(host, back) + "».");
@@ -140,7 +147,7 @@ public final class VpnToast {
             return;
         }
         String current = client();
-        int tries = seconds("vpn_tries", 3, 1, 10);
+        int tries = seconds("vpn_tries", 3, 1, 30);
         String who = profile(back);
         for (int round = 0; round < 2; round++) {
             for (int attempt = 1; attempt <= tries; attempt++) {
@@ -162,6 +169,15 @@ public final class VpnToast {
                 }
                 String bad = pingFail(host, window, live, attempt, tries, who);
                 if (bad.length() == 0) {
+                    if ("1".equals(LiveFlag.get("vpn_speed_on", "0"))) {
+                        say(host, "Замеряю скорость…");
+                        String speed = speedLine(host);
+                        if (speed.length() > 0) {
+                            say(host, speed);
+                        } else {
+                            say(host, "Скорость не замерилась.");
+                        }
+                    }
                     say(host, "Проверка прошла. Открываю «" + label(host, back) + "».");
                     XposedBridge.log("SettingsPlus: проверка ок " + who + " " + back);
                     openBack(host, back);
@@ -324,6 +340,12 @@ public final class VpnToast {
         if ("gemini".equals(who)) {
             return geminiFail(ctx, windowSec, live, attempt, tries);
         }
+        if ("youtube".equals(who)) {
+            return youtubeFail(ctx, live, attempt, tries);
+        }
+        if ("skip".equals(who)) {
+            return "";
+        }
         String raw = hostsFor(who);
         if (raw.length() == 0) {
             return "";
@@ -405,14 +427,15 @@ public final class VpnToast {
         try {
             Intent ask = new Intent(GeminiProbe.ASK);
             ask.setPackage("ru.nickstokes215.settings1plus");
-            ask.putExtra("timeout", Math.max(7000, windowSec * 1000));
+            ask.putExtra("timeout", Math.max(8000, windowSec * 1000));
             ask.putExtra("allow", LiveFlag.get("vpn_gemini_allow", ""));
+            ask.putExtra("fresh", 1);
             if (ctx != null) {
                 ctx.sendBroadcast(ask);
             }
         } catch (Throwable ignored) {
         }
-        long until = SystemClock.uptimeMillis() + Math.max(12, windowSec + 6) * 1000L;
+        long until = SystemClock.uptimeMillis() + 48000L;
         synchronized (GEMINI) {
             while (!geminiReady && SystemClock.uptimeMillis() < until) {
                 try {
@@ -431,6 +454,98 @@ public final class VpnToast {
         }
         return line.startsWith("OK") ? "" : (line.length() == 0 ? "Gemini молчит" : line);
     }
+
+    private static String youtubeFail(Context ctx, boolean live, int attempt, int tries) {
+        if (live) {
+            say(ctx, "YouTube: сайт, видео-CDN и скорость, попытка " + attempt + " из " + tries + ".");
+        }
+        if (ctx != null) {
+            try {
+                if ("ru.nickstokes215.settings1plus".equals(ctx.getPackageName())) {
+                    String line = YouTubeProbe.report(ctx);
+                    String head = firstLine(line);
+                    if (head.startsWith("OK")) {
+                        if (live) {
+                            say(ctx, head);
+                        }
+                        return "";
+                    }
+                    return head.length() == 0 ? "YouTube молчит" : head;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        youtubeReady = false;
+        youtubeLine = "";
+        try {
+            Intent ask = new Intent(YouTubeProbe.ASK);
+            ask.setPackage("ru.nickstokes215.settings1plus");
+            if (ctx != null) {
+                ctx.sendBroadcast(ask);
+            }
+        } catch (Throwable ignored) {
+        }
+        long until = SystemClock.uptimeMillis() + 45000L;
+        synchronized (YOUTUBE) {
+            while (!youtubeReady && SystemClock.uptimeMillis() < until) {
+                try {
+                    YOUTUBE.wait(400L);
+                } catch (InterruptedException ignored) {
+                    break;
+                }
+            }
+        }
+        if (!youtubeReady) {
+            return "YouTube не ответил";
+        }
+        String line = firstLine(youtubeLine);
+        if (live && line.length() > 0) {
+            say(ctx, clipLine(line));
+        }
+        return line.startsWith("OK") ? "" : (line.length() == 0 ? "YouTube молчит" : line);
+    }
+
+    private static String speedLine(Context ctx) {
+        if (ctx != null) {
+            try {
+                if ("ru.nickstokes215.settings1plus".equals(ctx.getPackageName())) {
+                    return SpeedProbe.measure();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        speedReady = false;
+        speedLine = "";
+        try {
+            Intent ask = new Intent(SpeedProbe.ASK);
+            ask.setPackage("ru.nickstokes215.settings1plus");
+            if (ctx != null) {
+                ctx.sendBroadcast(ask);
+            }
+        } catch (Throwable ignored) {
+        }
+        long until = SystemClock.uptimeMillis() + 20000L;
+        synchronized (SPEED) {
+            while (!speedReady && SystemClock.uptimeMillis() < until) {
+                try {
+                    SPEED.wait(400L);
+                } catch (InterruptedException ignored) {
+                    break;
+                }
+            }
+        }
+        return speedLine == null ? "" : speedLine;
+    }
+
+    private static volatile boolean youtubeReady;
+    private static volatile String youtubeLine = "";
+    private static final Object YOUTUBE = new Object();
+    private static boolean youtubeHeard;
+    private static volatile boolean speedReady;
+    private static volatile String speedLine = "";
+    private static final Object SPEED = new Object();
+    private static boolean speedHeard;
+    private static long tgAt;
 
     private static volatile boolean geminiReady;
     private static volatile String geminiLine = "";
@@ -465,21 +580,165 @@ public final class VpnToast {
         }
     }
 
-    /** grok и youtube — короткий HTTPS. gemini — страница Google и мобильный бэкенд. */
+    /** grok — короткий HTTPS. gemini и youtube — свои проверки. skip — просто открыть заново. */
     private static String profile(String pkg) {
         if (pkg == null) {
             return "plain";
         }
-        if (pkg.contains("apps.bard")) {
-            return "gemini";
+        if (pkg.contains("apps.bard") || "com.google.android.googlequicksearchbox".equals(pkg)) {
+            return checkOn("vpn_check_gemini") ? "gemini" : "skip";
         }
-        if (pkg.contains("youtube")) {
-            return "youtube";
+        if (ytClient(pkg)) {
+            return checkOn("vpn_check_yt") ? "youtube" : "skip";
         }
         if (pkg.contains("grok")) {
-            return "grok";
+            return checkOn("vpn_check_grok") ? "grok" : "skip";
         }
         return "plain";
+    }
+
+    /** Выключенный тумблер проверки — «0». Пустого ключа ещё нет, поэтому проверка включена. */
+    private static boolean checkOn(String key) {
+        return !"0".equals(LiveFlag.get(key, "1"));
+    }
+
+    /**
+     * Экран Gemini часто принадлежит приложению Google, а в списке записан bard.
+     * Иначе маскировка смотрит не на тот пакет и ничего не закрывает.
+     */
+    private static String alias(String pkg) {
+        if ("com.google.android.googlequicksearchbox".equals(pkg)
+                && listed(LiveFlag.get("vpn_pkgs", ""), "com.google.android.apps.bard")) {
+            return "com.google.android.apps.bard";
+        }
+        return pkg == null ? "" : pkg;
+    }
+
+    /** true — это тост Telegram, маскировку не запускать. Приложение не закрывается. */
+    private static boolean telegram(Context ctx, String pkg) {
+        if (!"1".equals(LiveFlag.get("vpn_tg_on", "0")) || pkg == null || pkg.length() == 0) {
+            return false;
+        }
+        String raw = LiveFlag.get("vpn_tg_pkgs", "").trim();
+        if (raw.length() == 0) {
+            raw = "ir.p2021.telegraph";
+        }
+        if (!listed(raw, pkg)) {
+            return false;
+        }
+        if (vpnOn(ctx)) {
+            return false;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (now - tgAt < 8000L) {
+            return true;
+        }
+        tgAt = now;
+        String text = LiveFlag.get("vpn_tg_text", "").trim();
+        if (text.length() == 0) {
+            text = "Telegram в России не ходит напрямую. Нужен VPN, прокси или tgwsproxy.";
+        }
+        int size = 15;
+        try {
+            size = Integer.parseInt(LiveFlag.get("vpn_tg_size", "15").trim());
+        } catch (Throwable ignored) {
+        }
+        boolean italic = "1".equals(LiveFlag.get("vpn_tg_italic", "0"));
+        int color = 0;
+        try {
+            String hex = LiveFlag.get("vpn_tg_color", "").trim();
+            if (hex.length() > 0) {
+                color = (int) Long.parseLong(hex, 16);
+            }
+        } catch (Throwable ignored) {
+        }
+        String look = LiveFlag.get("vpn_tg_look", "");
+        KillBack.sayOwn(ctx, text, size, italic, color, look);
+        return true;
+    }
+
+    /** Клиент YouTube закрывается так же, как Grok, даже если его нет в общем списке. */
+    private static boolean ytWanted(String pkg) {
+        return "1".equals(LiveFlag.get("vpn_yt_on", "1")) && ytClient(pkg);
+    }
+
+    private static boolean ytClient(String pkg) {
+        if (pkg == null || pkg.length() == 0) {
+            return false;
+        }
+        if (pkg.contains("youtube")) {
+            return true;
+        }
+        String raw = LiveFlag.get("vpn_yt_pkgs", "").trim();
+        if (raw.length() == 0) {
+            return "com.google.android.youtube".equals(pkg);
+        }
+        return listed(raw, pkg);
+    }
+
+    private static String firstLine(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        int nl = raw.indexOf('\n');
+        String line = nl < 0 ? raw : raw.substring(0, nl);
+        return line.trim();
+    }
+
+    private static void hearYoutube(Context ctx) {
+        if (youtubeHeard || ctx == null) {
+            return;
+        }
+        youtubeHeard = true;
+        try {
+            android.content.IntentFilter filter = new android.content.IntentFilter(YouTubeProbe.ANSWER);
+            ctx.registerReceiver(new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (intent == null) {
+                        return;
+                    }
+                    youtubeLine = intent.getStringExtra("line");
+                    if (youtubeLine == null) {
+                        youtubeLine = "";
+                    }
+                    youtubeReady = true;
+                    synchronized (YOUTUBE) {
+                        YOUTUBE.notifyAll();
+                    }
+                }
+            }, filter, Context.RECEIVER_EXPORTED);
+        } catch (Throwable t) {
+            youtubeHeard = false;
+        }
+    }
+
+    private static void hearSpeed(Context ctx) {
+        if (speedHeard || ctx == null) {
+            return;
+        }
+        speedHeard = true;
+        try {
+            android.content.IntentFilter filter = new android.content.IntentFilter(SpeedProbe.ANSWER);
+            ctx.registerReceiver(new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (intent == null) {
+                        return;
+                    }
+                    speedLine = intent.getStringExtra("line");
+                    if (speedLine == null) {
+                        speedLine = "";
+                    }
+                    speedReady = true;
+                    synchronized (SPEED) {
+                        SPEED.notifyAll();
+                    }
+                }
+            }, filter, Context.RECEIVER_EXPORTED);
+        } catch (Throwable t) {
+            speedHeard = false;
+        }
     }
 
     private static String hostsFor(String who) {
@@ -501,7 +760,7 @@ public final class VpnToast {
         if ("gemini".equals(kind)) {
             extra = "\nУ Gemini обычный пинг сайта врёт: Google отдаёт 200 и заглушку. Смотрелась страна, которую вписал сам Google, и мобильный бэкенд.";
         } else if ("youtube".equals(kind)) {
-            extra = "\nДля YouTube хватает ответа www.youtube.com и youtubei.googleapis.com.";
+            extra = "\nДля YouTube смотрелись сайт, кэш googlevideo и кусок реального потока. Медленнее 180 КБ/с — это замедление, не «сайт открылся».";
         }
         return head + extra + "\nЧто можно сделать"
                 + "\n• Сменить страну ещё раз. Для Gemini лучше США, Германия или Нидерланды."
@@ -588,12 +847,22 @@ public final class VpnToast {
             Intent intent = new Intent(VpnMask.ACTION);
             intent.setPackage("ru.nickstokes215.settings1plus");
             intent.putExtra("kill", kill == null ? "" : kill);
+            intent.putExtra("also", alsoFor(kill));
             intent.putExtra("open", open == null ? "" : open);
             intent.putExtra("cmd", cmd == null ? "" : cmd);
             intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
             ctx.sendBroadcast(intent);
         } catch (Throwable ignored) {
         }
+    }
+
+    /** Вместе с Gemini гасится приложение Google. Обратно открывается только Gemini. */
+    private static String alsoFor(String kill) {
+        if ("com.google.android.apps.bard".equals(kill)
+                && !"0".equals(LiveFlag.get("vpn_gemini_both", "1"))) {
+            return "com.google.android.googlequicksearchbox";
+        }
+        return "";
     }
 
     private static String autoCmd() {

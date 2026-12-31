@@ -201,6 +201,22 @@
         </receiver>
 
         <receiver
+            android:name=".YouTubeProbe"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="ru.nickstokes215.settings1plus.YOUTUBE_PROBE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".SpeedProbe"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="ru.nickstokes215.settings1plus.SPEED_PROBE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".RootCmd"
             android:exported="true">
             <intent-filter>

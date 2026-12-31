@@ -1267,30 +1267,39 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Навигация"));
         card.addView(title("Кнопки навигации", 20, true));
-        card.addView(body("«Не трогать» не перехватывает «Домой» ни на внешнем, ни на внутреннем экране: штатное «Обведи и найди» остаётся как в системе, двойной тап и удержание модуля при этом не работают. «Обычное «Домой»» пропускает короткое нажатие, но если заданы двойной тап или удержание, клавиша сначала забирается модулем и длинное «Обведи и найди» пропадает. Удержание «Назад» со значением «Закрыть приложение» гасит приложение в фокусе: короткое нажатие остаётся обычным «Назад»."));
+        card.addView(body("«Не трогать» стоит первым у каждого жеста: клавиша остаётся системной, модуль её не забирает. «Ничего» — жест модуля выключен, но соседние варианты этой же кнопки, если заданы, по-прежнему могут её перехватить. «Обычное «Домой»» пропускает короткое нажатие. Удержание «Назад» со значением «Закрыть приложение» гасит приложение в фокусе: короткое нажатие остаётся обычным «Назад»."));
         addPreview(card, "nav");
         choiceRow(card, "Удержание «Недавние»", "nav_recent", "none",
-                new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep"},
-                new String[]{"Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон"});
+                new String[]{"pass", "none", "shade", "qs", "power", "settings", "camera", "sleep"},
+                new String[]{"Не трогать", "Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон"});
         choiceRow(card, "Обычное «Домой»", "nav_home", "home",
                 new String[]{"pass", "home", "shade", "qs", "power", "settings", "camera", "sleep", "recents", "circle"},
                 new String[]{"Не трогать", "Обычное «Домой»", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние", "Обведи и найди"});
         choiceRow(card, "Двойной тап «Домой»", "nav_home2", "none",
-                new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep", "recents"},
-                new String[]{"Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние"});
+                new String[]{"pass", "none", "shade", "qs", "power", "settings", "camera", "sleep", "recents"},
+                new String[]{"Не трогать", "Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние"});
         choiceRow(card, "Удержание «Домой»", "nav_home_hold", "none",
-                new String[]{"none", "shade", "qs", "power", "settings", "camera", "sleep", "recents", "circle"},
-                new String[]{"Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние", "Обведи и найди"});
+                new String[]{"pass", "none", "shade", "qs", "power", "settings", "camera", "sleep", "recents", "circle"},
+                new String[]{"Не трогать", "Ничего", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние", "Обведи и найди"});
         choiceRow(card, "Удержание «Назад»", "nav_back_hold", "none",
-                new String[]{"none", "kill", "shade", "qs", "power", "settings", "camera", "sleep", "recents", "circle"},
-                new String[]{"Ничего", "Закрыть приложение", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние", "Обведи и найди"});
+                new String[]{"pass", "none", "kill", "shade", "qs", "power", "settings", "camera", "sleep", "recents", "circle"},
+                new String[]{"Не трогать", "Ничего", "Закрыть приложение", "Уведомления", "Быстрые", "Питание", "Настройки", "Камера", "Сон", "Недавние", "Обведи и найди"});
         choiceRow(card, "Сколько держать «Назад»", KillBack.KEY_MS, "300",
                 new String[]{"300", "500", "700", "1000"},
                 new String[]{"300 мс", "500 мс", "700 мс", "1 с"});
         Button killList = button("Белый список «Назад»", Look.onAccent, Look.accent);
         killList.setOnClickListener(v -> startActivity(new Intent(this, KillListActivity.class)));
         card.addView(killList, topGap());
-        card.addView(body("Уведомления раскрывают шторку. Быстрые — панель переключателей. Питание — меню выключения, если Интерфейс его отдаёт, иначе панель переключателей. Настройки и камера открывают свой экран. Сон гасит экран. Недавние доступны на двойном тапе «Домой». «Обведи и найди» открывает жест Google. Шкалы ниже сами задают силу, без готовых ступеней. Ноль выключает отклик. Обычное «Домой» — один удар. Своё действие — три удара подряд, заметно сильнее."));
+        card.addView(body("Уведомления раскрывают шторку. Быстрые — панель переключателей. Питание — меню выключения, если Интерфейс его отдаёт, иначе панель переключателей. Настройки и камера открывают свой экран. Сон гасит экран. Недавние доступны на двойном тапе «Домой». «Обведи и найди» открывает жест Google."));
+        View vibeLine = new View(this);
+        vibeLine.setBackgroundColor(dividerColor);
+        LinearLayout.LayoutParams vibeGap = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+        vibeGap.topMargin = dp(18);
+        vibeGap.bottomMargin = dp(6);
+        card.addView(vibeLine, vibeGap);
+        card.addView(title("Вибрация", 16, true));
+        card.addView(body("Отдельный отклик клавиш. Обычное «Домой» — один удар. Своё действие — три удара подряд, заметно сильнее. Ноль на шкале выключает вибрацию."));
         slider(card, "Вибрация обычного «Домой»", "nav_buzz_home", 60);
         slider(card, "Вибрация своего действия", "nav_buzz_act", 80);
         return card;
@@ -1300,7 +1309,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Навигация"));
         card.addView(title("Закрытие кнопкой «Назад»", 20, true));
-        card.addView(body("Тот же порог, что в карточке «Кнопки навигации». Тумблер ниже включает закрытие, даже если в списке «Удержание «Назад»» стоит «Ничего». Белый список общий. Короткое нажатие не перехватывается."));
+        card.addView(body("Тот же порог, что в карточке «Кнопки навигации». Тумблер ниже включает закрытие, даже если в списке «Удержание «Назад»» стоит «Ничего» или «Не трогать». Белый список общий. Короткое нажатие не перехватывается."));
+        addPreview(card, "killback");
         card.addView(devSwitch(KillBack.KEY_ON, "Закрывать удержанием «Назад»", "0"));
         choiceRow(card, "Сколько держать", KillBack.KEY_MS, "300",
                 new String[]{"300", "500", "700", "1000"},
@@ -1338,12 +1348,22 @@ public class SettingsActivity extends Activity {
         Button list = button("Белый список приложений", Look.onAccent, Look.accent);
         list.setOnClickListener(v -> startActivity(new Intent(this, KillListActivity.class)));
         card.addView(list, topGap());
-        TextView credit = body("Основано на KillAppNow от samahmed");
-        credit.setTextColor(Look.muted);
-        credit.setPadding(0, dp(12), 0, 0);
+        String creditText = "Эта часть модуля портирована из KillAppNow. Оригинал: https://github.com/samahmed/KillAppNow";
+        String link = "https://github.com/samahmed/KillAppNow";
+        SpannableString creditSpan = new SpannableString(creditText);
+        int linkAt = creditText.indexOf(link);
+        if (linkAt >= 0) {
+            creditSpan.setSpan(new android.text.style.UnderlineSpan(), linkAt, linkAt + link.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        TextView credit = new TextView(this);
+        credit.setText(creditSpan);
+        credit.setTextColor(bodyColor);
+        credit.setTypeface(Look.face, Typeface.ITALIC);
+        credit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        credit.setPadding(0, dp(14), 0, 0);
         credit.setOnClickListener(v -> {
             try {
-                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/samahmed/KillAppNow")));
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)));
             } catch (Throwable ignored) {
             }
         });
@@ -3651,14 +3671,18 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Капсула"));
         card.addView(title("Капсула", 20, true));
+        card.addView(title("Динамический остров", 18, true));
         card.addView(body("Короткие слова капсулы сверху: звонок, вибрация, тишина и низкий заряд. Каждое можно назвать самому. Для «Батарея» и «Зарядка» капсула расширяется примерно на две буквы вправо, текст сдвигается внутрь плашки. Подпись подставляется в текст капсулы, когда Интерфейс её рисует."));
+        Button open = button("Открыть список", Look.onAccent, Look.accent);
+        open.setOnClickListener(v -> startActivity(new Intent(this, IslandActivity.class)));
+        card.addView(open, topGap());
         card.addView(title("Музыка", 18, true));
         card.addView(body("Пока играет музыка, короткий тап по капсуле открывает приложение, удержание — плавающее окно с паузой, назад и вперёд. Тумблер меняет эти два жеста местами. Запись экрана, заряд и другие капсулы не трогаются. По умолчанию выключено, жесты остаются системными. После смены перезапусти Интерфейс."));
         card.addView(flagSwitch("cap_music_swap", "Короткий тап — окно, удержание — приложение"));
         addPreview(card, "music");
-        Button open = button("Открыть список", Look.onAccent, Look.accent);
-        open.setOnClickListener(v -> startActivity(new Intent(this, IslandActivity.class)));
-        card.addView(open, topGap());
+        Button restartIsland = button("Перезапустить SystemUI (Интерфейс)", Look.onAccent, Look.accent);
+        restartIsland.setOnClickListener(v -> restartSystemUi());
+        card.addView(restartIsland, topGap());
         return card;
     }
 
@@ -3745,6 +3769,7 @@ public class SettingsActivity extends Activity {
         card.addView(caption(title));
         String current = TargetStore.get(this, key, fallback);
         boolean grid = "aod_grid_style".equals(key);
+        boolean roomy = "qs_pct_bubble".equals(key) || IdleDup.KEY.equals(key);
         int per = grid || values.length >= 20 ? 5 : chipColumns(labels);
         int longest = 0;
         for (int n = 0; n < labels.length; n++) {
@@ -3752,7 +3777,7 @@ public class SettingsActivity extends Activity {
                 longest = labels[n].length();
             }
         }
-        boolean pair = !grid && per <= 2 && longest >= 16;
+        boolean pair = !grid && !roomy && per <= 2 && longest >= 16;
         LinearLayout row = null;
         for (int i = 0; i < values.length; i++) {
             if (i % per == 0) {
@@ -3776,6 +3801,20 @@ public class SettingsActivity extends Activity {
                 item.setMinHeight(h);
                 item.setMinimumHeight(h);
                 item.setPadding(dp(1), 0, dp(1), 0);
+            } else if (roomy) {
+                item.setSingleLine(false);
+                item.setMaxLines(2);
+                item.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                item.setGravity(Gravity.CENTER);
+                item.setIncludeFontPadding(false);
+                item.setMinWidth(0);
+                item.setMinimumWidth(0);
+                item.setAutoSizeTextTypeWithDefaults(0);
+                item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                h = dp(56);
+                item.setMinHeight(h);
+                item.setMinimumHeight(h);
+                item.setPadding(dp(6), 0, dp(6), 0);
             } else if (pair) {
                 item.setSingleLine(false);
                 item.setMaxLines(2);
@@ -3829,6 +3868,7 @@ public class SettingsActivity extends Activity {
                 android.view.ViewParent host = chips.getParent();
                 if (host instanceof ViewGroup) {
                     ViewGroup box = (ViewGroup) host;
+                    mirrorNumber(box, key, value);
                     for (int r = 0; r < box.getChildCount(); r++) {
                         View line = box.getChildAt(r);
                         if (!(line instanceof LinearLayout) || !key.equals(line.getTag())) {
@@ -3896,6 +3936,7 @@ public class SettingsActivity extends Activity {
         ask.addView(label("Подтверждение"));
         ask.addView(title("Спрашивать перед переключением", 20, true));
         ask.addView(body("Отдельный вопрос на каждый пункт Настроек. Включено — перед сменой появляется диалог. Выключено — пункт переключается сразу. Пустой выбор берёт прежнее общее значение."));
+        addPreview(ask, "confirm");
         ask.addView(confirmSwitch("confirm_air", "Авиарежим"), topGap());
         ask.addView(confirmSwitch("confirm_wifi", "Wi-Fi"), topGap());
         ask.addView(confirmSwitch("confirm_bt", "Bluetooth"), topGap());
@@ -4344,15 +4385,22 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Клавиши"));
         card.addView(title("Громкость", 20, true));
-        card.addView(body("Каждая клавиша громкости может делать разное в портрете и в альбоме. «Как в системе» ничего не перехватывает. «Медиа», «Звонок» и «Будильник» крутят свой поток и показывают системную полоску. «Яркость» двигает подсветку. «Глотать» нажатие съедает. Пока тумблер выключен, клавиши штатные. Хук стоит в системном сервере, после смены перезагрузка не нужна, но модуль должен быть отмечен у android."));
-        card.addView(flagSwitch("vol_on", "Свои действия клавиш"));
+        card.addView(body("Физические «громче» и «тише» можно поменять местами отдельно для портрета и для альбома. «Громкость +» на клавише вверх ничего не перехватывает. «Громкость −» на клавише вверх крутит тише, и наоборот. Пока тумблер выключен, клавиши штатные. Старые значения «медиа», «яркость» и «глотать» больше не действия: такая клавиша снова как в системе. Хук стоит в системном сервере."));
+        card.addView(flagSwitch("vol_on", "Менять громкость + и − местами"));
         addPreview(card, "volume");
-        String[] values = new String[] {"stock", "media", "ring", "alarm", "bright", "none"};
-        String[] labels = new String[] {"Как в системе", "Медиа", "Звонок", "Будильник", "Яркость", "Глотать"};
-        choiceRow(card, "Альбом, громче", "vol_land_up", "stock", values, labels);
-        choiceRow(card, "Альбом, тише", "vol_land_down", "stock", values, labels);
-        choiceRow(card, "Портрет, громче", "vol_port_up", "stock", values, labels);
-        choiceRow(card, "Портрет, тише", "vol_port_down", "stock", values, labels);
+        String[] volValues = new String[] {"plus", "minus"};
+        String[] volLabels = new String[] {"Громкость +", "Громкость −"};
+        card.addView(title("Внешний экран", 16, true));
+        choiceRow(card, "Альбом, клавиша вверх", "vol_land_up", "plus", volValues, volLabels);
+        choiceRow(card, "Альбом, клавиша вниз", "vol_land_down", "minus", volValues, volLabels);
+        choiceRow(card, "Портрет, клавиша вверх", "vol_port_up", "plus", volValues, volLabels);
+        choiceRow(card, "Портрет, клавиша вниз", "vol_port_down", "minus", volValues, volLabels);
+        card.addView(title("Внутренний экран", 16, true));
+        card.addView(body("У OnePlus Open на раскрытом экране клавиши стоят иначе, чем на крышке. Эта карта читается, когда меньшая сторона экрана от 600 dp. Пока здесь «Громкость +» сверху и «Громкость −» снизу, поведение штатное."));
+        choiceRow(card, "Альбом, клавиша вверх", "vol_in_land_up", "plus", volValues, volLabels);
+        choiceRow(card, "Альбом, клавиша вниз", "vol_in_land_down", "minus", volValues, volLabels);
+        choiceRow(card, "Портрет, клавиша вверх", "vol_in_port_up", "plus", volValues, volLabels);
+        choiceRow(card, "Портрет, клавиша вниз", "vol_in_port_down", "minus", volValues, volLabels);
         return card;
     }
 
@@ -4360,8 +4408,15 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label("Модуль"));
         card.addView(title("Диагностика", 20, true));
-        card.addView(body("Сюда стекаются строки модуля: надписи, недавние, память, ошибки. Сверху — какие процессы реально подняли модуль в LSPosed и где упал последний хук. Файл дописывается в /sdcard/Backup/Settings1+.log и сам себя не затирает. Если он станет больше 2 МБ, начало уйдёт в Settings1+.old.log. Старый файл из Download ещё читается, новые строки туда больше не пишутся. Если терминал пуст, закрой что-нибудь кнопкой «Назад» и нажми «Обновить»: строки приходят из Интерфейса и из системного сервера."));
+        card.addView(body("Сюда стекаются строки модуля: надписи, недавние, память, ошибки. Сверху — какие процессы реально подняли модуль в LSPosed и где упал последний хук. Файл дописывается в /sdcard/Backup/Settings1+.log и сам себя не затирает. Если он станет больше 2 МБ, начало уйдёт в Settings1+.old.log. Старый файл из Download ещё читается, новые строки туда больше не пишутся."));
         card.addView(flagSwitch(Diag.KEY_FILE, "Писать /sdcard/Backup/Settings1+.log"));
+        TextView termTitle = title("Терминал", 18, true);
+        termTitle.setGravity(Gravity.CENTER);
+        termTitle.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        LinearLayout.LayoutParams termTitleLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        termTitleLp.topMargin = dp(14);
+        card.addView(termTitle, termTitleLp);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         android.graphics.drawable.GradientDrawable plate = new android.graphics.drawable.GradientDrawable();
@@ -4377,17 +4432,20 @@ public class SettingsActivity extends Activity {
         scroll.addView(term);
         LinearLayout.LayoutParams box = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(280));
-        box.topMargin = dp(12);
+        box.topMargin = dp(8);
         card.addView(scroll, box);
         Runnable refresh = () -> {
             String text = Diag.read(SettingsActivity.this);
             String head = Diag.scopeHead(text);
             term.setText(text.length() == 0 ? head + "Пока пусто. Закрой что-нибудь кнопкой «Назад» или включи файл и повтори." : head + text);
-            scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+            scroll.scrollTo(0, 0);
         };
         refresh.run();
         Button update = button("Обновить", Look.onAccent, Look.accent);
-        update.setOnClickListener(v -> refresh.run());
+        update.setOnClickListener(v -> {
+            refresh.run();
+            scrollPageTo(termTitle);
+        });
         card.addView(update, topGap());
         Button copy = button("Копировать", Look.text, Look.chip);
         copy.setOnClickListener(v -> {
@@ -4470,10 +4528,37 @@ public class SettingsActivity extends Activity {
                 new String[]{"3 с", "5 с", "8 с", "10 с"});
         card.addView(devSwitch("vpn_ping_on", "Проверять адрес перед возвратом", "0"));
         card.addView(devSwitch("vpn_ping_live", "Подробный пинг", "1"));
-        card.addView(body("Подробный пинг пишет попытку и секунды ожидания. Сколько попыток — ниже, по умолчанию три. Столько же молчаний подряд закрывают текущий VPN и открывают запасной. Если сейчас Happ, запасной будет AdGuard, и наоборот. Ещё столько же — окно с советами и две кнопки: подождать или открыть с предупреждением."));
+        card.addView(body("Подробный пинг пишет попытку и секунды ожидания. Сколько попыток — ниже, по умолчанию три, своё число от 1 до 30. Столько же молчаний подряд закрывают текущий VPN и открывают запасной. Если сейчас Happ, запасной будет AdGuard, и наоборот. Ещё столько же — окно с советами и две кнопки: подождать или открыть с предупреждением."));
         choiceRow(card, "Попыток на один VPN", "vpn_tries", "3",
                 new String[]{"3", "5", "10"},
                 new String[]{"3", "5", "10"});
+        EditText triesOwn = field(TargetStore.get(this, "vpn_tries", "3"));
+        triesOwn.setTag("vpn_tries");
+        triesOwn.setHint("своё число, 1–30");
+        triesOwn.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        triesOwn.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String text = s == null ? "" : s.toString().trim();
+                if (text.length() == 0) {
+                    return;
+                }
+                TargetStore.put(SettingsActivity.this, "vpn_tries", text);
+                try {
+                    PrefsBus.send(SettingsActivity.this);
+                } catch (Throwable ignored) {
+                }
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+        card.addView(triesOwn, topGap());
         EditText alt = field(TargetStore.get(this, "vpn_client_alt", ""));
         alt.setSingleLine(true);
         alt.setHint("пусто — Happ или AdGuard, какой не основной");
@@ -4564,6 +4649,72 @@ public class SettingsActivity extends Activity {
             }, "s1p-gemini").start();
         });
         card.addView(gemini, topGap());
+        card.addView(body("Проверки можно выключить по отдельности. Тогда VPN всё равно поднимается, но адрес, страна и скорость не спрашиваются: после паузы приложение просто открывается. Пока тумблер включён, проверка работает как раньше."));
+        card.addView(devSwitch("vpn_check_grok", "Проверять Grok", "1"));
+        card.addView(devSwitch("vpn_check_gemini", "Проверять Gemini", "1"));
+        card.addView(devSwitch("vpn_check_yt", "Проверять YouTube", "1"));
+        card.addView(devSwitch("vpn_gemini_both", "Вместе с Gemini гасить Google", "1"));
+        card.addView(body("У Gemini окно часто живёт в приложении Google (com.google.android.googlequicksearchbox). Пока тумблер включён, закрываются оба, а открывается снова только Gemini. Текст из строки ввода копируется до закрытия, если включена служба «Строка ввода». Поле WebView она видит не всегда."));
+        card.addView(body("YouTube. Официальный клиент и любой пакет, в имени которого есть youtube, без VPN закрываются так же, как Grok: клиент VPN, проверка, потом приложение снова. Свой клиент без слова youtube, например NewPipe, пишется ниже. Проверка качает кусок потока и смотрит, не режет ли его замедление."));
+        card.addView(devSwitch("vpn_yt_on", "Ловить клиенты YouTube", "1"));
+        EditText ytPkgs = field(TargetStore.get(this, "vpn_yt_pkgs", ""));
+        ytPkgs.setSingleLine(false);
+        ytPkgs.setMinLines(2);
+        ytPkgs.setHint("com.google.android.youtube\norg.schabi.newpipe");
+        remember(ytPkgs, "vpn_yt_pkgs");
+        card.addView(ytPkgs, topGap());
+        Button youtube = button("Проверить YouTube сейчас", Look.onAccent, Look.accent);
+        youtube.setOnClickListener(v -> {
+            youtube.setEnabled(false);
+            youtube.setText("Проверяю YouTube…");
+            new Thread(() -> {
+                String report;
+                try {
+                    report = YouTubeProbe.report(SettingsActivity.this);
+                } catch (Throwable t) {
+                    report = "Проверка не запустилась.";
+                }
+                String text = report;
+                runOnUiThread(() -> {
+                    youtube.setEnabled(true);
+                    youtube.setText("Проверить YouTube сейчас");
+                    if (isFinishing()) {
+                        return;
+                    }
+                    new android.app.AlertDialog.Builder(this)
+                            .setTitle("YouTube")
+                            .setMessage(text)
+                            .setPositiveButton("Закрыть", null)
+                            .show();
+                });
+            }, "s1p-youtube-ui").start();
+        });
+        card.addView(youtube, topGap());
+        card.addView(devSwitch("vpn_speed_on", "После удачной проверки замерить скорость", "0"));
+        card.addView(body("Если страна подошла, перед открытием приложения качается около мегабайта и в надписи пишется скорость. Выключено по умолчанию. Неудачный замер приложение не держит."));
+        card.addView(title("Telegram", 18, true));
+        card.addView(body("Только надпись, ничего не закрывается. По умолчанию выключено: если прокси уже есть, тост не нужен. Пустое имя пакета — ir.p2021.telegraph. Размер, курсив, цвет и вид относятся только к этой надписи."));
+        card.addView(devSwitch("vpn_tg_on", "Надпись при запуске Telegram", "0"));
+        EditText tgPkg = field(TargetStore.get(this, "vpn_tg_pkgs", ""));
+        tgPkg.setHint("ir.p2021.telegraph");
+        remember(tgPkg, "vpn_tg_pkgs");
+        card.addView(tgPkg, topGap());
+        EditText tgText = field(TargetStore.get(this, "vpn_tg_text", ""));
+        tgText.setSingleLine(false);
+        tgText.setMinLines(2);
+        tgText.setHint("Telegram в России не ходит напрямую. Нужен VPN, прокси или tgwsproxy.");
+        remember(tgText, "vpn_tg_text");
+        card.addView(tgText, topGap());
+        choiceRow(card, "Размер этой надписи", "vpn_tg_size", "15",
+                new String[]{"13", "15", "17", "20", "22"},
+                new String[]{"13", "15", "17", "20", "22"});
+        card.addView(devSwitch("vpn_tg_italic", "Курсив этой надписи", "0"));
+        choiceRow(card, "Цвет текста", "vpn_tg_color", "",
+                new String[]{"", "FFFFFFFF", "FF111111", "FFD1FAE5", "FFFFF4D6"},
+                new String[]{"Как у вида", "Белый", "Чёрный", "Зелёный", "Янтарный"});
+        choiceRow(card, "Вид этой надписи", "vpn_tg_look", "",
+                new String[]{"", "dark", "light", "graphite", "blue", "green", "red", "amber"},
+                new String[]{"Общий", "Тёмная", "Светлая", "Графит", "Синяя", "Зелёная", "Красная", "Янтарная"});
         return card;
     }
 
@@ -4618,6 +4769,46 @@ public class SettingsActivity extends Activity {
                 }
             }
         });
+    }
+
+    /** «Обновить» в диагностике ведёт к заголовку терминала, не к началу модуля. */
+    private void scrollPageTo(View target) {
+        if (scrollView == null || target == null) {
+            return;
+        }
+        scrollView.post(() -> {
+            int y = 0;
+            View walk = target;
+            while (walk != null && walk != scrollView) {
+                y += walk.getTop();
+                if (!(walk.getParent() instanceof View)) {
+                    break;
+                }
+                walk = (View) walk.getParent();
+            }
+            int max = 0;
+            if (scrollView.getChildCount() > 0) {
+                max = Math.max(0, scrollView.getChildAt(0).getHeight() - scrollView.getHeight());
+            }
+            scrollView.smoothScrollTo(0, Math.max(0, Math.min(max, y - dp(8))));
+        });
+    }
+
+    /** Кнопка «3 / 5 / 10» пишет то же число в соседнее поле. */
+    private void mirrorNumber(ViewGroup box, String key, String value) {
+        if (box == null || key == null) {
+            return;
+        }
+        for (int i = 0; i < box.getChildCount(); i++) {
+            View child = box.getChildAt(i);
+            if (child instanceof EditText && key.equals(child.getTag())) {
+                EditText edit = (EditText) child;
+                String now = edit.getText() == null ? "" : edit.getText().toString();
+                if (!value.equals(now)) {
+                    edit.setText(value);
+                }
+            }
+        }
     }
 
     private Switch flagSwitch(String key, String title) {

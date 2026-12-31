@@ -752,6 +752,46 @@ public final class KillBack {
         say(ctx, text, Display.INVALID_DISPLAY);
     }
 
+    /** Свой размер, курсив, цвет текста и вид плашки. Остальные надписи это не трогает. */
+    public static void sayOwn(Context ctx, String text, int sizeSp, boolean italic, int color, String look) {
+        if (text == null || text.length() == 0) {
+            return;
+        }
+        final Context host = uiContext() != null ? uiContext() : ctx;
+        if (host == null) {
+            return;
+        }
+        final String line = text;
+        final int size = sizeSp;
+        final boolean slant = italic;
+        final int ink = color;
+        final String face = look;
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                ownSize = size;
+                ownItalic = slant ? 1 : 0;
+                ownColor = ink;
+                ownLook = face == null || face.length() == 0 ? null : face;
+                try {
+                    if (!showWindow(host, line, Display.INVALID_DISPLAY)) {
+                        XposedBridge.log(TAG + " надпись не встала");
+                    }
+                } finally {
+                    ownSize = -1;
+                    ownItalic = 0;
+                    ownColor = 0;
+                    ownLook = null;
+                }
+            }
+        });
+    }
+
+    private static int ownSize = -1;
+    private static int ownItalic;
+    private static int ownColor;
+    private static String ownLook;
+
     public static void say(Context ctx, String text, int displayId) {
         if (text == null || text.length() == 0) {
             return;
@@ -1494,11 +1534,18 @@ public final class KillBack {
         view.setGravity(android.view.Gravity.CENTER);
         view.setTextAlignment(android.view.View.TEXT_ALIGNMENT_CENTER);
         int[] ink = plateInk();
+        if (ownColor != 0) {
+            ink[1] = ownColor;
+        }
         view.setTextColor(ink[1]);
         int sp = 15;
-        try {
-            sp = Integer.parseInt(LiveFlag.get("plate_size", "15"));
-        } catch (Throwable ignored) {
+        if (ownSize > 0) {
+            sp = ownSize;
+        } else {
+            try {
+                sp = Integer.parseInt(LiveFlag.get("plate_size", "15"));
+            } catch (Throwable ignored) {
+            }
         }
         if (sp < 11) {
             sp = 11;
@@ -1507,8 +1554,15 @@ public final class KillBack {
             sp = 28;
         }
         view.setTextSize(sp);
-        if ("1".equals(LiveFlag.get("plate_bold", "0"))) {
-            view.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        int style = 0;
+        if (ownSize < 0 && "1".equals(LiveFlag.get("plate_bold", "0"))) {
+            style |= android.graphics.Typeface.BOLD;
+        }
+        if (ownItalic == 1) {
+            style |= android.graphics.Typeface.ITALIC;
+        }
+        if (style != 0) {
+            view.setTypeface(android.graphics.Typeface.defaultFromStyle(style));
         }
         String stroke = LiveFlag.get("plate_ink", "0");
         if (!"0".equals(stroke)) {
@@ -1538,7 +1592,7 @@ public final class KillBack {
 
     /** Фон, текст, цвет рамки. */
     private static int[] plateInk() {
-        String look = LiveFlag.get("plate_look", "dark");
+        String look = ownLook != null && ownLook.length() > 0 ? ownLook : LiveFlag.get("plate_look", "dark");
         if ("light".equals(look)) {
             return new int[]{0xF5F5F5F5, 0xFF1A1A1A, 0xFF8A8A8A};
         }
@@ -2165,7 +2219,7 @@ public final class KillBack {
         if ("kill".equals(back)) {
             return true;
         }
-        if (back.length() > 0 && !"none".equals(back)) {
+        if (back.length() > 0 && !"none".equals(back) && !"pass".equals(back)) {
             return false;
         }
         return "1".equals(LiveFlag.get(KEY_ON, "0"));

@@ -102,7 +102,9 @@ public final class ScenePreview {
         if ("aodnotes".equals(kind)) return "Значки на AOD";
         if ("recents".equals(kind)) return "Недавние";
         if ("music".equals(kind)) return "Музыка в капсуле";
-        if ("volume".equals(kind)) return "Громкость и ориентация";
+        if ("volume".equals(kind)) return "Громкость + и −";
+        if ("confirm".equals(kind)) return "Спрашивать перед переключением";
+        if ("killback".equals(kind)) return "Закрытие удержанием «Назад»";
         return "Как это выглядит";
     }
 
@@ -180,7 +182,9 @@ public final class ScenePreview {
         if ("nav".equals(kind)) return "Удержание «Недавние» и двойной тап «Домой». Пока выбрано «Ничего», кнопки системные.";
         if ("lock".equals(kind)) return "Календарь месяца на выбранном месте. Сам по экрану не ездит.";
         if ("music".equals(kind)) return "Короткий тап открывает плавающее окно паузы и перемотки. Удержание открывает само приложение. Пока тумблер выключен, всё наоборот, как в системе.";
-        if ("volume".equals(kind)) return "В портрете и в альбоме у клавиш свои действия. «Как в системе» клавишу не перехватывает. Пока тумблер выключен, громкость штатная.";
+        if ("volume".equals(kind)) return "Клавиши «громче» и «тише» меняются местами отдельно на крышке и на раскрытом экране. Пока стоит «Громкость +» на клавише вверх, нажатие не перехватывается.";
+        if ("confirm".equals(kind)) return "Перед сменой Wi-Fi, авиарежима, Bluetooth, геолокации или NFC появляется вопрос. Выключенный пункт переключается сразу.";
+        if ("killback".equals(kind)) return "Палец держит «Назад» дольше порога. Приложение в фокусе гаснет, короткое нажатие остаётся обычным «Назад».";
         return "Схема того, что делает этот пункт. Это не скриншот системы.";
     }
 
@@ -238,6 +242,8 @@ public final class ScenePreview {
             else if ("recents".equals(kind)) drawRecents(canvas, w, h, phase);
             else if ("music".equals(kind)) drawMusic(canvas, w, h, phase);
             else if ("volume".equals(kind)) drawVolume(canvas, w, h, phase);
+            else if ("confirm".equals(kind)) drawConfirm(canvas, w, h, phase);
+            else if ("killback".equals(kind)) drawKillBack(canvas, w, h, phase);
             else drawPlain(canvas, w, h);
             postInvalidateDelayed(40L);
         }
@@ -854,21 +860,95 @@ public final class ScenePreview {
         }
 
         private void drawVolume(Canvas canvas, int w, int h, float phase) {
-            boolean land = phase > 0.5f;
+            int step = (int) (phase * 4f);
+            if (step > 3) {
+                step = 3;
+            }
+            boolean land = step % 2 == 1;
+            boolean inner = step >= 2;
             paint.setColor(0xFF1A1A1A);
-            float left = land ? w * 0.08f : w * 0.28f;
-            float right = land ? w * 0.92f : w * 0.72f;
-            float top = land ? h * 0.28f : h * 0.14f;
-            float bottom = land ? h * 0.72f : h * 0.78f;
+            float left = land ? w * 0.08f : w * 0.30f;
+            float right = land ? w * 0.92f : w * 0.70f;
+            float top = land ? h * 0.30f : h * 0.12f;
+            float bottom = land ? h * 0.68f : h * 0.70f;
             canvas.drawRoundRect(left, top, right, bottom, 36, 36, paint);
+            boolean swapped = land;
+            String topMark = swapped ? "−" : "+";
+            String botMark = swapped ? "+" : "−";
+            float keyW = land ? dp(54) : dp(36);
+            float keyH = land ? dp(22) : dp(34);
+            float keyX = right - keyW - dp(10);
             paint.setColor(0xFF1E3D2F);
-            float keyTop = top + (bottom - top) * 0.18f;
-            canvas.drawRoundRect(left + 24, keyTop, right - 24, keyTop + 36, 12, 12, paint);
+            canvas.drawRoundRect(keyX, top + dp(28), keyX + keyW, top + dp(28) + keyH, 10, 10, paint);
+            paint.setColor(0xFF243044);
+            canvas.drawRoundRect(keyX, top + dp(28) + keyH + dp(8), keyX + keyW, top + dp(28) + keyH + dp(8) + keyH, 10, 10, paint);
             paint.setColor(0xFFFFFFFF);
             paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(sp(14));
+            canvas.drawText(topMark, keyX + keyW / 2f, top + dp(28) + keyH * 0.72f, paint);
+            canvas.drawText(botMark, keyX + keyW / 2f, top + dp(28) + keyH + dp(8) + keyH * 0.72f, paint);
+            String where = (inner ? "внутренний" : "крышка") + (land ? ", альбом" : ", портрет");
+            label(canvas, where + (swapped ? ": клавиши местами" : ": как в системе"), w, h);
+        }
+
+        private void drawConfirm(Canvas canvas, int w, int h, float phase) {
+            paint.setColor(0xFF1C1C1C);
+            canvas.drawRoundRect(w * 0.12f, h * 0.16f, w * 0.88f, h * 0.30f, 18, 18, paint);
+            paint.setColor(0xFFE8E8E8);
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(sp(14));
+            canvas.drawText("Wi-Fi", w * 0.18f, h * 0.25f, paint);
+            boolean ask = phase < 0.72f;
+            if (ask) {
+                paint.setColor(0xF21E3D2F);
+                canvas.drawRoundRect(w * 0.14f, h * 0.38f, w * 0.86f, h * 0.78f, 22, 22, paint);
+                paint.setColor(0xFFFFFFFF);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(sp(14));
+                canvas.drawText("Выключить Wi-Fi?", w / 2f, h * 0.50f, paint);
+                paint.setColor(phase < 0.36f ? 0xFF14532D : 0xFF166534);
+                canvas.drawRoundRect(w * 0.22f, h * 0.60f, w * 0.78f, h * 0.70f, 16, 16, paint);
+                paint.setColor(0xFFFFFFFF);
+                canvas.drawText(phase < 0.36f ? "Отмена" : "Выключить", w / 2f, h * 0.67f, paint);
+                label(canvas, "сначала вопрос", w, h);
+            } else {
+                paint.setColor(0xFF166534);
+                canvas.drawRoundRect(w * 0.62f, h * 0.20f, w * 0.80f, h * 0.27f, 20, 20, paint);
+                paint.setColor(0xFFFFFFFF);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(sp(11));
+                canvas.drawText("выкл", w * 0.71f, h * 0.25f, paint);
+                label(canvas, "после ответа тумблер меняется", w, h);
+            }
+        }
+
+        private void drawKillBack(Canvas canvas, int w, int h, float phase) {
+            float shrink = phase < 0.55f ? 1f : Math.max(0.2f, 1f - (phase - 0.55f) * 2.2f);
+            float cx = w / 2f;
+            float cy = h * 0.34f;
+            float hw = w * 0.28f * shrink;
+            float hh = h * 0.16f * shrink;
+            paint.setColor(shrink < 0.95f ? 0xFF3F1D1D : 0xFF1C1C1C);
+            canvas.drawRoundRect(cx - hw, cy - hh, cx + hw, cy + hh, 16, 16, paint);
+            paint.setColor(0xFFE8E8E8);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(sp(13));
+            if (shrink > 0.45f) {
+                canvas.drawText("приложение", cx, cy + dp(4), paint);
+            }
+            paint.setColor(phase > 0.18f && phase < 0.7f ? 0xFF1E3D2F : 0xFF2A2A2A);
+            canvas.drawRoundRect(w * 0.38f, h * 0.58f, w * 0.62f, h * 0.70f, 14, 14, paint);
+            paint.setColor(0xFFFFFFFF);
             paint.setTextSize(sp(12));
-            canvas.drawText(land ? "альбом: медиа" : "портрет: звонок", (left + right) / 2f, keyTop + 24, paint);
-            label(canvas, land ? "громче в альбоме" : "громче в портрете", w, h);
+            canvas.drawText("назад", w / 2f, h * 0.66f, paint);
+            if (phase >= 0.7f) {
+                paint.setColor(0xF21C1C1C);
+                canvas.drawRoundRect(w * 0.12f, h * 0.74f, w * 0.88f, h * 0.86f, 18, 18, paint);
+                paint.setColor(0xFFFFFFFF);
+                paint.setTextSize(sp(12));
+                canvas.drawText("приложение закрыто", w / 2f, h * 0.82f, paint);
+            }
+            label(canvas, phase < 0.55f ? "удержание «Назад»" : "приложение гаснет", w, h);
         }
 
         private void label(Canvas canvas, String text, int w, int h) {

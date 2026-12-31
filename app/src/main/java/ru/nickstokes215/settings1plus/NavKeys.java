@@ -166,7 +166,7 @@ public final class NavKeys {
             return;
         }
         String act = flag("nav_home2", "none");
-        if ("none".equals(act)) {
+        if ("none".equals(act) || "pass".equals(act)) {
             return;
         }
         param.setResult(Boolean.TRUE);
@@ -185,7 +185,7 @@ public final class NavKeys {
             return;
         }
         String act = flag("nav_recent", "none");
-        if ("none".equals(act)) {
+        if ("none".equals(act) || "pass".equals(act)) {
             return;
         }
         long now = SystemClock.uptimeMillis();
@@ -226,7 +226,7 @@ public final class NavKeys {
         }
         recentView = view;
         String act = flag("nav_recent", "none");
-        if ("none".equals(act)) {
+        if ("none".equals(act) || "pass".equals(act)) {
             return;
         }
         int action = ((MotionEvent) param.args[0]).getActionMasked();
@@ -264,7 +264,7 @@ public final class NavKeys {
         if (code == BACK) {
             String back = flag("nav_back_hold", "none");
             boolean kill = KillBack.wanted();
-            boolean other = back.length() > 0 && !"none".equals(back) && !"kill".equals(back);
+            boolean other = back.length() > 0 && !"none".equals(back) && !"pass".equals(back) && !"kill".equals(back);
             if (!kill && !other) {
                 return;
             }
@@ -301,7 +301,7 @@ public final class NavKeys {
         boolean longPress = (flags & LONG_PRESS) != 0;
         if (code == RECENTS) {
             String act = flag("nav_recent", "none");
-            if ("none".equals(act)) {
+            if ("none".equals(act) || "pass".equals(act)) {
                 return;
             }
             if (longPress || recentAte) {
@@ -320,8 +320,10 @@ public final class NavKeys {
         String act = flag("nav_home2", "none");
         String hold = flag("nav_home_hold", "none");
         String single = flag("nav_home", "home");
-        boolean customSingle = single.length() > 0 && !"home".equals(single) && !"none".equals(single);
-        if ("none".equals(act) && "none".equals(hold) && !customSingle) {
+        boolean customSingle = single.length() > 0 && !"home".equals(single) && !"none".equals(single) && !"pass".equals(single);
+        boolean actOff = "none".equals(act) || "pass".equals(act);
+        boolean holdOff = "none".equals(hold) || "pass".equals(hold);
+        if (actOff && holdOff && !customSingle) {
             return;
         }
         if (longPress) {
@@ -336,7 +338,8 @@ public final class NavKeys {
             MAIN.postDelayed(new Runnable() {
                 @Override
                 public void run() {
-                    if (token != homeHoldToken || !homeDown || "none".equals(flag("nav_home_hold", "none"))) {
+                    if (token != homeHoldToken || !homeDown || "none".equals(flag("nav_home_hold", "none"))
+                            || "pass".equals(flag("nav_home_hold", "none"))) {
                         return;
                     }
                     homeHeld = true;
@@ -352,7 +355,7 @@ public final class NavKeys {
             if (homeHeld) {
                 return;
             }
-            if (!"none".equals(act)) {
+            if (!"none".equals(act) && !"pass".equals(act)) {
                 countHome("key");
                 return;
             }
@@ -408,7 +411,10 @@ public final class NavKeys {
                 int taps = homeTaps;
                 homeTaps = 0;
                 if (taps >= 2) {
-                    NavKeys.run(flag("nav_home2", "none"), homeView);
+                    String dbl = flag("nav_home2", "none");
+                    if (!"none".equals(dbl) && !"pass".equals(dbl)) {
+                        NavKeys.run(dbl, homeView);
+                    }
                     return;
                 }
                 String single = flag("nav_home", "home");
@@ -646,7 +652,7 @@ public final class NavKeys {
             } catch (Throwable ignored) {
             }
         }
-        if (ctx == null || act == null || "none".equals(act)) {
+        if (ctx == null || act == null || "none".equals(act) || "pass".equals(act)) {
             return;
         }
         try {
