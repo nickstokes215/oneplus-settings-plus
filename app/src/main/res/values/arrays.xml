@@ -49,5 +49,6 @@
         <item>com.coloros.securitypermission</item>
         <item>com.oplus.safecenter</item>
         <item>com.coloros.safecenter</item>
+        <item>ai.x.grok</item>
     </string-array>
 </resources>

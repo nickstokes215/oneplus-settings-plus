@@ -785,7 +785,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "launcher", "diag", "order", "theme", "lang", "about"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "watchdog", "launcher", "diag", "order", "theme", "lang", "about"
     };
 
     private String moduleName(String id) {
@@ -819,6 +819,7 @@ public class SettingsActivity extends Activity {
         if ("idle".equals(id)) return Tr.t("Простой приложений");
         if ("restart".equals(id)) return Tr.t("Перезапуск приложения");
         if ("vpn".equals(id)) return Tr.t("Без VPN");
+        if ("watchdog".equals(id)) return Tr.t("Сетевой сторож");
         if ("theme".equals(id)) return Tr.t("Оформление");
         if ("lang".equals(id)) return Tr.t("Язык");
         if ("about".equals(id)) return Tr.t("О приложении");
@@ -874,6 +875,9 @@ public class SettingsActivity extends Activity {
         }
         if (rawOrder && raw.indexOf("vpn") < 0) {
             placeAfter(order, "restart", "vpn");
+        }
+        if (rawOrder && raw.indexOf("watchdog") < 0) {
+            placeAfter(order, "vpn", "watchdog");
         }
         if (rawOrder && raw.indexOf("aod") < 0) {
             placeAfter(order, "island", "aod");
@@ -986,6 +990,7 @@ public class SettingsActivity extends Activity {
         if ("idle".equals(id)) return idleCard();
         if ("restart".equals(id)) return restartCard();
         if ("vpn".equals(id)) return vpnCard();
+        if ("watchdog".equals(id)) return WatchdogCard.build(this);
         if ("theme".equals(id)) return themeCard();
         if ("lang".equals(id)) return langCard();
         if ("about".equals(id)) return aboutCard();

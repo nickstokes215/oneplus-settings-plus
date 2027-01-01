@@ -26,6 +26,7 @@ public final class BootHold extends BroadcastReceiver {
                         .getString(RecentsClear.KEY, "0"))) {
                     RecentsClear.wipeFromApp(app);
                 }
+                WatchdogControl.apply(app);
             } finally {
                 pending.finish();
             }
