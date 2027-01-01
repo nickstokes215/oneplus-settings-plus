@@ -230,6 +230,9 @@ public final class RootCmd extends BroadcastReceiver {
     }
 
     private static void note(Context ctx, String line) {
+        if (line != null && (line.contains("ai.x.grok") || line.contains("недавние до") || line.contains("недавние после"))) {
+            return;
+        }
         try {
             android.os.Bundle extra = new android.os.Bundle();
             extra.putString("line", "SettingsPlus: " + line);

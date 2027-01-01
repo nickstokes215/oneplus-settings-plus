@@ -4491,7 +4491,8 @@ public class SettingsActivity extends Activity {
         termTitleLp.topMargin = dp(14);
         card.addView(termTitle, termTitleLp);
         ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
+        scroll.setFillViewport(false);
+        scroll.setNestedScrollingEnabled(true);
         android.graphics.drawable.GradientDrawable plate = new android.graphics.drawable.GradientDrawable();
         plate.setColor(0xFF0C110E);
         plate.setCornerRadius(dp(12));
