@@ -50,7 +50,14 @@ public final class Tr {
             Context mod = PKG.equals(any.getPackageName())
                     ? any
                     : any.createPackageContext(PKG, Context.CONTEXT_IGNORE_SECURITY);
-            Configuration cfg = new Configuration(any.getResources().getConfiguration());
+            Configuration cfg = new Configuration(mod.getResources().getConfiguration());
+            if ("en".equals(lang)) {
+                cfg.setLocale(Locale.ENGLISH);
+            } else if ("ru".equals(lang)) {
+                cfg.setLocale(new Locale("ru"));
+            } else if (lang != null && lang.length() > 0) {
+                cfg.setLocale(new Locale(lang));
+            }
             mod = mod.createConfigurationContext(cfg);
             int id = mod.getResources().getIdentifier(key(ru), "string", PKG);
             String out = id == 0 ? ru : mod.getResources().getString(id);
@@ -65,9 +72,16 @@ public final class Tr {
 
     private static String langOf(Context any) {
         try {
-            return any.getResources().getConfiguration().getLocales().get(0).getLanguage();
+            String mode = TargetStore.get(any, "lang_mode", "ru");
+            if ("en".equals(mode)) {
+                return "en";
+            }
+            if ("system".equals(mode)) {
+                return any.getResources().getConfiguration().getLocales().get(0).getLanguage();
+            }
+            return "ru";
         } catch (Throwable t) {
-            return "";
+            return "ru";
         }
     }
 

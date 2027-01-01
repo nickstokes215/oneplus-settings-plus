@@ -165,8 +165,13 @@ public class SettingsActivity extends Activity {
 
         TextView header = title(systemHome() ? Tr.t("Системные настройки") : Tr.t("Настройки 1+"), 28, true);
         root.addView(header);
+        if (!systemHome()) {
+            root.addView(modeRow());
+        }
 
-        TextView lead = body(Tr.t("Кастомизация системных Настроек, шторки и выключенного экрана на OxygenOS 15. Здесь имена, значки, порядок и свои слои. Карточка ниже — что делает каждый пункт. Где по тексту не видно результат, есть кнопка «Демонстрация»: это схема в модуле, не системный экран."));
+        TextView lead = plain(detailed()
+                ? Tr.t("Кастомизация системных Настроек, шторки и выключенного экрана на OxygenOS 15. Здесь имена, значки, порядок и свои слои. Карточка ниже — что делает каждый пункт. Где по тексту не видно результат, есть кнопка «Демонстрация»: это схема в модуле, не системный экран. Подробный режим оставляет длинные пояснения и дописывает, зачем пункт нужен и чего он не делает. Простой прячет эти абзацы, тумблеры и кнопки остаются.")
+                : Tr.t("Имена, значки, порядок и свои слои. Длинные пояснения спрятаны: включи «Подробный», если нужна расшифровка."));
         lead.setPadding(0, dp(8), 0, dp(18));
         root.addView(lead);
 
@@ -267,42 +272,9 @@ public class SettingsActivity extends Activity {
         rebootLp.topMargin = dp(8);
         root.addView(reboot, rebootLp);
 
-        TextView hint = body(Tr.t("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.oplus.notificationmanager. «Лаунчер» гасит лаунчер и открывает домашний экран. «Интерфейс» перезапускает SystemUI (Интерфейс): шторку и капсулу. «Перезагрузка» перезагружает телефон. Это нужно один раз после обновления модуля. Тумблеры процентов после этого применяются без нового перезапуска."));
+        TextView hint = plain(Tr.t("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.oplus.notificationmanager. «Лаунчер» гасит лаунчер и открывает домашний экран. «Интерфейс» перезапускает SystemUI (Интерфейс): шторку и капсулу. «Перезагрузка» перезагружает телефон. Это нужно один раз после обновления модуля. Тумблеры процентов после этого применяются без нового перезапуска."));
         hint.setPadding(0, dp(10), 0, dp(8));
         root.addView(hint);
-
-        TextView version = body(versionLine());
-        version.setGravity(Gravity.CENTER);
-        version.setPadding(0, dp(18), 0, 0);
-        root.addView(version);
-
-        TextView tech = body(techLine());
-        tech.setGravity(Gravity.CENTER);
-        tech.setTypeface(android.graphics.Typeface.MONOSPACE);
-        tech.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        tech.setPadding(dp(8), dp(8), dp(8), 0);
-        tech.setOnClickListener(v -> {
-            String line = techLine().replace('\n', ' ');
-            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
-                    getSystemService(CLIPBOARD_SERVICE);
-            if (clipboard != null) {
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("settings1plus", line));
-            }
-            Toast.makeText(this, Tr.t("Скопировано"), Toast.LENGTH_SHORT).show();
-        });
-        root.addView(tech);
-
-        TextView link = body("");
-        link.setText(repoLine());
-        link.setGravity(Gravity.CENTER);
-        link.setMovementMethod(LinkMovementMethod.getInstance());
-        link.setPadding(0, dp(4), 0, 0);
-        root.addView(link);
-
-        TextView author = body(Tr.t("Автор: Константин Смирнов"));
-        author.setGravity(Gravity.CENTER);
-        author.setPadding(0, dp(4), 0, dp(8));
-        root.addView(author);
 
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -330,7 +302,13 @@ public class SettingsActivity extends Activity {
         LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         searchLp.bottomMargin = dp(8);
-        screen.addView(search, searchLp);
+        searchLp.topMargin = dp(4);
+        boolean pinSearch = !"0".equals(TargetStore.get(this, "search_pin", "1"));
+        if (pinSearch) {
+            screen.addView(search, searchLp);
+        } else {
+            root.addView(search, 1, searchLp);
+        }
         screen.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -807,7 +785,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "theme", "launcher", "diag", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "launcher", "diag", "order", "theme", "lang", "about"
     };
 
     private String moduleName(String id) {
@@ -841,7 +819,9 @@ public class SettingsActivity extends Activity {
         if ("idle".equals(id)) return Tr.t("Простой приложений");
         if ("restart".equals(id)) return Tr.t("Перезапуск приложения");
         if ("vpn".equals(id)) return Tr.t("Без VPN");
-        if ("theme".equals(id)) return Tr.t("Тема");
+        if ("theme".equals(id)) return Tr.t("Оформление");
+        if ("lang".equals(id)) return Tr.t("Язык");
+        if ("about".equals(id)) return Tr.t("О приложении");
         if ("launcher".equals(id)) return Tr.t("Иконка в лаунчере");
         if ("order".equals(id)) return Tr.t("Порядок разделов");
         return id;
@@ -928,6 +908,16 @@ public class SettingsActivity extends Activity {
         if (rawOrder && raw.indexOf("lock") < 0) {
             placeAfter(order, "nav", "lock");
         }
+        if (!"1".equals(TargetStore.get(this, "order_tail_v1", "0"))) {
+            order.remove("theme");
+            order.remove("lang");
+            order.remove("about");
+            order.add("theme");
+            order.add("lang");
+            order.add("about");
+            TargetStore.put(this, "order_tail_v1", "1");
+            saveModuleOrder(order);
+        }
         return order;
     }
 
@@ -997,6 +987,8 @@ public class SettingsActivity extends Activity {
         if ("restart".equals(id)) return restartCard();
         if ("vpn".equals(id)) return vpnCard();
         if ("theme".equals(id)) return themeCard();
+        if ("lang".equals(id)) return langCard();
+        if ("about".equals(id)) return aboutCard();
         if ("launcher".equals(id)) return launcherIconCard();
         if ("order".equals(id)) return moduleOrderEntry();
         return card();
@@ -1225,7 +1217,7 @@ public class SettingsActivity extends Activity {
         card.addView(body(Tr.t("«Как в системе» выключает две строки, забывает ряды и закреп и больше не двигает индикаторы. Пока шкалы индикаторов на нуле и две строки выключены, модуль их не трогает, кроме значков, которые закреплены слева, справа или по центру: они всё равно встают на выбранное место, а сосед сдвигается. Уведомления при включённом тумблере ниже рисуются значками, а не точкой. Точка появляется только когда они уже не входят даже во второй ряд. Если значков по-прежнему три, нажми «Перезапустить строку состояния»: предел прошивки читается заново.")));
         card.addView(devSwitch("sb_two", Tr.t("Две строки"), "0"));
         card.addView(devSwitch("sb_notes_all", Tr.t("Все уведомления, без точки"), "1"));
-        card.addView(body(Tr.t("Выключено — снова три значка и точка, как в прошивке. Включено — значки вместо точки, пока они входят в полосу. Если тумблер уже выключен, а точка не вернулась, нажми «Перезапустить строку состояния».")));
+        card.addView(body(Tr.t("Выключено — снова три значка и точка, как в прошивке. Включено — значки вместо точки, пока они входят в полосу. Тумблер сам решает, поднимать ли предел. Раньше предел поднимался на каждом измерении полосы, даже когда тумблер был выключен. Если точка не вернулась сразу, нажми «Перезапустить строку состояния» один раз: Интерфейс заново прочитает флаг.")));
         choiceRow(card, Tr.t("Ширина слота уведомления"), "sb_note_slot", "0",
                 new String[]{"0", "14", "18", "22", "28"},
                 new String[]{Tr.t("Как есть"), "14 dp", "18 dp", "22 dp", "28 dp"});
@@ -3908,7 +3900,8 @@ public class SettingsActivity extends Activity {
                 if (statusLive != null) {
                     statusLive.invalidate();
                 }
-                if ("theme_mode".equals(key) || "theme_font".equals(key) || "theme_scale".equals(key)) {
+                if ("theme_mode".equals(key) || "theme_font".equals(key) || "theme_scale".equals(key)
+                        || "lang_mode".equals(key)) {
                     recreate();
                     return;
                 }
@@ -4129,13 +4122,93 @@ public class SettingsActivity extends Activity {
         card.addView(view, topGap());
     }
 
-    private TextView body(String text) {
+    private boolean detailed() {
+        return "1".equals(TargetStore.get(this, "ui_verbose", "0"));
+    }
+
+    /** Простой прячет длинные абзацы. Подробный оставляет их и дописывает, зачем пункт нужен. */
+    private LinearLayout modeRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        boolean full = detailed();
+        Button simple = button(Tr.t("Простой"), full ? Look.text : Look.onAccent, full ? Look.chip : Look.accent);
+        Button hard = button(Tr.t("Подробный"), full ? Look.onAccent : Look.text, full ? Look.accent : Look.chip);
+        simple.setOnClickListener(v -> {
+            if (detailed()) {
+                TargetStore.put(this, "ui_verbose", "0");
+                recreate();
+            }
+        });
+        hard.setOnClickListener(v -> {
+            if (!detailed()) {
+                TargetStore.put(this, "ui_verbose", "1");
+                recreate();
+            }
+        });
+        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        left.topMargin = dp(8);
+        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        right.topMargin = dp(8);
+        right.leftMargin = dp(8);
+        row.addView(simple, left);
+        row.addView(hard, right);
+        return row;
+    }
+
+    private TextView plain(String text) {
         TextView view = new TextView(this);
-        view.setText(Tr.t(text));
+        view.setText(text);
         view.setTextColor(bodyColor);
         view.setTypeface(Look.face);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         return view;
+    }
+
+    private TextView body(String text) {
+        TextView view = new TextView(this);
+        view.setTextColor(bodyColor);
+        view.setTypeface(Look.face);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        boolean story = text != null && text.length() > 80;
+        if (!detailed() && story) {
+            view.setVisibility(View.GONE);
+            view.setText("");
+            return view;
+        }
+        String shown = text == null ? "" : text;
+        if (detailed() && story) {
+            String extra = more(shown);
+            if (extra.length() > 0) {
+                shown = Tr.t(shown) + "\n\n" + Tr.t(extra);
+                view.setText(shown);
+                return view;
+            }
+        }
+        view.setText(Tr.t(shown));
+        return view;
+    }
+
+    /** Дополнение только для подробного режима. Короткое, по теме абзаца, без повтора тумблера. */
+    private String more(String text) {
+        if (text == null) {
+            return "";
+        }
+        if (text.contains("VPN") || text.contains("туннел")) {
+            return "Проверка не выдаёт права и не меняет страну сама. Она только смотрит, отвечает ли адрес. Если пинг молчит, дальше решает выбранный режим: короткая надпись, закрытие приложения или перезапуск клиента VPN через root.";
+        }
+        if (text.contains("уведомл") || text.contains("точк")) {
+            return "Точка — это не отдельный значок приложения, а переполнение полосы. Пока тумблер выключен, предел прошивки не поднимается. Включённый режим рисует сами значки, пока они входят в ширину, и не прячет чужие системные индикаторы.";
+        }
+        if (text.contains("шрифт") || text.contains("Тема") || text.contains("тем")) {
+            return "Тема и шрифт касаются только экрана этого модуля. Системные Настройки, шторка и погашенный экран остаются со своими цветами и своим шрифтом. Смена применяется сразу, список карточек открывается заново на том же месте.";
+        }
+        if (text.contains("язык") || text.contains("Русск") || text.contains("English")) {
+            return "Русский остаётся запасным текстом. Если английской строки нет, показывается русская. Имена пакетов, команды root и подписи прошивки не переводятся: по ним модуль узнаёт чужой экран.";
+        }
+        if (text.contains("root") || text.contains("Root")) {
+            return "Команда уходит в su и не хранит пароль. Если root не ответил, пункт остаётся выключенным, чужие настройки не затираются.";
+        }
+        return "В простом режиме этот абзац спрятан. Тумблер и кнопки под ним работают так же. Подробный режим нужен, когда надо понять, что пункт меняет и чего он не трогает.";
     }
 
     private EditText field(String value) {
@@ -4248,6 +4321,64 @@ public class SettingsActivity extends Activity {
         choiceRow(card, Tr.t("Размер шрифта"), "theme_scale", "100",
                 new String[]{"85", "100", "115", "130"},
                 new String[]{"85%", "100%", "115%", "130%"});
+        card.addView(body(Tr.t("Поиск по настройкам по умолчанию закреплён над списком и не уезжает при прокрутке. Выключи тумблер, если строка не нужна сверху: она встанет под заголовком и уйдёт вместе со страницей.")));
+        Switch pin = devSwitch("search_pin", Tr.t("Закрепить поиск"), "1");
+        pin.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "search_pin", checked ? "1" : "0");
+            button.setText(Tr.t("Закрепить поиск") + (checked ? Tr.t(": включено") : Tr.t(": отключено")));
+            recreate();
+        });
+        card.addView(pin);
+        return card;
+    }
+
+    /** Русский по умолчанию, английский по выбору. Стоит сразу под оформлением. */
+    private LinearLayout langCard() {
+        LinearLayout card = card();
+        card.addView(label(Tr.t("Оформление")));
+        card.addView(title(Tr.t("Язык"), 20, true));
+        card.addView(body(Tr.t("Русский стоит по умолчанию, даже если система на английском. English переводит подписи кнопок и пояснения. «Как в системе» берёт язык Android. Имена пакетов, команды root и подписи прошивки не переводятся.")));
+        choiceRow(card, Tr.t("Язык модуля"), "lang_mode", "ru",
+                new String[]{"ru", "en", "system"},
+                new String[]{Tr.t("Русский"), "English", Tr.t("Как в системе")});
+        return card;
+    }
+
+    /** Последний сегмент: версия, ссылка и автор. Оформление и язык стоят сразу над ним. */
+    private LinearLayout aboutCard() {
+        LinearLayout card = card();
+        card.addView(label(Tr.t("Модуль")));
+        card.addView(title(Tr.t("О приложении"), 20, true));
+        card.addView(body(Tr.t("Настройки 1+ — модуль LSPosed для OxygenOS 15. Здесь только этот пакет: имена, значки, шторка и погашенный экран. Выдача прав живёт отдельно. Тап по технической строке копирует её.")));
+        TextView version = plain(versionLine());
+        version.setGravity(Gravity.CENTER);
+        version.setPadding(0, dp(12), 0, 0);
+        card.addView(version);
+        TextView tech = plain(techLine());
+        tech.setGravity(Gravity.CENTER);
+        tech.setTypeface(android.graphics.Typeface.MONOSPACE);
+        tech.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tech.setPadding(dp(8), dp(8), dp(8), 0);
+        tech.setOnClickListener(v -> {
+            String line = techLine().replace('\n', ' ');
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                    getSystemService(CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("settings1plus", line));
+            }
+            Toast.makeText(this, Tr.t("Скопировано"), Toast.LENGTH_SHORT).show();
+        });
+        card.addView(tech);
+        TextView link = plain("");
+        link.setText(repoLine());
+        link.setGravity(Gravity.CENTER);
+        link.setMovementMethod(LinkMovementMethod.getInstance());
+        link.setPadding(0, dp(4), 0, 0);
+        card.addView(link);
+        TextView author = plain(Tr.t("Автор: Константин Смирнов"));
+        author.setGravity(Gravity.CENTER);
+        author.setPadding(0, dp(4), 0, dp(4));
+        card.addView(author);
         return card;
     }
 
@@ -4689,7 +4820,29 @@ public class SettingsActivity extends Activity {
             }, "s1p-probe").start();
         });
         card.addView(probe, topGap());
-        card.addView(body(Tr.t("Gemini. Обычный HEAD врёт: из заблокированной страны тоже приходит 200 и заглушка. Проверка читает страну из страницы Google и короткий ответ proactivebackend-pa.googleapis.com. Белый список стран необязателен. Пусто — годится любая, кроме RUS, BLR, CHN, HKG, MAC, IRN, PRK, SYR и CUB. Пример белого списка: USA, DEU, NLD.")));
+        card.addView(title(Tr.t("Если VPN уже включён"), 18, true));
+        card.addView(body(Tr.t("Пока режим выключен, уже поднятый туннель не проверяется: приложение просто открывается. «Короткие надписи» при запуске из списка всё равно делают проверку, пинг и, если пинг прошёл и включён замер, скорость. Всё тостами, приложение не закрывается. «Ещё и действие» при молчащем пинге делает то, что выбрано ниже: только надпись, закрыть как без VPN или перезапустить клиент через root.")));
+        choiceRow(card, Tr.t("Когда VPN уже есть"), "vpn_up_mode", "0",
+                new String[]{"0", "toast", "act"},
+                new String[]{Tr.t("Не проверять"), Tr.t("Короткие надписи"), Tr.t("Ещё и действие")});
+        choiceRow(card, Tr.t("Если пинг не прошёл"), "vpn_up_fail", "toast",
+                new String[]{"toast", "close", "restart"},
+                new String[]{Tr.t("Только надпись"), Tr.t("Закрыть как без VPN"), Tr.t("Перезапуск через root")});
+        card.addView(body(Tr.t("Перезапуск через root гасит пакет клиента и открывает его снова. Страну он не выбирает. «Закрыть как без VPN» повторяет обычную маскировку: приложение из списка закрывается, открывается клиент, после туннеля приложение возвращается.")));
+        card.addView(title("Grok", 18, true));
+        card.addView(body(Tr.t("Grok. Официальный клиент и любой пакет, в имени которого есть grok, ловятся так же, как YouTube: без VPN закрываются, клиент VPN, проверка, потом приложение снова. Клон без слова grok пишется ниже. Тумблеры этого блока решают, ловить ли такие пакеты и спрашивать ли grok.com. Общий список пакетов выше от этого не зависит.")));
+        card.addView(devSwitch("vpn_grok_on", Tr.t("Ловить клиенты Grok"), "1"));
+        card.addView(devSwitch("vpn_check_grok", Tr.t("Проверять Grok"), "1"));
+        EditText grokPkgs = field(TargetStore.get(this, "vpn_grok_pkgs", ""));
+        grokPkgs.setSingleLine(false);
+        grokPkgs.setMinLines(2);
+        grokPkgs.setHint("ai.x.grok");
+        remember(grokPkgs, "vpn_grok_pkgs");
+        card.addView(grokPkgs, topGap());
+        card.addView(title("Gemini", 18, true));
+        card.addView(devSwitch("vpn_check_gemini", Tr.t("Проверять Gemini"), "1"));
+        card.addView(devSwitch("vpn_gemini_both", Tr.t("Вместе с Gemini гасить Google"), "1"));
+        card.addView(body(Tr.t("Gemini. Обычный HEAD врёт: из заблокированной страны тоже приходит 200 и заглушка. Проверка читает страну из страницы Google и короткий ответ proactivebackend-pa.googleapis.com. Белый список стран необязателен. Пусто — годится любая, кроме RUS, BLR, CHN, HKG, MAC, IRN, PRK, SYR и CUB. Пример белого списка: USA, DEU, NLD. У Gemini окно часто живёт в приложении Google (com.google.android.googlequicksearchbox). Пока тумблер рядом включён, закрываются оба, а открывается снова только Gemini.")));
         EditText allow = field(TargetStore.get(this, "vpn_gemini_allow", ""));
         allow.setSingleLine(false);
         allow.setMinLines(2);
@@ -4723,14 +4876,10 @@ public class SettingsActivity extends Activity {
             }, "s1p-gemini").start();
         });
         card.addView(gemini, topGap());
-        card.addView(body(Tr.t("Проверки можно выключить по отдельности. Тогда VPN всё равно поднимается, но адрес, страна и скорость не спрашиваются: после паузы приложение просто открывается. Пока тумблер включён, проверка работает как раньше.")));
-        card.addView(devSwitch("vpn_check_grok", Tr.t("Проверять Grok"), "1"));
-        card.addView(devSwitch("vpn_check_gemini", Tr.t("Проверять Gemini"), "1"));
-        card.addView(devSwitch("vpn_check_yt", Tr.t("Проверять YouTube"), "1"));
-        card.addView(devSwitch("vpn_gemini_both", Tr.t("Вместе с Gemini гасить Google"), "1"));
-        card.addView(body(Tr.t("У Gemini окно часто живёт в приложении Google (com.google.android.googlequicksearchbox). Пока тумблер включён, закрываются оба, а открывается снова только Gemini. Текст из строки ввода копируется до закрытия, если включена служба «Строка ввода». Поле WebView она видит не всегда.")));
-        card.addView(body(Tr.t("YouTube. Официальный клиент и любой пакет, в имени которого есть youtube, без VPN закрываются так же, как Grok: клиент VPN, проверка, потом приложение снова. Свой клиент без слова youtube, например NewPipe, пишется ниже. Проверка качает кусок потока и смотрит, не режет ли его замедление.")));
+        card.addView(title("YouTube", 18, true));
+        card.addView(body(Tr.t("YouTube. Официальный клиент и любой пакет, в имени которого есть youtube, без VPN закрываются так же, как Grok: клиент VPN, проверка, потом приложение снова. Свой клиент без слова youtube, например NewPipe, пишется ниже. Проверка качает кусок потока и смотрит, не режет ли его замедление. Оба тумблера относятся только к этому блоку.")));
         card.addView(devSwitch("vpn_yt_on", Tr.t("Ловить клиенты YouTube"), "1"));
+        card.addView(devSwitch("vpn_check_yt", Tr.t("Проверять YouTube"), "1"));
         EditText ytPkgs = field(TargetStore.get(this, "vpn_yt_pkgs", ""));
         ytPkgs.setSingleLine(false);
         ytPkgs.setMinLines(2);

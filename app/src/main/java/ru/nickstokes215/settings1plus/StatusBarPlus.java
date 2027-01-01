@@ -213,6 +213,7 @@ public final class StatusBarPlus {
                         view.post(new Runnable() {
                             @Override
                             public void run() {
+                                hearPrefs(view.getContext());
                                 labels(view);
                             }
                         });
@@ -222,6 +223,28 @@ public final class StatusBarPlus {
             XposedBridge.hookAllMethods(clazz, "onAttachedToWindow", hook);
             XposedBridge.hookAllMethods(clazz, "onLayout", hook);
         } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean prefsHeard;
+
+    /** Тумблер «все уведомления» должен доходить до шторки сразу, не после перезапуска Интерфейса. */
+    private static void hearPrefs(Context ctx) {
+        if (prefsHeard || ctx == null) {
+            return;
+        }
+        prefsHeard = true;
+        try {
+            android.content.IntentFilter filter = new android.content.IntentFilter(QsLabels.REFRESH);
+            ctx.registerReceiver(new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, android.content.Intent intent) {
+                    PrefsBus.take(intent);
+                    pokeNotes();
+                }
+            }, filter, Context.RECEIVER_EXPORTED);
+        } catch (Throwable t) {
+            prefsHeard = false;
         }
     }
 
@@ -238,6 +261,11 @@ public final class StatusBarPlus {
                     pullRinger(group);
                     String low = group.getClass().getName().toLowerCase(java.util.Locale.ROOT);
                     if (!low.contains("notif")) {
+                        return;
+                    }
+                    // «Все уведомления, без точки» включает только свой тумблер.
+                    // Раньше openLimit звался всегда, и точка не возвращалась.
+                    if (!"1".equals(flag("sb_notes_all", "1"))) {
                         return;
                     }
                     openLimit(group);
@@ -591,8 +619,11 @@ public final class StatusBarPlus {
     private static java.lang.ref.WeakReference<View> lastBar;
     private static java.lang.ref.WeakReference<ViewGroup> lastSys;
 
-    /** Свои сдвиги есть только если шкала, две строки или закреп реально изменены. */
+    /** Свои сдвиги есть только если шкала, две строки, «все уведомления» или закреп реально изменены. */
     private static boolean notesCustom(ViewGroup group) {
+        if ("1".equals(flag("sb_notes_all", "1"))) {
+            return true;
+        }
         if ("1".equals(flag("sb_two", "0")) && !"icons".equals(flag("sb_two_what", "both"))) {
             return true;
         }

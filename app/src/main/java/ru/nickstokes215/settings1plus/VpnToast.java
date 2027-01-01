@@ -58,7 +58,8 @@ public final class VpnToast {
         }
         String raw = LiveFlag.get("vpn_pkgs", "");
         boolean ytWatch = ytWanted(seen);
-        if (raw.trim().length() == 0 && !ytWatch) {
+        boolean grokWatch = grokWanted(seen);
+        if (raw.trim().length() == 0 && !ytWatch && !grokWatch) {
             waiting = "";
             phase = IDLE;
             pingDone = false;
@@ -90,7 +91,7 @@ public final class VpnToast {
             return;
         }
         String pkg = seen;
-        if (pkg.length() == 0 || (!listed(raw, pkg) && !ytWatch) || !safe(pkg)) {
+        if (pkg.length() == 0 || (!listed(raw, pkg) && !ytWatch && !grokWatch) || !safe(pkg)) {
             if (!pkg.equals(lastPkg)) {
                 lastPkg = pkg;
             }
@@ -98,6 +99,28 @@ public final class VpnToast {
         }
         lastPkg = pkg;
         if (vpnOn(ctx)) {
+            if (!upWanted()) {
+                return;
+            }
+            long nowUp = SystemClock.uptimeMillis();
+            if (gate || pkg.equals(upPkg) && nowUp - upAt < 45000L) {
+                return;
+            }
+            upPkg = pkg;
+            upAt = nowUp;
+            gate = true;
+            final String backUp = pkg;
+            final Context hostUp = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        checkWhileUp(hostUp, backUp);
+                    } finally {
+                        gate = false;
+                    }
+                }
+            }, "s1p-vpn-up").start();
             return;
         }
         long now = SystemClock.uptimeMillis();
@@ -125,6 +148,76 @@ public final class VpnToast {
             text = DEFAULT;
         }
         say(ctx, text);
+    }
+
+    private static long upAt;
+    private static String upPkg = "";
+
+    /** 0 — не трогать уже поднятый VPN. toast — короткие надписи. act — ещё и действие, если пинг молчит. */
+    private static boolean upWanted() {
+        String mode = LiveFlag.get("vpn_up_mode", "0");
+        return "toast".equals(mode) || "act".equals(mode);
+    }
+
+    /**
+     * VPN уже есть. Сначала короткая проверка, потом пинг, потом скорость, если пинг прошёл.
+     * Если пинг молчит: тост, закрытие как без VPN или перезапуск клиента через root.
+     */
+    private static void checkWhileUp(Context host, String back) {
+        Tr.attach(host);
+        String mode = LiveFlag.get("vpn_up_mode", "0");
+        say(host, Tr.t("VPN уже включён. Проверка."));
+        String who = profile(back);
+        int window = seconds("vpn_ping_sec", 5, 1, 10);
+        say(host, Tr.t("Пинг."));
+        String bad = pingFail(host, window, false, 1, 1, who);
+        if (bad.length() == 0) {
+            if ("1".equals(LiveFlag.get("vpn_speed_on", "0"))) {
+                say(host, Tr.t("Скорость."));
+                String speed = speedLine(host);
+                say(host, speed.length() > 0 ? speed : Tr.t("Скорость не замерилась."));
+            }
+            say(host, Tr.t("VPN живой."));
+            return;
+        }
+        say(host, Tr.t("Пинг не прошёл. Смени страну или переподключи VPN."));
+        if (!"act".equals(mode)) {
+            return;
+        }
+        String fail = LiveFlag.get("vpn_up_fail", "toast");
+        if ("restart".equals(fail)) {
+            say(host, Tr.t("Перезапускаю клиент VPN через root."));
+            if (restartClient(host)) {
+                say(host, Tr.t("Клиент VPN перезапущен. Подожди туннель."));
+                return;
+            }
+            say(host, Tr.t("Перезапуск через root не вышел."));
+        }
+        if ("close".equals(fail)) {
+            say(host, Tr.t("Закрываю приложение и открываю VPN, как будто туннеля нет."));
+            waiting = back;
+            phase = CLOSING;
+            ask(host, back, client());
+            return;
+        }
+        say(host, Tr.t("Приложение не закрываю."));
+    }
+
+    /** force-stop клиента и повторный запуск. Пакет берётся из поля клиента, без чужих символов. */
+    private static boolean restartClient(Context ctx) {
+        String pkg = client();
+        if (pkg.length() == 0 || pkg.indexOf(' ') >= 0 || pkg.indexOf(';') >= 0
+                || pkg.indexOf('|') >= 0 || pkg.indexOf('&') >= 0 || pkg.indexOf('/') >= 0) {
+            return false;
+        }
+        String script = "am force-stop " + pkg + "\nsleep 1\n"
+                + "monkey -p " + pkg + " -c android.intent.category.LAUNCHER 1\nexit 0\n";
+        try {
+            String out = RootCmd.read(script, 8000, 6000);
+            return out != null && out.length() > 0;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private static int failStreak;
@@ -671,6 +764,25 @@ public final class VpnToast {
     /** Клиент YouTube закрывается так же, как Grok, даже если его нет в общем списке. */
     private static boolean ytWanted(String pkg) {
         return "1".equals(LiveFlag.get("vpn_yt_on", "1")) && ytClient(pkg);
+    }
+
+    /** Любой пакет со словом grok и дописанные клоны. Тумблер лежит в самом блоке Grok. */
+    private static boolean grokWanted(String pkg) {
+        return "1".equals(LiveFlag.get("vpn_grok_on", "1")) && grokClient(pkg);
+    }
+
+    private static boolean grokClient(String pkg) {
+        if (pkg == null || pkg.length() == 0) {
+            return false;
+        }
+        if (pkg.contains("grok")) {
+            return true;
+        }
+        String raw = LiveFlag.get("vpn_grok_pkgs", "").trim();
+        if (raw.length() == 0) {
+            return "ai.x.grok".equals(pkg);
+        }
+        return listed(raw, pkg);
     }
 
     private static boolean ytClient(String pkg) {
