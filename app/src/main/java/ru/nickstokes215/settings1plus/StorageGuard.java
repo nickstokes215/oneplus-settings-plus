@@ -23,10 +23,27 @@ public final class StorageGuard {
             return;
         }
         hooked = true;
-        try {
-            guardScreen(Class.forName("com.android.settings.applications.AppStorageSettings", false, loader));
-        } catch (Throwable t) {
-            XposedBridge.log("SettingsPlus: память экран " + t.getClass().getSimpleName());
+        guardCrash(loader);
+        guardMemory(loader);
+        String[] screens = {
+                "com.android.settings.applications.AppStorageSettings",
+                "com.oplus.settings.feature.appmanager.OplusAppStorageSettings",
+                "com.oplus.settings.feature.appmanager.details.OplusAppStorageSettings",
+                "com.android.settings.applications.ProcessStatsSummary",
+                "com.android.settings.applications.ProcessStatsUi",
+                "com.android.settings.applications.ProcessStatsBase",
+                "com.android.settings.Settings$ProcessStatsSummaryActivity",
+                "com.android.settings.Settings$ProcessStatsUiActivity",
+                "com.oplus.settings.feature.othersettings.development.OplusProcessStatsSummary",
+                "com.oplus.settings.feature.othersettings.development.OplusProcessStatsUi",
+                "com.oplus.settings.feature.othersettings.development.OplusMemoryUsage",
+                "com.oplus.settings.feature.othersettings.development.OplusAppMemoryUsage"
+        };
+        for (int i = 0; i < screens.length; i++) {
+            try {
+                guardScreen(Class.forName(screens[i], false, loader));
+            } catch (Throwable ignored) {
+            }
         }
         try {
             guardBuilder(Class.forName(
@@ -37,44 +54,224 @@ public final class StorageGuard {
     }
 
     private static void guardScreen(Class<?> clazz) {
-        XposedBridge.hookAllMethods(clazz, "setupViews", new XC_MethodHook() {
-            @Override
-            protected void beforeHookedMethod(MethodHookParam param) {
-                SCREEN.set(param.thisObject);
+        // Нет метода — хук бросает. Иначе refreshUi так и не встанет, и экран снова уронит Настройки.
+        String[] plain = {"onCreate", "onCreateView", "onViewCreated", "onCreatePreferences", "onResume"};
+        for (int i = 0; i < plain.length; i++) {
+            try {
+                XposedBridge.hookAllMethods(clazz, plain[i], swallow(plain[i]));
+            } catch (Throwable ignored) {
             }
-
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) {
-                SCREEN.remove();
-                Throwable thrown = param.getThrowable();
-                if (thrown != null) {
-                    XposedBridge.log("SettingsPlus: память setup " + thrown.getClass().getSimpleName());
-                    param.setThrowable(null);
+        }
+        try {
+            XposedBridge.hookAllMethods(clazz, "setupViews", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    SCREEN.set(param.thisObject);
                 }
-            }
-        });
-        XposedBridge.hookAllMethods(clazz, "refreshUi", new XC_MethodHook() {
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    SCREEN.remove();
+                    Throwable thrown = param.getThrowable();
+                    if (thrown != null) {
+                        XposedBridge.log("SettingsPlus: память setup " + thrown.getClass().getSimpleName());
+                        param.setThrowable(null);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        try {
+            XposedBridge.hookAllMethods(clazz, "refreshUi", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.getThrowable() == null) {
+                        return;
+                    }
+                    XposedBridge.log("SettingsPlus: память refresh " + param.getThrowable().getClass().getSimpleName());
+                    param.setThrowable(null);
+                    if (((java.lang.reflect.Method) param.method).getReturnType() == boolean.class) {
+                        param.setResult(Boolean.TRUE);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        try {
+            XposedBridge.hookAllMethods(clazz, "onLoadFinished", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.getThrowable() != null) {
+                        XposedBridge.log("SettingsPlus: память load " + param.getThrowable().getClass().getSimpleName());
+                        param.setThrowable(null);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Краш экрана не должен ронять всё приложение «Настройки». Пустой кадр лучше вылета. */
+    private static XC_MethodHook swallow(String where) {
+        return new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
-                if (param.getThrowable() == null) {
+                Throwable thrown = param.getThrowable();
+                if (thrown == null) {
                     return;
                 }
-                XposedBridge.log("SettingsPlus: память refresh " + param.getThrowable().getClass().getSimpleName());
+                XposedBridge.log("SettingsPlus: память " + where + " " + thrown.getClass().getSimpleName());
                 param.setThrowable(null);
-                if (((java.lang.reflect.Method) param.method).getReturnType() == boolean.class) {
-                    param.setResult(Boolean.TRUE);
+            }
+        };
+    }
+
+    /**
+     * «Использование памяти» в параметрах разработчика — это ProcessStats, не карточка хранилища приложения.
+     * Падение ловится и на Activity, и на фрагменте: иначе Настройки закрываются целиком.
+     */
+    private static void guardMemory(ClassLoader loader) {
+        hookLife(loader, "android.app.Activity", new String[] {"onCreate", "onStart", "onPostCreate", "onResume"});
+        hookLife(loader, "androidx.fragment.app.Fragment", new String[] {
+                "onCreate", "onCreateView", "onViewCreated", "onCreatePreferences", "onResume"
+        });
+    }
+
+    private static void hookLife(ClassLoader loader, String type, String[] methods) {
+        Class<?> clazz;
+        try {
+            clazz = Class.forName(type, false, loader);
+        } catch (Throwable t) {
+            return;
+        }
+        for (int i = 0; i < methods.length; i++) {
+            try {
+                XposedBridge.hookAllMethods(clazz, methods[i], new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        Throwable thrown = param.getThrowable();
+                        if (thrown == null) {
+                            return;
+                        }
+                        if (!memoryName(param.thisObject) && !memoryIntent(param.thisObject) && !memoryBlame(thrown)) {
+                            return;
+                        }
+                        XposedBridge.log("SettingsPlus: память "
+                                + param.thisObject.getClass().getSimpleName() + " "
+                                + thrown.getClass().getSimpleName());
+                        param.setThrowable(null);
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static boolean memoryName(Object host) {
+        if (host == null) {
+            return false;
+        }
+        String name = host.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        return name.contains("processstats")
+                || name.contains("procstats")
+                || name.contains("appstorage")
+                || name.contains("memoryusage")
+                || name.contains("appmemory")
+                || name.contains("runningprocess")
+                || name.contains("storagesize");
+    }
+
+    /**
+     * Экран открывается внутри SubSettings: падает фрагмент, а активность называется иначе.
+     * Ошибку этого экрана Настройки больше не показывают как падение всего приложения.
+     */
+    private static void guardCrash(ClassLoader loader) {
+        try {
+            Class<?> clazz = Class.forName("android.app.Instrumentation", false, loader);
+            XposedBridge.hookAllMethods(clazz, "onException", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    Object who = param.args != null && param.args.length > 0 ? param.args[0] : null;
+                    Throwable err = null;
+                    if (param.args != null) {
+                        for (int i = 0; i < param.args.length; i++) {
+                            if (param.args[i] instanceof Throwable) {
+                                err = (Throwable) param.args[i];
+                            }
+                        }
+                    }
+                    if (err != null && (memoryName(who) || memoryIntent(who) || memoryBlame(err))) {
+                        XposedBridge.log("SettingsPlus: память погашена " + err.getClass().getSimpleName());
+                        param.setResult(Boolean.TRUE);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: память сторож " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static boolean memoryIntent(Object host) {
+        if (!(host instanceof android.app.Activity)) {
+            return false;
+        }
+        try {
+            android.content.Intent intent = ((android.app.Activity) host).getIntent();
+            if (intent == null) {
+                return false;
+            }
+            if (memoryText(String.valueOf(intent.getComponent()))) {
+                return true;
+            }
+            if (memoryText(intent.getStringExtra(":settings:show_fragment"))) {
+                return true;
+            }
+            android.os.Bundle extras = intent.getExtras();
+            if (extras == null) {
+                return false;
+            }
+            for (String key : extras.keySet()) {
+                if (memoryText(String.valueOf(extras.get(key)))) {
+                    return true;
                 }
             }
-        });
-        XposedBridge.hookAllMethods(clazz, "onLoadFinished", new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) {
-                if (param.getThrowable() != null) {
-                    XposedBridge.log("SettingsPlus: память load " + param.getThrowable().getClass().getSimpleName());
-                    param.setThrowable(null);
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean memoryBlame(Throwable err) {
+        Throwable cur = err;
+        int guard = 0;
+        while (cur != null && guard < 8) {
+            guard++;
+            if (memoryText(cur.getMessage()) || memoryText(cur.getClass().getName())) {
+                return true;
+            }
+            StackTraceElement[] stack = cur.getStackTrace();
+            if (stack != null) {
+                int limit = Math.min(stack.length, 40);
+                for (int i = 0; i < limit; i++) {
+                    if (memoryText(stack[i].getClassName())) {
+                        return true;
+                    }
                 }
             }
-        });
+            cur = cur.getCause();
+        }
+        return false;
+    }
+
+    private static boolean memoryText(String raw) {
+        if (raw == null || raw.length() == 0) {
+            return false;
+        }
+        String name = raw.toLowerCase(java.util.Locale.ROOT);
+        return name.contains("processstats")
+                || name.contains("procstats")
+                || name.contains("memoryusage")
+                || name.contains("appmemory")
+                || name.contains("appstoragesizes");
     }
 
     private static void guardBuilder(Class<?> builder) {
@@ -129,25 +326,6 @@ public final class StorageGuard {
             prefClass.getMethod("setTitle", CharSequence.class).invoke(pref, titleOf(field));
             prefClass.getMethod("setSelectable", boolean.class).invoke(pref, Boolean.FALSE);
             prefClass.getMethod("setPersistent", boolean.class).invoke(pref, Boolean.FALSE);
-            try {
-                Object root = screen.getClass().getMethod("getPreferenceScreen").invoke(screen);
-                if (root != null) {
-                    java.lang.reflect.Method add = null;
-                    Class<?> look = root.getClass();
-                    while (look != null && add == null) {
-                        try {
-                            add = look.getDeclaredMethod("addPreference", prefClass);
-                        } catch (Throwable ignored) {
-                        }
-                        look = look.getSuperclass();
-                    }
-                    if (add != null) {
-                        add.setAccessible(true);
-                        add.invoke(root, pref);
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
             return pref;
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: память строка " + t.getClass().getSimpleName());

@@ -1167,4 +1167,19 @@
     <string name="u_ff5a2fcf">the switch updates after the reply</string>
     <string name="u_ffddd31c">Home</string>
     <string name="u_fffa4fdb">Add a divider</string>
+    <string name="u_09abefeb">Turns on Wi-Fi debugging with no confirmation dialog. The access-point address is taken from the current network, or from a fallback if there is none. Off by default. Turning it off clears adb_wifi_enabled at once and drops the extra port if one was set. USB debugging afterwards stays as the first switch holds it.</string>
+    <string name="u_0c69ff7b">Without a separate port calls the adb service and restores the previous USB debugging state. Port 5555 binds adbd to that port and leaves USB debugging on. Changing the method applies at once only if Wi-Fi debugging is already on.</string>
+    <string name="u_161582a9">Port 5555</string>
+    <string name="u_17575443">Turns on the developer menu and USB debugging. If the switch is left on, the same command is sent again 8 seconds after boot. The first cable still shows the computer authorization dialog. Turning it off writes adb_enabled 0 at once and does not touch the other developer options.</string>
+    <string name="u_2fcfa21a">debugging </string>
+    <string name="u_43036c22">The check has not been run yet.</string>
+    <string name="u_598737d9">Check port 5555</string>
+    <string name="u_8ea7938b">Below is what the firmware resets after a reboot. Eight seconds after boot the command is sent if the switch here is on. A switch that is off at boot writes nothing. Turning a switch off sends the reverse action at once. The first two items are USB debugging and Wi-Fi debugging. Factory unlock is not turned on by this list.</string>
+    <string name="u_9870437e">Method</string>
+    <string name="u_9bb5af75">Checking the port…</string>
+    <string name="u_b3678f25">Wi-Fi debugging</string>
+    <string name="u_bf209d44">The port check did not answer.</string>
+    <string name="u_c7b2e31d">Without a separate port</string>
+    <string name="u_e7a7f5e8">The port property is empty, and 5555 is not in the list.</string>
+    <string name="u_fae9015c">USB debugging</string>
 </resources>

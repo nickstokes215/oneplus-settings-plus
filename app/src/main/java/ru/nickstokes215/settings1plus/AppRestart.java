@@ -48,7 +48,9 @@ public final class AppRestart {
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
                 String type = param.thisObject == null ? "" : param.thisObject.getClass().getName();
-                if (type.contains("StorageSettings") || type.contains("AppStorage")) {
+                if (type.contains("StorageSettings") || type.contains("AppStorage")
+                        || type.toLowerCase(Locale.ROOT).contains("processstats")
+                        || type.toLowerCase(Locale.ROOT).contains("memoryusage")) {
                     return;
                 }
                 Activity activity = activityOf(param.thisObject);

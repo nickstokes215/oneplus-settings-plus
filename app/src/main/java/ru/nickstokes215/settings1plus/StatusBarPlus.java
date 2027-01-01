@@ -119,12 +119,18 @@ public final class StatusBarPlus {
         hookMaxCount();
         String[] shades = {
                 "com.android.systemui.shade.NotificationsQuickSettingsContainer",
+                "com.android.systemui.shade.NotificationShadeWindowView",
+                "com.android.systemui.shade.NotificationPanelView",
+                "com.android.systemui.statusbar.phone.NotificationPanelView",
                 "com.oplus.systemui.qs.OplusQSContainerImpl",
+                "com.oplus.systemui.shade.OplusNotificationShadeWindowView",
                 "com.android.systemui.qs.QuickStatusBarHeader"
         };
         for (int i = 0; i < shades.length; i++) {
             hookShade(loader, shades[i]);
         }
+        hookShadeMotion(loader);
+        hookShadeTouch(loader);
         XposedBridge.hookAllMethods(ImageView.class, "setImageDrawable", new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
@@ -257,6 +263,281 @@ public final class StatusBarPlus {
         }
     }
 
+    private static volatile float shadeFrac = -1f;
+    private static volatile float shadePx = -1f;
+    private static volatile boolean shadeClosing;
+    private static volatile long closePokeAt;
+    private static volatile float shadeDownY = -1f;
+    private static final java.util.HashSet<String> SHADE_HOOKED = new java.util.HashSet<String>();
+
+    /**
+     * Сворачивание шторки начинается раньше, чем полоса сама просит onLayout.
+     * Каждое начало жеста сразу перекладывает значки, не дожидаясь, пока кадр «сам захочет».
+     */
+    private static void hookShadeMotion(ClassLoader loader) {
+        String[] types = {
+                "com.android.systemui.shade.NotificationPanelViewController",
+                "com.android.systemui.shade.QuickSettingsControllerImpl",
+                "com.android.systemui.statusbar.phone.NotificationPanelViewController",
+                "com.oplus.systemui.shade.OplusNotificationPanelViewController",
+                "com.oplus.systemui.shade.OplusNotificationShadeWindowViewController",
+                "com.android.systemui.shade.ShadeExpansionStateManager",
+                "com.android.systemui.statusbar.phone.CentralSurfacesImpl",
+                "com.android.systemui.shade.ShadeControllerImpl",
+                "com.android.systemui.shade.ShadeViewController"
+        };
+        XC_MethodHook hook = new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                String name = ((java.lang.reflect.Method) param.method).getName().toLowerCase(java.util.Locale.ROOT);
+                boolean close = name.contains("collapse") || name.contains("closing");
+                if (close) {
+                    kickBar();
+                    return;
+                }
+                if (param.args == null) {
+                    return;
+                }
+                for (int i = 0; i < param.args.length; i++) {
+                    noteArg(param.args[i]);
+                }
+            }
+        };
+        for (int t = 0; t < types.length; t++) {
+            Class<?> clazz;
+            try {
+                clazz = Class.forName(types[t], false, loader);
+            } catch (Throwable ignored) {
+                continue;
+            }
+            Class<?> type = clazz;
+            int guard = 0;
+            while (type != null && type != Object.class && guard < 6) {
+                guard++;
+                java.lang.reflect.Method[] methods;
+                try {
+                    methods = type.getDeclaredMethods();
+                } catch (Throwable ignored) {
+                    break;
+                }
+                for (int n = 0; n < methods.length; n++) {
+                    String low = methods[n].getName().toLowerCase(java.util.Locale.ROOT);
+                    boolean interesting = low.contains("collapse") || low.contains("closing")
+                            || low.contains("fraction") || low.contains("expandedheight")
+                            || low.contains("panelexpansion") || "onheightupdated".equals(low)
+                            || low.contains("updateexpanded");
+                    if (!interesting) {
+                        continue;
+                    }
+                    String id = methods[n].getDeclaringClass().getName() + "#" + methods[n].getName()
+                            + methods[n].getParameterTypes().length;
+                    synchronized (SHADE_HOOKED) {
+                        if (!SHADE_HOOKED.add(id)) {
+                            continue;
+                        }
+                    }
+                    try {
+                        XposedBridge.hookMethod(methods[n], hook);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                type = type.getSuperclass();
+            }
+        }
+    }
+
+    /** Доля 0..1 и высота в пикселях ведутся отдельно: их нельзя сравнивать между собой. */
+    private static void noteArg(Object arg) {
+        if (arg instanceof Float) {
+            noteShade(((Float) arg).floatValue());
+            return;
+        }
+        if (arg instanceof Double) {
+            noteShade(((Double) arg).floatValue());
+            return;
+        }
+        if (arg == null || arg instanceof Number || arg instanceof String || arg instanceof Boolean) {
+            return;
+        }
+        String[] getters = {"getFraction", "getExpandedHeight"};
+        for (int i = 0; i < getters.length; i++) {
+            try {
+                Object value = arg.getClass().getMethod(getters[i]).invoke(arg);
+                if (value instanceof Float) {
+                    noteShade(((Float) value).floatValue());
+                    return;
+                }
+                if (value instanceof Double) {
+                    noteShade(((Double) value).floatValue());
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            java.lang.reflect.Field field = arg.getClass().getDeclaredField("fraction");
+            field.setAccessible(true);
+            Object value = field.get(arg);
+            if (value instanceof Float) {
+                noteShade(((Float) value).floatValue());
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void noteShade(float value) {
+        if (value >= 0f && value <= 1.05f) {
+            float prev = shadeFrac;
+            shadeFrac = value;
+            if (prev >= 0f && value < prev - 0.008f) {
+                shadeClosing = true;
+                kickBar();
+            } else if (prev >= 0f && value > prev + 0.008f) {
+                shadeClosing = false;
+            }
+            if (value <= 0.02f) {
+                shadeClosing = false;
+            }
+            return;
+        }
+        if (value > 1.05f) {
+            float prev = shadePx;
+            shadePx = value;
+            if (prev >= 0f && value < prev - 8f) {
+                shadeClosing = true;
+                kickBar();
+            } else if (prev >= 0f && value > prev + 8f) {
+                shadeClosing = false;
+            }
+            if (value < 12f) {
+                shadeClosing = false;
+            }
+        }
+    }
+
+    /**
+     * Палец поехал вверх по шторке — это уже начало сворачивания,
+     * даже если контроллер высоты на этой прошивке называется иначе.
+     */
+    private static void hookShadeTouch(ClassLoader loader) {
+        String[] types = {
+                "com.android.systemui.shade.NotificationShadeWindowView",
+                "com.android.systemui.shade.NotificationPanelView",
+                "com.android.systemui.shade.NotificationsQuickSettingsContainer",
+                "com.android.systemui.statusbar.phone.NotificationPanelView",
+                "com.oplus.systemui.shade.OplusNotificationShadeWindowView",
+                "com.oplus.systemui.qs.OplusQSContainerImpl",
+                "com.android.systemui.qs.QuickStatusBarHeader"
+        };
+        XC_MethodHook touch = new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (!(param.thisObject instanceof View) || param.args == null || param.args.length == 0) {
+                    return;
+                }
+                if (!(param.args[0] instanceof android.view.MotionEvent)) {
+                    return;
+                }
+                View view = (View) param.thisObject;
+                android.view.MotionEvent ev = (android.view.MotionEvent) param.args[0];
+                int act = ev.getActionMasked();
+                if (act == android.view.MotionEvent.ACTION_DOWN) {
+                    shadeDownY = ev.getRawY();
+                    shadeClosing = false;
+                    return;
+                }
+                if (act != android.view.MotionEvent.ACTION_MOVE && act != android.view.MotionEvent.ACTION_UP) {
+                    return;
+                }
+                if (shadeDownY < 0f || shadeClosing) {
+                    return;
+                }
+                if (shadeDownY - ev.getRawY() > dp(view, 10)) {
+                    shadeClosing = true;
+                    kickBar();
+                }
+            }
+        };
+        XC_MethodHook shift = new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (!(param.thisObject instanceof View) || param.args == null || param.args.length == 0) {
+                    return;
+                }
+                if (!(param.args[0] instanceof Float)) {
+                    return;
+                }
+                View view = (View) param.thisObject;
+                float next = ((Float) param.args[0]).floatValue();
+                Object tag = view.getTag(0x51a71093);
+                view.setTag(0x51a71093, Float.valueOf(next));
+                if (tag instanceof Float && next < ((Float) tag).floatValue() - 6f) {
+                    kickBar();
+                }
+            }
+        };
+        for (int i = 0; i < types.length; i++) {
+            try {
+                Class<?> clazz = Class.forName(types[i], false, loader);
+                try {
+                    XposedBridge.hookAllMethods(clazz, "dispatchTouchEvent", touch);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    XposedBridge.hookAllMethods(clazz, "setTranslationY", shift);
+                } catch (Throwable ignored) {
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** Высота контейнера шторки упала — сворачивание уже пошло, значки перекладываются сразу. */
+    private static void notePanel(View view) {
+        if (view == null) {
+            return;
+        }
+        int h = view.getHeight();
+        Object tag = view.getTag(0x51a71092);
+        view.setTag(0x51a71092, Integer.valueOf(h));
+        if (!(tag instanceof Integer)) {
+            return;
+        }
+        int prev = ((Integer) tag).intValue();
+        if (prev > 0 && h < prev - 8) {
+            kickBar();
+        }
+    }
+
+    /** Один тычок на начало жеста. Следующие кадры анимации ставит pokeNotes. */
+    private static void kickBar() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - closePokeAt < 64L) {
+            return;
+        }
+        closePokeAt = now;
+        pokeNotes();
+        View notes = lastNotes == null ? null : lastNotes.get();
+        View sys = lastSys == null ? null : lastSys.get();
+        View bar = lastBar == null ? null : lastBar.get();
+        askLayout(notes);
+        askLayout(sys);
+        askLayout(bar);
+    }
+
+    private static void askLayout(View view) {
+        if (view == null) {
+            return;
+        }
+        view.post(() -> {
+            try {
+                view.requestLayout();
+                view.invalidate();
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
     private static void hookShade(ClassLoader loader, String name) {
         try {
             Class<?> clazz = Class.forName(name, false, loader);
@@ -264,7 +545,9 @@ public final class StatusBarPlus {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     if (param.thisObject instanceof View) {
-                        carrierLine((View) param.thisObject);
+                        View view = (View) param.thisObject;
+                        carrierLine(view);
+                        notePanel(view);
                     }
                 }
             });

@@ -1409,7 +1409,36 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label(Tr.t("Для разработчиков")));
         card.addView(title(Tr.t("Параметры разработчика"), 20, true));
-        card.addView(body(Tr.t("Ниже то, что прошивка сбрасывает после перезагрузки. Через 8 секунд после загрузки команда уходит, если тумблер здесь включён. Выключенный при загрузке ничего не пишет. Если тумблер здесь отключить, обратное действие уходит сразу. Отладка по USB и заводская разблокировка этим списком не включаются.")));
+        card.addView(body(Tr.t("Ниже то, что прошивка сбрасывает после перезагрузки. Через 8 секунд после загрузки команда уходит, если тумблер здесь включён. Выключенный при загрузке ничего не пишет. Если тумблер здесь отключить, обратное действие уходит сразу. Первые два пункта — отладка по USB и отладка по Wi-Fi. Заводская разблокировка этим списком не включается.")));
+        card.addView(devSwitch("dev_adb", Tr.t("Отладка по USB"), "1"));
+        card.addView(body(Tr.t("Включает меню разработчика и отладку по USB. Если тумблер оставлен включённым, та же команда уходит через 8 секунд после загрузки. Первый кабель всё равно показывает окно разрешения компьютера. Выключение сразу пишет adb_enabled 0 и не трогает остальные пункты разработчика.")));
+        card.addView(devSwitch("dev_adb_wifi", Tr.t("Отладка по Wi-Fi"), "0"));
+        card.addView(body(Tr.t("Включает отладку по Wi-Fi без окна подтверждения. Адрес точки берётся из текущей сети, а если его нет — из запасного. По умолчанию выключено. Выключение сразу гасит adb_wifi_enabled и снимает отдельный порт, если он был задан. Отладка по USB после этого остаётся такой, какой её держит первый тумблер.")));
+        choiceRow(card, Tr.t("Способ"), "dev_adb_wifi_mode", "pair",
+                new String[]{"pair", "5555"},
+                new String[]{Tr.t("Без отдельного порта"), Tr.t("Порт 5555")});
+        card.addView(body(Tr.t("«Без отдельного порта» вызывает службу adb и возвращает прежнее состояние отладки по USB. «Порт 5555» поднимает adbd на этом порту и оставляет отладку по USB включённой. Смена способа сразу применяется, только если отладка по Wi-Fi уже включена.")));
+        TextView portOut = body(Tr.t("Проверка ещё не запускалась."));
+        Button port = button(Tr.t("Проверить порт 5555"), Look.onAccent, Look.accent);
+        port.setOnClickListener(v -> {
+            portOut.setText(Tr.t("Смотрю порт…"));
+            new Thread(() -> {
+                String text;
+                try {
+                    text = DevHold.adbPort();
+                } catch (Throwable ignored) {
+                    text = Tr.t("Проверка порта не ответила.");
+                }
+                final String shown = text;
+                runOnUiThread(() -> {
+                    if (!isFinishing()) {
+                        portOut.setText(shown);
+                    }
+                });
+            }, "dev-port").start();
+        });
+        card.addView(port, topGap());
+        card.addView(portOut);
         card.addView(devSwitch("dev_wifi", Tr.t("Подробный журнал Wi-Fi"), "0"));
         card.addView(body(Tr.t("В списке сетей у строки виден уровень сигнала в дБм и иногда частота. Это подробный журнал Wi-Fi, не выключатель сети и не пароль. Уже открытый список подхватит после выхода и входа.")));
         addPreview(card, "wifi");
@@ -1458,7 +1487,7 @@ public class SettingsActivity extends Activity {
                 new Thread(() -> {
                     boolean ok = false;
                     try {
-                        ok = DevHold.applyRoot(SettingsActivity.this);
+                        ok = DevHold.applyRoot(SettingsActivity.this, key);
                     } catch (Throwable ignored) {
                         ok = false;
                     }
@@ -3856,6 +3885,26 @@ public class SettingsActivity extends Activity {
             item.setOnClickListener(v -> {
                 TargetStore.put(this, key, value);
                 PrefsBus.send(this);
+                if ("dev_adb_wifi_mode".equals(key) && "1".equals(TargetStore.get(this, "dev_adb_wifi", "0"))) {
+                    new Thread(() -> {
+                        boolean ok = false;
+                        try {
+                            ok = DevHold.applyRoot(SettingsActivity.this, "dev_adb_wifi_mode");
+                        } catch (Throwable ignored) {
+                            ok = false;
+                        }
+                        final boolean sent = ok;
+                        runOnUiThread(() -> {
+                            if (isFinishing()) {
+                                return;
+                            }
+                            android.widget.Toast.makeText(SettingsActivity.this,
+                                    sent ? Tr.t("Команда ушла. Экран настроек от этого не открывается.")
+                                            : Tr.t("Тумблер сохранён. Сразу команда не ушла, после перезагрузки включённый пункт применится."),
+                                    android.widget.Toast.LENGTH_LONG).show();
+                        });
+                    }, "dev-hold").start();
+                }
                 if (statusLive != null) {
                     statusLive.invalidate();
                 }
