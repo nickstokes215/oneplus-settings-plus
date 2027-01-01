@@ -3604,6 +3604,24 @@ public class SettingsActivity extends Activity {
         }).start();
     }
 
+    private void restartIslandOnly() {
+        Toast.makeText(this, Tr.t("Перезапуск острова от root…"), Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String error = execRoot(
+                    "am force-stop com.oplus.pantanal.ums || true\n"
+                            + "am force-stop com.oplus.exsystemservice || true\n"
+                            + "am force-stop com.oplus.metis || true\n"
+                            + "am force-stop com.oplus.deepthinker || true\n"
+                            + "am force-stop com.oplus.seedling || true\n"
+                            + "am force-stop com.oplus.systemui || true\n");
+            runOnUiThread(() -> {
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
     private void restartSystemUi() {
         Toast.makeText(this, Tr.t("Перезапуск SystemUI (Интерфейс) от root…"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
@@ -3701,11 +3719,11 @@ public class SettingsActivity extends Activity {
         open.setOnClickListener(v -> startActivity(new Intent(this, IslandActivity.class)));
         card.addView(open, topGap());
         card.addView(title(Tr.t("Музыка"), 18, true));
-        card.addView(body(Tr.t("Пока играет музыка, короткий тап по капсуле открывает приложение, удержание — плавающее окно с паузой, назад и вперёд. Тумблер меняет эти два жеста местами. Запись экрана, заряд и другие капсулы не трогаются. По умолчанию выключено, жесты остаются системными. После смены перезапусти Интерфейс.")));
+        card.addView(body(Tr.t("Пока играет музыка, короткий тап по капсуле открывает приложение, удержание — плавающее окно с паузой, назад и вперёд. Тумблер меняет эти два жеста местами. Запись экрана, заряд и другие капсулы не трогаются. По умолчанию выключено, жесты остаются системными. После смены перезапусти остров, не весь Интерфейс.")));
         card.addView(flagSwitch("cap_music_swap", Tr.t("Короткий тап — окно, удержание — приложение")));
         addPreview(card, "music");
-        Button restartIsland = button(Tr.t("Перезапустить SystemUI (Интерфейс)"), Look.onAccent, Look.accent);
-        restartIsland.setOnClickListener(v -> restartSystemUi());
+        Button restartIsland = button(Tr.t("Перезапустить остров"), Look.onAccent, Look.accent);
+        restartIsland.setOnClickListener(v -> restartIslandOnly());
         card.addView(restartIsland, topGap());
         return card;
     }
@@ -4558,6 +4576,8 @@ public class SettingsActivity extends Activity {
         card.addView(title(Tr.t("Недавние"), 20, true));
         card.addView(body(Tr.t("После загрузки недавние очищаются так же, как штатной кнопкой «Закрыть все». Открытое в этот момент приложение обычно остаётся. Карточка, закрытая удержанием «Назад», снимается отдельно: номер задачи берётся из Task{#}, а не из порядкового Recent #0.")));
         card.addView(flagSwitch(RecentsClear.KEY, Tr.t("Очищать недавние при загрузке")));
+        card.addView(flagSwitch("hide_float_window", Tr.t("Убрать «Плавающее окно» из меню карточки")));
+        card.addView(body(Tr.t("На раскрытом экране у карточки три точки. Этот тумблер прячет пункт «Плавающее окно». «Разделение экрана» и «Закрыть» остаются. После смены открой недавние ещё раз.")));
         addPreview(card, "recents");
         Button now = button(Tr.t("Очистить недавние сейчас"), Look.text, Look.chip);
         now.setOnClickListener(v -> {
@@ -4847,7 +4867,7 @@ public class SettingsActivity extends Activity {
         card.addView(title("Gemini", 18, true));
         card.addView(devSwitch("vpn_check_gemini", Tr.t("Проверять Gemini"), "1"));
         card.addView(devSwitch("vpn_gemini_both", Tr.t("Вместе с Gemini гасить Google"), "1"));
-        card.addView(body(Tr.t("Gemini. Обычный HEAD врёт: из заблокированной страны тоже приходит 200 и заглушка. Проверка читает страну из страницы Google и короткий ответ proactivebackend-pa.googleapis.com. Белый список стран необязателен. Пусто — годится любая, кроме RUS, BLR, CHN, HKG, MAC, IRN, PRK, SYR и CUB. Пример белого списка: USA, DEU, NLD. У Gemini окно часто живёт в приложении Google (com.google.android.googlequicksearchbox). Пока тумблер рядом включён, закрываются оба, а открывается снова только Gemini.")));
+        card.addView(body(Tr.t("Gemini. Проверка ждёт 3,5 секунды, пока туннель устаканится, и спрашивает страну у самого VPN: Cloudflare, затем country.is и ipwho.is. Запросы идут через сеть VPN, а не мимо неё. Если IP остался российским, это Split Tunneling: модуль «Настройки 1+» не пущен в туннель. Если страна VPN нормальная, а веб Google ещё пишет RUS или 429, это не отказ: мобильный API важнее. Белый список необязателен. Пусто — годится любая, кроме RUS, BLR, CHN, HKG, MAC, IRN, PRK, SYR и CUB. Пример: USA, DEU, NLD.")));
         EditText allow = field(TargetStore.get(this, "vpn_gemini_allow", ""));
         allow.setSingleLine(false);
         allow.setMinLines(2);
@@ -4857,7 +4877,7 @@ public class SettingsActivity extends Activity {
         Button gemini = button(Tr.t("Проверить Gemini сейчас"), Look.onAccent, Look.accent);
         gemini.setOnClickListener(v -> {
             gemini.setEnabled(false);
-            gemini.setText(Tr.t("Проверяю Gemini…"));
+            gemini.setText(Tr.t("Ждём стабилизацию VPN…"));
             new Thread(() -> {
                 String report;
                 try {

@@ -26,6 +26,7 @@ public final class StorageGuard {
         guardCrash(loader);
         guardMemory(loader);
         guardPosted(loader);
+        hideBrokenRam(loader);
         String[] screens = {
                 "com.android.settings.applications.AppStorageSettings",
                 "com.oplus.settings.feature.appmanager.OplusAppStorageSettings",
@@ -51,6 +52,26 @@ public final class StorageGuard {
                     "com.android.settings.applications.AppStorageSizesController$Builder", false, loader));
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: память сборщик " + t.getClass().getSimpleName());
+        }
+    }
+
+    /** «Добавлено %s» — сломанная подстановка. Прячем строку, не выдумываем число. */
+    private static void hideBrokenRam(ClassLoader loader) {
+        try {
+            XposedBridge.hookAllMethods(android.widget.TextView.class, "setText", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof CharSequence)) {
+                        return;
+                    }
+                    String raw = param.args[0].toString();
+                    String low = raw.toLowerCase(java.util.Locale.ROOT);
+                    if (raw.contains("%s") && (low.contains("добавлен") || low.contains("added"))) {
+                        param.args[0] = "";
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
         }
     }
 

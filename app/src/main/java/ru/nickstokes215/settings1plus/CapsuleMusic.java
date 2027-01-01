@@ -21,6 +21,7 @@ public final class CapsuleMusic {
 
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static boolean hooked;
+    private static volatile long lastZoneTap;
 
     private CapsuleMusic() {
     }
@@ -75,6 +76,13 @@ public final class CapsuleMusic {
                         return;
                     }
                     View view = (View) param.thisObject;
+                    android.view.MotionEvent event = (android.view.MotionEvent) param.args[0];
+                    if (zone(view)) {
+                        int act = event.getActionMasked();
+                        if (act == android.view.MotionEvent.ACTION_DOWN) {
+                            lastZoneTap = android.os.SystemClock.uptimeMillis();
+                        }
+                    }
                     if (!target(view)) {
                         return;
                     }
@@ -122,6 +130,9 @@ public final class CapsuleMusic {
         }
         if (!playing(view.getContext())) {
             return false;
+        }
+        if (zone(view)) {
+            return true;
         }
         boolean capsule = false;
         boolean media = false;
@@ -206,7 +217,7 @@ public final class CapsuleMusic {
             return;
         }
         Context ctx = (Context) param.thisObject;
-        if (!stackCapsule() || !playing(ctx)) {
+        if ((!stackCapsule() && !freshZone()) || !playing(ctx)) {
             return;
         }
         android.content.Intent intent = intentOf(param.args);
@@ -246,7 +257,7 @@ public final class CapsuleMusic {
         }
         android.content.Intent intent = intentOf(param.args);
         Context ctx = param.thisObject instanceof Context ? (Context) param.thisObject : appContext();
-        if (ctx == null || intent == null || !playing(ctx) || !stackCapsule() || !musicLaunch(ctx, intent)) {
+        if (ctx == null || intent == null || !playing(ctx) || (!stackCapsule() && !freshZone()) || !musicLaunch(ctx, intent)) {
             return;
         }
         BUSY.set(Boolean.TRUE);
@@ -605,6 +616,38 @@ public final class CapsuleMusic {
         }
         CharSequence desc = view.getContentDescription();
         return low + " " + entry + " " + (desc == null ? "" : desc.toString().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /** Капсула — узкая плашка по центру верхней полосы. Класс Oxygen часто без слова music. */
+    private static boolean zone(View view) {
+        if (view == null || !"1".equals(LiveFlag.get("cap_music_swap", "0")) || !playing(view.getContext())) {
+            return false;
+        }
+        String blob = nameOf(view);
+        if (foreignWord(blob) && !mediaWord(blob)) {
+            return false;
+        }
+        int[] loc = new int[2];
+        view.getLocationOnScreen(loc);
+        int w = view.getWidth();
+        int h = view.getHeight();
+        if (w < 8 || h < 8 || h > dp(view, 90)) {
+            return false;
+        }
+        android.util.DisplayMetrics dm = view.getResources().getDisplayMetrics();
+        if (loc[1] > dp(view, 140)) {
+            return false;
+        }
+        int cx = loc[0] + w / 2;
+        int mid = dm.widthPixels / 2;
+        if (Math.abs(cx - mid) > dm.widthPixels / 4) {
+            return false;
+        }
+        return w < dm.widthPixels * 8 / 10;
+    }
+
+    private static boolean freshZone() {
+        return android.os.SystemClock.uptimeMillis() - lastZoneTap < 1600L;
     }
 
     private static int dp(View view, int value) {

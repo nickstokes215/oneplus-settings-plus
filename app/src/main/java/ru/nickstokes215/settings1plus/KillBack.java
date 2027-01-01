@@ -740,6 +740,26 @@ public final class KillBack {
         }
     }
 
+    /** Склеивает тосты, у которых перевод съел пробелы: «Gemini:страна», «попытка1из3», «840мс». */
+    private static String tidy(String text) {
+        if (text == null) {
+            return "";
+        }
+        String s = text.replace('\u00A0', ' ');
+        s = s.replaceAll(":(\\S)", ": $1");
+        s = s.replaceAll("(\\S)\\(", "$1 (");
+        s = s.replaceAll("→", " → ");
+        for (int i = 0; i < 3; i++) {
+            String next = s.replaceAll("(\\p{L})(\\d)", "$1 $2").replaceAll("(\\d)(\\p{L})", "$1 $2");
+            if (next.equals(s)) {
+                break;
+            }
+            s = next;
+        }
+        s = s.replaceAll("[ \\t]{2,}", " ");
+        return s.trim();
+    }
+
     public static void say(Context ctx, String text) {
         Tr.attach(ctx);
         say(ctx, text, Display.INVALID_DISPLAY);
@@ -755,7 +775,7 @@ public final class KillBack {
         if (host == null) {
             return;
         }
-        final String line = text;
+        final String line = tidy(text);
         final int size = sizeSp;
         final boolean slant = italic;
         final int ink = color;
@@ -795,7 +815,7 @@ public final class KillBack {
         if (host == null) {
             return;
         }
-        final String line = text;
+        final String line = tidy(text);
         final int screen = displayId;
         XposedBridge.log(TAG + " надпись: " + line + " экран=" + screen);
         MAIN.post(new Runnable() {

@@ -33,7 +33,10 @@ public final class GeminiProbe extends BroadcastReceiver {
     private static final Pattern YT_CC2 = Pattern.compile("\"GL\"\\s*:\\s*\"([A-Z]{2})\"");
     private static final Pattern CF_CC = Pattern.compile("loc=([A-Z]{2})");
     private static final String AGENT =
-            "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+            "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+    private static final long VPN_SETTLE_DELAY_MS = 3500L;
+    private static final ThreadLocal<Network> BIND = new ThreadLocal<Network>();
+    private static final Pattern CF_IP = Pattern.compile("(?:^|\\n)ip=([^\\s]+)");
     private static String cachedLine = "";
     private static long cachedAt;
     private static boolean cachedVpn;
@@ -83,80 +86,246 @@ public final class GeminiProbe extends BroadcastReceiver {
         if (!online(ctx)) {
             return Tr.t("НЕТ СЕТИ");
         }
-        long start = SystemClock.elapsedRealtime();
-        Page page = loadGemini(false);
-        if (page.timedOut) {
-            sleep(1000);
-            page = loadGemini(false);
-        }
-        String country = page.country;
-        String source = country.length() == 0 ? "" : "Google";
-        boolean limited = page.limited;
-        if (limited || country.length() == 0) {
-            String yt = youtubeCountry();
-            if (yt.length() > 0) {
-                country = yt;
-                source = "YT";
+        Network vpnNet = findVpn(ctx);
+        BIND.set(vpn && vpnNet != null ? vpnNet : null);
+        try {
+            if (vpn) {
+                sleep((int) VPN_SETTLE_DELAY_MS);
             }
-        }
-        if (country.length() == 0) {
-            String cf = cloudflareCountry();
-            if (cf.length() > 0) {
-                country = cf;
-                source = "CF";
+            String baselineIp = TargetStore.get(ctx, "gemini_base_ip", "");
+            Exit exit = null;
+            int rounds = vpn ? 3 : 1;
+            for (int i = 0; i < rounds; i++) {
+                exit = detectExit();
+                if (!vpn) {
+                    break;
+                }
+                boolean moved = exit.ip.length() > 0
+                        && (baselineIp.length() == 0 || !exit.ip.equals(baselineIp));
+                if (moved && exit.country.length() > 0 && !"RUS".equals(exit.country)) {
+                    break;
+                }
+                if (i + 1 < rounds) {
+                    sleep(2000);
+                }
             }
+            if (exit == null) {
+                exit = new Exit();
+            }
+            if (!vpn && exit.ip.length() > 0) {
+                TargetStore.put(ctx, "gemini_base_ip", exit.ip);
+                if (exit.country.length() > 0) {
+                    TargetStore.put(ctx, "gemini_base_cc", exit.country);
+                }
+            }
+            long start = SystemClock.elapsedRealtime();
+            String line = verdict(ctx, exit, baselineIp, vpn, allow, start);
+            if (line.startsWith("OK")) {
+                cachedLine = line;
+                cachedAt = SystemClock.elapsedRealtime();
+                cachedVpn = vpn;
+            }
+            return line;
+        } finally {
+            BIND.remove();
         }
-        boolean api = mobile();
-        long ms = SystemClock.elapsedRealtime() - start;
-        String line = verdict(page, country, source, api, allow, ms);
-        if (line.startsWith("OK")) {
-            cachedLine = line;
-            cachedAt = SystemClock.elapsedRealtime();
-            cachedVpn = vpn;
-        }
-        return line;
     }
 
-    private static String verdict(Page page, String country, String source, boolean api, String allow, long ms) {
-        String where = country.length() == 0 ? "" : country;
-        if (source.length() > 0 && !"Google".equals(source) && where.length() > 0) {
-            where = where + " (" + source + ")";
+    private static String verdict(Context ctx, Exit exit, String baselineIp, boolean vpn, String allow, long start) {
+        Page page = loadGemini(false);
+        boolean api = mobile();
+        long ms = SystemClock.elapsedRealtime() - start;
+        String cc = exit.country == null ? "" : exit.country;
+        String ip = exit.ip == null ? "" : exit.ip;
+        String google = page.country == null ? "" : page.country;
+        boolean sameIp = baselineIp != null && baselineIp.length() > 0 && ip.length() > 0 && ip.equals(baselineIp);
+        String where = cc.length() == 0 ? "?" : cc;
+        String tail = " • " + ms + " " + Tr.t("мс");
+        if (vpn && ("RUS".equals(cc) || sameIp)) {
+            String extra = sameIp ? " • " + Tr.t("IP не изменился") : "";
+            return Tr.t("МИМО VPN") + " • " + Tr.t("IP всё ещё") + " " + ("RUS".equals(cc) || cc.length() == 0 ? "RUS" : cc)
+                    + extra + " • " + Tr.t("проверь Split Tunneling") + tail;
         }
-        if (!page.limited && (page.badFlag || page.stub || blocked(country))) {
-            return Tr.t("ЗАБЛОКИРОВАН • ") + (where.length() == 0 ? "?" : where) + " • " + ms + Tr.t(" мс");
+        if (blocked(cc) && (vpn || !page.goodFlag)) {
+            return Tr.t("ЗАБЛОКИРОВАН") + " • VPN: " + where + tail;
         }
-        if (blocked(country)) {
-            return Tr.t("ЗАБЛОКИРОВАН • ") + where + " • " + ms + Tr.t(" мс");
+        if (allow != null && allow.trim().length() > 0 && cc.length() > 0 && !listed(allow, cc)) {
+            return Tr.t("НЕ ТА СТРАНА") + " • VPN: " + where + " (" + Tr.t("нужны") + ": " + normalize(allow) + ")" + tail;
         }
-        if (allow != null && allow.trim().length() > 0 && country.length() > 0 && !listed(allow, country)) {
-            return Tr.t("НЕ ТА СТРАНА • ") + where + Tr.t(" (нужны: ") + normalize(allow) + ") • " + ms + Tr.t(" мс");
+        boolean webBad = page.stub && !page.limited;
+        boolean webStale = page.limited || blocked(google) || (google.length() > 0 && cc.length() > 0 && !google.equals(cc));
+        if (api && cc.length() > 0 && !blocked(cc) && webStale) {
+            String web = page.limited ? "429" : (google.length() == 0 ? "?" : google);
+            return "OK " + Tr.t("ДОСТУПЕН") + " • VPN: " + where + " (" + Tr.t("веб Google") + ": " + web + ") • "
+                    + Tr.t("API ок") + tail;
         }
-        if (country.length() > 0 && !api) {
-            return Tr.t("API НЕДОСТУПЕН • ") + where + " • " + ms + Tr.t(" мс");
+        if (api && !webBad && !blocked(google)) {
+            return "OK " + Tr.t("ДОСТУПЕН") + " • VPN: " + where + " • " + Tr.t("API ок") + tail;
         }
-        if (page.limited && api && country.length() > 0) {
-            return Tr.t("OK ДОСТУПЕН (веб 429, API ок) • ") + where + " • " + ms + Tr.t(" мс");
+        if (!api && cc.length() > 0 && !blocked(cc)) {
+            return Tr.t("API НЕДОСТУПЕН") + " • VPN: " + where + tail;
         }
-        if (page.limited && api) {
-            return Tr.t("НЕЯСНО • HTTP 429, API ок, страна не определена • ") + ms + Tr.t(" мс");
+        if (webBad && (blocked(google) || blocked(cc))) {
+            return Tr.t("ЗАБЛОКИРОВАН") + " • VPN: " + (cc.length() == 0 ? (google.length() == 0 ? "?" : google) : where) + tail;
         }
-        if (country.length() == 0 && !page.goodFlag) {
-            if (page.error.length() > 0) {
-                return Tr.t("СЕТЬ • ") + clip(page.error) + " • " + ms + Tr.t(" мс");
+        if (page.error.length() > 0) {
+            return Tr.t("СЕТЬ") + " • " + clip(page.error) + tail;
+        }
+        if (api) {
+            return "OK " + Tr.t("ДОСТУПЕН") + " • VPN: " + where + " • " + Tr.t("API ок") + tail;
+        }
+        return Tr.t("НЕЯСНО") + " • HTTP " + page.code + tail;
+    }
+
+    private static Network findVpn(Context ctx) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) {
+                return null;
             }
-            return Tr.t("НЕЯСНО • HTTP ") + page.code + " • " + ms + Tr.t(" мс");
+            Network[] nets = cm.getAllNetworks();
+            Network active = cm.getActiveNetwork();
+            Network fallback = null;
+            if (nets != null) {
+                for (int i = 0; i < nets.length; i++) {
+                    NetworkCapabilities caps = cm.getNetworkCapabilities(nets[i]);
+                    if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                        continue;
+                    }
+                    if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                        continue;
+                    }
+                    if (nets[i].equals(active)) {
+                        return nets[i];
+                    }
+                    fallback = nets[i];
+                }
+            }
+            return fallback;
+        } catch (Throwable t) {
+            return null;
         }
-        if (!api) {
-            return Tr.t("API НЕДОСТУПЕН • ") + (where.length() == 0 ? "?" : where) + " • " + ms + Tr.t(" мс");
+    }
+
+    private static Exit detectExit() {
+        Exit cf = readCloudflare();
+        if (cf.ip.length() > 0 && cf.country.length() > 0) {
+            cf.source = "CF";
+            return cf;
         }
-        return Tr.t("OK ДОСТУПЕН • ") + (where.length() == 0 ? Tr.t("страна подходит") : where) + " • " + ms + Tr.t(" мс");
+        Exit countryIs = readCountryIs();
+        if (countryIs.country.length() > 0) {
+            if (cf.ip.length() > 0 && countryIs.ip.length() == 0) {
+                countryIs.ip = cf.ip;
+            }
+            countryIs.source = "CountryIs";
+            return countryIs;
+        }
+        Exit who = readIpWho();
+        if (cf.ip.length() > 0 && who.ip.length() == 0) {
+            who.ip = cf.ip;
+        }
+        if (cf.country.length() > 0 && who.country.length() == 0) {
+            who.country = cf.country;
+        }
+        who.source = who.country.length() > 0 ? "IpWhoIs" : cf.source;
+        return who;
+    }
+
+    private static Exit readCloudflare() {
+        Exit exit = new Exit();
+        HttpURLConnection connection = null;
+        try {
+            connection = open("https://www.cloudflare.com/cdn-cgi/trace", "GET", 4000, 4000);
+            connection.setRequestProperty("Connection", "close");
+            connection.setUseCaches(false);
+            connection.getResponseCode();
+            String body = readEarly(connection, 2048, CF_CC, 16);
+            Matcher loc = CF_CC.matcher(body);
+            if (loc.find()) {
+                exit.country = alpha3(loc.group(1));
+            }
+            Matcher ip = CF_IP.matcher(body);
+            if (ip.find()) {
+                exit.ip = ip.group(1).trim();
+            }
+            exit.source = "CF";
+        } catch (Throwable ignored) {
+        } finally {
+            close(connection);
+        }
+        return exit;
+    }
+
+    private static Exit readCountryIs() {
+        Exit exit = new Exit();
+        HttpURLConnection connection = null;
+        try {
+            connection = open("https://api.country.is/", "GET", 4000, 4000);
+            connection.setRequestProperty("Connection", "close");
+            connection.setUseCaches(false);
+            String body = readEarly(connection, 1024, Pattern.compile("country"), 8);
+            exit.ip = jsonField(body, "ip");
+            exit.country = alpha3(jsonField(body, "country"));
+        } catch (Throwable ignored) {
+        } finally {
+            close(connection);
+        }
+        return exit;
+    }
+
+    private static Exit readIpWho() {
+        Exit exit = new Exit();
+        HttpURLConnection connection = null;
+        try {
+            connection = open("https://ipwho.is/?fields=success,ip,country_code", "GET", 4000, 4000);
+            connection.setRequestProperty("Connection", "close");
+            connection.setUseCaches(false);
+            String body = readEarly(connection, 1024, Pattern.compile("country_code"), 8);
+            exit.ip = jsonField(body, "ip");
+            exit.country = alpha3(jsonField(body, "country_code"));
+        } catch (Throwable ignored) {
+        } finally {
+            close(connection);
+        }
+        return exit;
+    }
+
+    private static String jsonField(String body, String key) {
+        if (body == null) {
+            return "";
+        }
+        String needle = "\"" + key + "\"";
+        int at = body.indexOf(needle);
+        if (at < 0) {
+            return "";
+        }
+        int colon = body.indexOf(':', at + needle.length());
+        if (colon < 0) {
+            return "";
+        }
+        int q1 = body.indexOf('"', colon + 1);
+        if (q1 < 0) {
+            return "";
+        }
+        int q2 = body.indexOf('"', q1 + 1);
+        if (q2 < 0) {
+            return "";
+        }
+        return body.substring(q1 + 1, q2).trim();
+    }
+
+    private static final class Exit {
+        String ip = "";
+        String country = "";
+        String source = "";
     }
 
     private static Page loadGemini(boolean unused) {
         Page page = new Page();
         HttpURLConnection connection = null;
         try {
-            connection = open("https://gemini.google.com/app?hl=en", "GET", 8000, 10000);
+            connection = open("https://gemini.google.com/app?hl=en", "GET", 5000, 8000);
             browser(connection);
             page.code = connection.getResponseCode();
             String finalUrl = connection.getURL() == null ? "" : connection.getURL().toString().toLowerCase(Locale.ROOT);
@@ -262,12 +431,26 @@ public final class GeminiProbe extends BroadcastReceiver {
     }
 
     private static HttpURLConnection open(String url, String method, int connect, int read) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        URL parsed = new URL(url);
+        HttpURLConnection connection = null;
+        Network net = BIND.get();
+        if (net != null) {
+            try {
+                connection = (HttpURLConnection) net.openConnection(parsed);
+            } catch (Throwable ignored) {
+                connection = null;
+            }
+        }
+        if (connection == null) {
+            connection = (HttpURLConnection) parsed.openConnection();
+        }
         connection.setRequestMethod(method);
         connection.setConnectTimeout(connect);
         connection.setReadTimeout(read);
         connection.setInstanceFollowRedirects(true);
         connection.setUseCaches(false);
+        connection.setRequestProperty("Connection", "close");
+        connection.setRequestProperty("User-Agent", AGENT);
         return connection;
     }
 

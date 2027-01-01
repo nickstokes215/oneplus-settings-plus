@@ -137,6 +137,9 @@ public final class TaskReboot {
     }
 
     private static void inject(View content) {
+        if ("1".equals(LiveFlag.get("hide_float_window", "0"))) {
+            hideFloat(content);
+        }
         if ("1".equals(String.valueOf(content.getTag(TAG)))) {
             return;
         }
@@ -173,6 +176,26 @@ public final class TaskReboot {
         }
         host.addView(row(host));
         content.setTag(TAG, "1");
+    }
+
+    /** Убирает пункт «Плавающее окно» в меню трёх точек недавних. */
+    private static void hideFloat(View view) {
+        if (view instanceof android.widget.TextView) {
+            String raw = String.valueOf(((android.widget.TextView) view).getText()).toLowerCase(java.util.Locale.ROOT);
+            if (raw.contains("плавающ") || raw.contains("floating")) {
+                View row = view;
+                if (view.getParent() instanceof View) {
+                    row = (View) view.getParent();
+                }
+                row.setVisibility(View.GONE);
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                hideFloat(group.getChildAt(i));
+            }
+        }
     }
 
     private static View row(ViewGroup host) {
