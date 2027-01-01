@@ -64,11 +64,12 @@ public final class Screen {
                 top = bars.top;
                 right = bars.right;
                 bottom = bars.bottom;
-            } else {
-                int id = activity.getResources().getIdentifier("status_bar_height", "dimen", "android");
-                if (id > 0) {
-                    top = activity.getResources().getDimensionPixelSize(id);
-                }
+            }
+            if (top <= 0) {
+                top = bar(activity, "status_bar_height", 28);
+            }
+            if (bottom <= 0) {
+                bottom = bar(activity, "navigation_bar_height", 24);
             }
             int extra = dp(activity, 16);
             Posture posture = posture(activity);
@@ -92,5 +93,48 @@ public final class Screen {
             return insets;
         });
         root.requestApplyInsets();
+    }
+
+    /** Полноэкранный диалог: фон до краёв, текст не под статус-баром и навбаром. */
+    public static void dialog(android.app.Dialog dialog) {
+        if (dialog == null || dialog.getWindow() == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            dialog.getWindow().setDecorFitsSystemWindows(false);
+        }
+        View decor = dialog.getWindow().getDecorView();
+        decor.setOnApplyWindowInsetsListener((view, insets) -> {
+            int top = 0;
+            int bottom = 0;
+            int left = 0;
+            int right = 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                left = bars.left;
+                top = bars.top;
+                right = bars.right;
+                bottom = bars.bottom;
+            }
+            android.content.Context ctx = view.getContext();
+            if (top <= 0) {
+                top = bar(ctx, "status_bar_height", 28);
+            }
+            if (bottom <= 0) {
+                bottom = bar(ctx, "navigation_bar_height", 24);
+            }
+            view.setPadding(left, top, right, bottom);
+            return insets;
+        });
+        decor.requestApplyInsets();
+    }
+
+    private static int bar(android.content.Context context, String name, int dpFallback) {
+        int id = context.getResources().getIdentifier(name, "dimen", "android");
+        if (id > 0) {
+            return context.getResources().getDimensionPixelSize(id);
+        }
+        return Math.round(dpFallback * context.getResources().getDisplayMetrics().density);
     }
 }

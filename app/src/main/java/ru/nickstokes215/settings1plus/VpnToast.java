@@ -707,14 +707,50 @@ public final class VpnToast {
 
     /**
      * Экран Gemini часто принадлежит приложению Google, а в списке записан bard.
-     * Иначе маскировка смотрит не на тот пакет и ничего не закрывает.
+     * «Обведи и найди» — тоже Google, но это не Gemini: omnient и circle search не маскируем.
      */
-    private static String alias(String pkg) {
+    private static String alias(String token) {
+        if (circleSearch(token)) {
+            return "";
+        }
+        String pkg = frontPkg(token);
         if ("com.google.android.googlequicksearchbox".equals(pkg)
                 && listed(LiveFlag.get("vpn_pkgs", ""), "com.google.android.apps.bard")) {
             return "com.google.android.apps.bard";
         }
+        return pkg;
+    }
+
+    /** Пакет из «пакет» или «пакет/класс». */
+    private static String frontPkg(String token) {
+        if (token == null) {
+            return "";
+        }
+        int cut = token.indexOf('/');
+        String pkg = cut < 0 ? token : token.substring(0, cut);
         return pkg == null ? "" : pkg;
+    }
+
+    /** Обведи и найди, Lens и контекстный поиск. Запуск Gemini сюда не попадает. */
+    private static boolean circleSearch(String token) {
+        if (token == null || token.length() == 0) {
+            return false;
+        }
+        String low = token.toLowerCase(java.util.Locale.ROOT);
+        return low.contains("omnient")
+                || low.contains("circlesearch")
+                || low.contains("circle_to_search")
+                || low.contains("circletosearch")
+                || low.contains("contextualsearch")
+                || low.contains("lensactivity")
+                || low.contains(".lens.")
+                || low.contains("lenslauncher")
+                || low.contains("visualsearch")
+                || low.contains("screencircle")
+                || low.contains("colordirect")
+                || low.contains("directui")
+                || low.contains("imagesearch")
+                || low.contains("googlelens");
     }
 
     /** true — это тост Telegram, маскировку не запускать. Приложение не закрывается. */
@@ -1131,7 +1167,8 @@ public final class VpnToast {
             if (tasks == null || tasks.isEmpty() || tasks.get(0).topActivity == null) {
                 return "";
             }
-            return tasks.get(0).topActivity.getPackageName();
+            android.content.ComponentName top = tasks.get(0).topActivity;
+            return top.getPackageName() + "/" + top.getClassName();
         } catch (Throwable t) {
             return "";
         }
@@ -1187,8 +1224,13 @@ public final class VpnToast {
                     field.setAccessible(true);
                     Object value = field.get(task);
                     if (value instanceof android.content.ComponentName) {
-                        String pkg = ((android.content.ComponentName) value).getPackageName();
+                        android.content.ComponentName component = (android.content.ComponentName) value;
+                        String pkg = component.getPackageName();
+                        String cls = component.getClassName();
                         if (pkg != null && pkg.length() > 0) {
+                            if (cls != null && cls.length() > 0) {
+                                return pkg + "/" + cls;
+                            }
                             return pkg;
                         }
                     }

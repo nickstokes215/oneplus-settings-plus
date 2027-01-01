@@ -25,6 +25,7 @@ public final class StorageGuard {
         hooked = true;
         guardCrash(loader);
         guardMemory(loader);
+        guardPosted(loader);
         String[] screens = {
                 "com.android.settings.applications.AppStorageSettings",
                 "com.oplus.settings.feature.appmanager.OplusAppStorageSettings",
@@ -105,6 +106,27 @@ public final class StorageGuard {
                         XposedBridge.log("SettingsPlus: память load " + param.getThrowable().getClass().getSimpleName());
                         param.setThrowable(null);
                     }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Краш «Память» приходит не из onResume, а из Handler: ProcessStatsSummaryFeature
+     * зовёт setSummary у уже пустой Preference. Хук жизненного цикла это не видит.
+     */
+    private static void guardPosted(ClassLoader loader) {
+        try {
+            XposedBridge.hookAllMethods(android.os.Handler.class, "dispatchMessage", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    Throwable thrown = param.getThrowable();
+                    if (thrown == null || !memoryBlame(thrown)) {
+                        return;
+                    }
+                    XposedBridge.log("SettingsPlus: память отложена " + thrown.getClass().getSimpleName());
+                    param.setThrowable(null);
                 }
             });
         } catch (Throwable ignored) {

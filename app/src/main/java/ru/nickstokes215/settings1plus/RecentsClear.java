@@ -468,7 +468,11 @@ public final class RecentsClear {
                 + "n=$((n+1))\n"
                 + "done\necho REMOVED:$n\nexit\n";
         String out = RootCmd.read(script, 12000, 8000);
-        XposedBridge.log("SettingsPlus: карточка root " + out.replace('\n', ' ').trim());
+        try {
+            XposedBridge.log("SettingsPlus: карточка root " + out.replace('\n', ' ').trim());
+        } catch (Throwable ignored) {
+            // В процессе самого модуля XposedBridge нет. Команда root от этого не зависит.
+        }
         return out.contains("REMOVED:") && !out.contains("REMOVED:0");
     }
 

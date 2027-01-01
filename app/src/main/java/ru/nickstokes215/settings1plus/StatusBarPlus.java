@@ -738,7 +738,8 @@ public final class StatusBarPlus {
     /** Уведомления рисуются целиком. Точка остаётся только когда ряд уже некуда растить. */
     private static void layoutNotes(ViewGroup group) {
         if (stock() || !notesCustom(group)) {
-            if (!Boolean.FALSE.equals(group.getTag(0x51a71091))) {
+            // Сбрасываем сдвиг только если его ставили мы. Чужой translationX — это и есть ряд значков.
+            if (Boolean.TRUE.equals(group.getTag(0x51a71091))) {
                 restore(group);
                 shiftBar(group, 0);
                 fitBar(group, 0);
@@ -750,7 +751,17 @@ public final class StatusBarPlus {
         group.setTag(0x51a71091, Boolean.TRUE);
         if (!"1".equals(flag("sb_notes_all", "1"))) {
             islandCapped = false;
-            restore(group);
+            clearMarks(group);
+            capLimit(group, 3);
+            if (Boolean.TRUE.equals(group.getTag(0x51a71091))) {
+                // Один раз вернуть масштаб. Translation не трогаем каждый кадр: иначе все значки
+                // падают в одну точку поверх точки переполнения.
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View child = group.getChildAt(i);
+                    child.setScaleX(1f);
+                    child.setScaleY(1f);
+                }
+            }
             return;
         }
         openLimit(group);
@@ -1045,6 +1056,32 @@ public final class StatusBarPlus {
     }
 
     private static void openLimit(ViewGroup group) {
+        writeLimit(group, 24, true);
+    }
+
+    /** Выключено «все без точки»: вернуть обычные три значка и точку, а не ноль и не 24. */
+    private static void capLimit(ViewGroup group) {
+        writeLimit(group, 3, false);
+    }
+
+    private static void capLimit(ViewGroup group, int max) {
+        writeLimit(group, max, false);
+    }
+
+    private static void clearMarks(ViewGroup group) {
+        if (group == null) {
+            return;
+        }
+        for (int i = 0; i < group.getChildCount(); i++) {
+            group.getChildAt(i).setTag(0x51a71094, null);
+        }
+    }
+
+    /**
+     * raise — поднять потолок, если он меньше max.
+     * Иначе опустить то, что модуль сам задрал (16 и выше), до обычных трёх.
+     */
+    private static void writeLimit(ViewGroup group, int max, boolean raise) {
         Class<?> type = group.getClass();
         while (type != null && type != Object.class) {
             java.lang.reflect.Field[] fields = type.getDeclaredFields();
@@ -1052,17 +1089,23 @@ public final class StatusBarPlus {
                 String name = fields[i].getName();
                 try {
                     fields[i].setAccessible(true);
-                    if (fields[i].getType() == boolean.class && (name.contains("ShowAll") || name.contains("showAll"))) {
-                        fields[i].setBoolean(group, true);
+                    if (fields[i].getType() == boolean.class
+                            && (name.contains("ShowAll") || name.contains("showAll"))) {
+                        fields[i].setBoolean(group, raise);
                     }
                     if (fields[i].getType() == int.class) {
                         String low = name.toLowerCase(java.util.Locale.ROOT);
                         boolean cap = low.contains("max") && (low.contains("icon") || low.contains("visible") || low.contains("static"));
-                        if (cap) {
-                            int current = fields[i].getInt(group);
-                            if (current > 0 && current < 24) {
-                                fields[i].setInt(group, 24);
+                        if (!cap) {
+                            continue;
+                        }
+                        int current = fields[i].getInt(group);
+                        if (raise) {
+                            if (current > 0 && current < max) {
+                                fields[i].setInt(group, max);
                             }
+                        } else if (current <= 0 || current >= 16) {
+                            fields[i].setInt(group, max);
                         }
                     }
                 } catch (Throwable ignored) {
@@ -1109,13 +1152,22 @@ public final class StatusBarPlus {
                         return;
                     }
                     if (((Integer) param.args[0]).intValue() == 0) {
-                        if (param.thisObject instanceof View
-                                && "hide".equals(((View) param.thisObject).getTag(0x51a71094))) {
-                            param.args[0] = Integer.valueOf(2);
+                        if (param.thisObject instanceof View) {
+                            View icon = (View) param.thisObject;
+                            if (!"1".equals(flag("sb_notes_all", "1"))) {
+                                icon.setTag(0x51a71094, null);
+                                return;
+                            }
+                            if ("hide".equals(icon.getTag(0x51a71094))) {
+                                param.args[0] = Integer.valueOf(2);
+                            }
                         }
                         return;
                     }
                     if (!"1".equals(flag("sb_notes_all", "1")) || stock() || islandCapped) {
+                        if (param.thisObject instanceof View) {
+                            ((View) param.thisObject).setTag(0x51a71094, null);
+                        }
                         return;
                     }
                     if (!(param.thisObject instanceof View)) {
