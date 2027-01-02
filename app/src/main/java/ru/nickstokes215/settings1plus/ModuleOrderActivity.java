@@ -17,7 +17,7 @@ public final class ModuleOrderActivity extends Activity {
 
     private static final String KEY = "module_card_order";
     private static final String[] IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "watchdog", "launcher", "diag", "order", "prefs", "theme", "lang", "reboots", "about"
+            "mode", "intro", "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "watchdog", "launcher", "diag", "order", "prefs", "theme", "lang", "reboots", "about"
     };
 
     private ScrollView scroll;
@@ -345,7 +345,9 @@ public final class ModuleOrderActivity extends Activity {
         if ("system".equals(id)) return Tr.t("Системные настройки") + " · " + Tr.t("имена и порядок");
         if ("icons".equals(id)) return Tr.t("Пакет значков") + " · " + Tr.t("свои картинки");
         if ("qs".equals(id)) return Tr.t("Названия быстрых настроек") + " · " + Tr.t("подписи плиток");
-        if ("island".equals(id)) return Tr.t("Капсула") + " · " + Tr.t("музыка и остров");
+        if ("island".equals(id)) return Tr.t("Капсула") + " · " + Tr.t("слова острова");
+        if ("mode".equals(id)) return Tr.t("Режим отображения") + " · " + Tr.t("простой и подробный");
+        if ("intro".equals(id)) return Tr.t("О модуле") + " · " + Tr.t("что он делает");
         if ("aod".equals(id)) return Tr.t("Экран AOD") + " · " + Tr.t("календарь на погашенном");
         if ("rings".equals(id)) return Tr.t("Кольца на AOD") + " · " + Tr.t("вырез и уведомления");
         if ("dev".equals(id)) return Tr.t("Параметры разработчика") + " · " + Tr.t("отладка и команды");

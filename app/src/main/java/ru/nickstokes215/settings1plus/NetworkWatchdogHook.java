@@ -78,6 +78,7 @@ public final class NetworkWatchdogHook {
             hookSockets(lp.classLoader);
             hookPools(lp.classLoader);
             hookAppCreate(lp.classLoader);
+            XposedBridge.log("SettingsPlus: сторож слушает " + lp.packageName);
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: сторож не встал " + t.getClass().getSimpleName());
         }
@@ -97,10 +98,11 @@ public final class NetworkWatchdogHook {
         }
     }
 
-    /** Рефлексия: локальная заглушка короче, на телефоне метод есть у LSPosed. */
+    /** hookAllMethods есть и в сборке, и в LSPosed. Рефлексия findAndHookMethod раньше молча не вставала. */
     private static void hookAppCreate(ClassLoader cl) {
         try {
-            XC_MethodHook hook = new XC_MethodHook() {
+            Class<?> app = XposedHelpers.findClass("android.app.Application", cl);
+            XposedBridge.hookAllMethods(app, "onCreate", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     try {
@@ -110,12 +112,9 @@ public final class NetworkWatchdogHook {
                     } catch (Throwable ignored) {
                     }
                 }
-            };
-            Class<?> helpers = Class.forName("de.robv.android.xposed.XposedHelpers");
-            java.lang.reflect.Method method = helpers.getMethod(
-                    "findAndHookMethod", String.class, ClassLoader.class, String.class, Object[].class);
-            method.invoke(null, "android.app.Application", cl, "onCreate", new Object[] {hook});
-        } catch (Throwable ignored) {
+            });
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: сторож не поймал Application " + t.getClass().getSimpleName());
         }
     }
 

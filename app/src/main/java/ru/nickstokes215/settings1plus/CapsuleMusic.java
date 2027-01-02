@@ -28,76 +28,9 @@ public final class CapsuleMusic {
     }
 
     public static void install(ClassLoader loader) {
-        if (hooked) {
-            return;
-        }
-        hooked = true;
-        try {
-            XposedBridge.hookAllMethods(View.class, "performClick", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    if (wrapped(param.thisObject)) {
-                        return;
-                    }
-                    swap(param, true);
-                }
-            });
-            XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    if (wrapped(param.thisObject)) {
-                        return;
-                    }
-                    swap(param, false);
-                }
-            });
-            XposedBridge.hookAllMethods(View.class, "setOnClickListener", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    if (param.thisObject instanceof View) {
-                        rewire((View) param.thisObject);
-                    }
-                }
-            });
-            XposedBridge.hookAllMethods(View.class, "setOnLongClickListener", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    if (param.thisObject instanceof View) {
-                        rewire((View) param.thisObject);
-                    }
-                }
-            });
-            XposedBridge.hookAllMethods(View.class, "dispatchTouchEvent", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof View) || param.args == null || param.args.length == 0) {
-                        return;
-                    }
-                    if (!(param.args[0] instanceof android.view.MotionEvent)) {
-                        return;
-                    }
-                    View view = (View) param.thisObject;
-                    android.view.MotionEvent event = (android.view.MotionEvent) param.args[0];
-                    if (zoneAt(view, event.getRawX())) {
-                        int act = event.getActionMasked();
-                        if (act == android.view.MotionEvent.ACTION_DOWN) {
-                            lastZoneTap = android.os.SystemClock.uptimeMillis();
-                            gesture("зона " + view.getClass().getSimpleName());
-                        }
-                    }
-                    if (!target(view)) {
-                        return;
-                    }
-                    rewire(view);
-                }
-            });
-            hookLaunch(loader);
-            hookSend(loader);
-            XposedBridge.log("SettingsPlus: капсула музыки слушается");
-        } catch (Throwable t) {
-            hooked = false;
-            XposedBridge.log("SettingsPlus: хук упал CapsuleMusic " + t);
-        }
+        // Мод музыки в капсуле снят: короткий тап так и открывал приложение.
+        // Остров и подписи капсулы живут отдельно, этот хук больше не ставится.
+        return;
     }
 
     private static boolean wrapped(Object view) {

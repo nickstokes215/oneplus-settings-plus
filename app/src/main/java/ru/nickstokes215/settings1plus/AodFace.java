@@ -240,7 +240,12 @@ public final class AodFace {
         if ("com.oplus.aod".equals(pkg) && (name.contains("root") || name.contains("clock") || name.contains("content") || name.contains("frame"))) {
             named = true;
         }
-        if (!named || screenOn(view)) {
+        if (!named) {
+            return;
+        }
+        // Часы AOD на Oxygen часто висят при STATE_ON. Раньше такой вид не брался в холст.
+        boolean clockFace = name.contains("aodclock") || name.contains("aodthreekey");
+        if (!clockFace && screenOn(view)) {
             return;
         }
         // Мелкие служебные виды (одна иконка, подпись) холстом не берём.
@@ -609,14 +614,8 @@ public final class AodFace {
             pkg = view.getContext().getPackageName();
         } catch (Throwable ignored) {
         }
-        boolean aodName = own.contains("aod") || own.contains("doze") || own.contains("dream")
+        boolean clockFace = own.contains("aodclock") || own.contains("aodthreekey")
                 || "com.oplus.aod".equals(pkg);
-        if (aodName && view.isAttachedToWindow()) {
-            if (screenOn(view)) {
-                return false;
-            }
-            return true;
-        }
         int state = -1;
         try {
             Display display = view.getDisplay();
@@ -650,7 +649,8 @@ public final class AodFace {
         }
         boolean now = state == Display.STATE_DOZE || state == Display.STATE_DOZE_SUSPEND
                 || state == Display.STATE_ON_SUSPEND || !interactive
-                || (locked && bright <= 48);
+                || (locked && bright <= 80)
+                || (clockFace && view.isAttachedToWindow() && (state != Display.STATE_ON || bright <= 80 || !interactive));
         long up = android.os.SystemClock.uptimeMillis();
         if (now) {
             ambientAt = up;
@@ -1453,6 +1453,65 @@ public final class AodFace {
         }
     }
 
+    private static int pulseNow = 255;
+
+    /** 0 секунд — кольцо горит ровно. Иначе плавно гаснет и загорается за выбранный период. */
+    private static void armPulse(View view) {
+        int sec = 0;
+        int fade = 600;
+        try {
+            sec = Integer.parseInt(flag("aod_ring_blink", "0"));
+        } catch (Throwable ignored) {
+        }
+        try {
+            fade = Integer.parseInt(flag("aod_ring_fade", "600"));
+        } catch (Throwable ignored) {
+        }
+        if (sec < 0) {
+            sec = 0;
+        }
+        if (sec > 60) {
+            sec = 60;
+        }
+        if (fade < 0) {
+            fade = 0;
+        }
+        if (fade > 4000) {
+            fade = 4000;
+        }
+        if (sec == 0) {
+            pulseNow = 255;
+            return;
+        }
+        long period = sec * 1000L;
+        long t = System.currentTimeMillis() % period;
+        long half = period / 2L;
+        float a;
+        if (fade <= 0) {
+            a = t < half ? 1f : 0.12f;
+        } else {
+            long edge = Math.min(fade, half);
+            if (t < edge) {
+                a = t / (float) edge;
+            } else if (t < half) {
+                a = 1f;
+            } else if (t < half + edge) {
+                a = 1f - (t - half) / (float) edge;
+            } else {
+                a = 0.08f;
+            }
+        }
+        pulseNow = Math.max(12, Math.min(255, Math.round(255f * a)));
+        try {
+            view.postInvalidateDelayed(50L);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static int ink(int color) {
+        return (color & 0x00FFFFFF) | (pulseNow << 24);
+    }
+
     private static boolean ringsEmptyLogged;
 
     /**
@@ -1499,6 +1558,7 @@ public final class AodFace {
                 }
                 return;
             }
+            armPulse(view);
             drawSplit(view, canvas, icons, null);
             return;
         }
@@ -1509,6 +1569,7 @@ public final class AodFace {
         boolean split = "split".equals(flag("aod_ring_mode", "nest"));
         PAINT.setStyle(Paint.Style.STROKE);
         PAINT.setAntiAlias(true);
+        armPulse(view);
         if (split) {
             drawSplit(view, canvas, hits.size(), hits);
         } else {
@@ -1554,11 +1615,12 @@ public final class AodFace {
                     radius = min;
                 }
                 PAINT.setStrokeWidth(thicks[i]);
-                PAINT.setColor(colors[i]);
+                PAINT.setColor(ink(colors[i]));
                 canvas.drawCircle(cx, cy, radius, PAINT);
                 prev = radius + thicks[i] / 2f;
             }
         }
+        PAINT.setAlpha(255);
         PAINT.setStyle(Paint.Style.FILL);
     }
 
@@ -1577,8 +1639,9 @@ public final class AodFace {
         PAINT.setAntiAlias(true);
         PAINT.setStrokeWidth(thick);
         if (count == 1) {
-            PAINT.setColor(noteColor(hits == null ? null : hits.get(0)));
+            PAINT.setColor(ink(noteColor(hits == null ? null : hits.get(0))));
             canvas.drawCircle(cx, cy, radius, PAINT);
+            PAINT.setAlpha(255);
             PAINT.setStyle(Paint.Style.FILL);
             return;
         }
@@ -1586,11 +1649,12 @@ public final class AodFace {
         float gap = Math.min(8f, sweep * 0.12f);
         for (int i = 0; i < count; i++) {
             Note note = hits == null || i >= hits.size() ? null : hits.get(i);
-            PAINT.setColor(noteColor(note));
+            PAINT.setColor(ink(noteColor(note)));
             android.graphics.RectF oval = new android.graphics.RectF(
                     cx - radius, cy - radius, cx + radius, cy + radius);
             canvas.drawArc(oval, -90f + sweep * i, Math.max(4f, sweep - gap), false, PAINT);
         }
+        PAINT.setAlpha(255);
         PAINT.setStyle(Paint.Style.FILL);
     }
 

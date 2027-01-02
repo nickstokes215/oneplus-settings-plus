@@ -163,18 +163,6 @@ public class SettingsActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        TextView header = title(systemHome() ? Tr.t("Системные настройки") : Tr.t("Настройки 1+"), 28, true);
-        root.addView(header);
-        if (!systemHome()) {
-            root.addView(modeRow());
-        }
-
-        TextView lead = plain(detailed()
-                ? Tr.t("Кастомизация системных Настроек, шторки и выключенного экрана на OxygenOS 15. Здесь имена, значки, порядок и свои слои. Карточка ниже — что делает каждый пункт. Где по тексту не видно результат, есть кнопка «Демонстрация»: это схема в модуле, не системный экран. Подробный режим оставляет длинные пояснения и дописывает, зачем пункт нужен и чего он не делает. Простой прячет эти абзацы, тумблеры и кнопки остаются.")
-                : Tr.t("Имена, значки, порядок и свои слои. Длинные пояснения спрятаны: включи «Подробный», если нужна расшифровка."));
-        lead.setPadding(0, dp(8), 0, dp(18));
-        root.addView(lead);
-
         // На раскрытом внутреннем экране Open две колонки. На внешнем и в flex — одна.
         LinearLayout primary = new LinearLayout(this);
         primary.setOrientation(LinearLayout.VERTICAL);
@@ -259,8 +247,12 @@ public class SettingsActivity extends Activity {
         if (pinSearch) {
             screen.addView(search, searchLp);
         } else {
-            root.addView(search, 1, searchLp);
+            root.addView(search, 0, searchLp);
         }
+        TextView header = title(systemHome() ? Tr.t("Системные настройки") : Tr.t("Настройки 1+"), 26, true);
+        header.setGravity(Gravity.CENTER);
+        header.setPadding(dp(12), dp(8), dp(12), dp(6));
+        root.addView(header, pinSearch ? 0 : 1);
         screen.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -737,7 +729,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "watchdog", "launcher", "diag", "order", "prefs", "theme", "lang", "reboots", "about"
+            "mode", "intro", "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "watchdog", "launcher", "diag", "order", "prefs", "theme", "lang", "reboots", "about"
     };
 
     private String moduleName(String id) {
@@ -745,7 +737,9 @@ public class SettingsActivity extends Activity {
         if ("system".equals(id)) return Tr.t("Системные настройки") + " · " + Tr.t("имена и порядок");
         if ("icons".equals(id)) return Tr.t("Пакет значков") + " · " + Tr.t("свои картинки");
         if ("qs".equals(id)) return Tr.t("Названия быстрых настроек") + " · " + Tr.t("подписи плиток");
-        if ("island".equals(id)) return Tr.t("Капсула") + " · " + Tr.t("музыка и остров");
+        if ("island".equals(id)) return Tr.t("Капсула") + " · " + Tr.t("слова острова");
+        if ("mode".equals(id)) return Tr.t("Режим отображения") + " · " + Tr.t("простой и подробный");
+        if ("intro".equals(id)) return Tr.t("О модуле") + " · " + Tr.t("что он делает");
         if ("aod".equals(id)) return Tr.t("Экран AOD") + " · " + Tr.t("календарь на погашенном");
         if ("rings".equals(id)) return Tr.t("Кольца на AOD") + " · " + Tr.t("вырез и уведомления");
         if ("dev".equals(id)) return Tr.t("Параметры разработчика") + " · " + Tr.t("отладка и команды");
@@ -880,6 +874,14 @@ public class SettingsActivity extends Activity {
             TargetStore.put(this, "order_tail_v2", "1");
             saveModuleOrder(order);
         }
+        if (!"1".equals(TargetStore.get(this, "order_head_v68", "0"))) {
+            order.remove("mode");
+            order.remove("intro");
+            order.add(0, "mode");
+            order.add(1, "intro");
+            TargetStore.put(this, "order_head_v68", "1");
+            saveModuleOrder(order);
+        }
         return order;
     }
 
@@ -919,6 +921,8 @@ public class SettingsActivity extends Activity {
 
     private LinearLayout moduleCard(String id) {
         if ("airplane".equals(id)) return airplaneCard();
+        if ("mode".equals(id)) return modeCard();
+        if ("intro".equals(id)) return introCard();
         if ("system".equals(id)) return systemHomeCard();
         if ("icons".equals(id)) return iconPackCard();
         if ("backup".equals(id)) return backupCard();
@@ -1145,6 +1149,13 @@ public class SettingsActivity extends Activity {
         choiceRow(card, Tr.t("Как рисовать несколько"), "aod_ring_mode", "nest",
                 new String[]{"nest", "split"},
                 new String[]{Tr.t("Друг за другом"), Tr.t("Долями")});
+        choiceRow(card, Tr.t("Мигание"), "aod_ring_blink", "0",
+                new String[]{"0", "5", "10", "15", "30"},
+                new String[]{Tr.t("Горит ровно"), Tr.t("Раз в 5 с"), Tr.t("Раз в 10 с"), Tr.t("Раз в 15 с"), Tr.t("Раз в 30 с")});
+        choiceRow(card, Tr.t("Плавность затухания"), "aod_ring_fade", "600",
+                new String[]{"0", "300", "600", "1200", "2000"},
+                new String[]{Tr.t("Резко"), Tr.t("Быстро"), Tr.t("Плавно"), Tr.t("Медленно"), Tr.t("Очень плавно")});
+        card.addView(body(Tr.t("Ноль оставляет кольцо горящим. Период — полный круг: загорелось, погасло. Плавность — сколько миллисекунд занимает край, не весь период. Кольцо по-прежнему рисуется только если в этом процессе есть уведомление или значок. Если данных нет, в журнале строка «кольца AOD без данных».")));
         card.addView(devSwitch("aod_ring_hide", Tr.t("Прятать штатный значок на AOD"), "0"));
         card.addView(body(Tr.t("Отступ считается от края выреза, не от центра экрана. Толщина — ширина линии. На обычном экране полосы ниже рисуют те же круги вокруг настоящего выреза, ждать погашенный экран не нужно.")));
         Button live = button(Tr.t("Кольца на этом экране"), 0xFFFFFFFF, 0xFF2563EB);
@@ -1347,7 +1358,10 @@ public class SettingsActivity extends Activity {
                 new String[]{"70%", "85%", "100%", "120%", "150%"});
         slider(card, Tr.t("Предел хода на AOD, dp"), "lock_cal_roam", 16);
         scale(card, Tr.t("Календарь влево или вправо"), "lock_cal_dx", -180, 180, 0, " dp");
-        card.addView(body(Tr.t("Шкала сдвигает календарь блокировки влево или вправо от сохранённого места, чтобы он не сидел в вырезе. На AOD тот же календарь, если он включён здесь, и отдельный календарь погашенного экрана сами гуляют по всей ширине после каждого обновления минуты. Кольца вокруг выреза с места не сходят.")));
+        card.addView(body(Tr.t("Шкала сдвигает календарь блокировки влево или вправо. Холст перечитывает число примерно раз в секунду, перезапуск Интерфейса для этого не нужен. Если сдвиг всё же застыл, кнопка ниже перезапускает SystemUI. На AOD отдельный календарь погашенного экрана сам гуляет по ширине. Кольца вокруг выреза с места не сходят.")));
+        Button restartLock = button(Tr.t("Перезапустить Интерфейс"), Look.onAccent, Look.accent);
+        restartLock.setOnClickListener(v -> restartSystemUi());
+        card.addView(restartLock, topGap());
         card.addView(devSwitch("lock_hide_clock", Tr.t("Скрыть часы в полосе на блокировке"), "0"));
         card.addView(body(Tr.t("Часы в статус-баре на заблокированном экране иногда всплывают поверх своих. Тумблер прячет именно их и только пока экран заблокирован. На открытом экране часы остаются.")));
         card.addView(body(Tr.t("Имя сети текущего Wi-Fi на обычной блокировке. На AOD оно не пишется. «Рядом» ставит его правее оператора. «Под оператором» и «Под полосой» пишут имя уже ниже полосы, не внутри неё. «Правее» отодвигает текст от оператора. «Размер» и «Выше» поджимают строку, если она всё ещё наползает.")));
@@ -1406,15 +1420,19 @@ public class SettingsActivity extends Activity {
         card.addView(portOut);
         card.addView(devSwitch("dev_wifi", Tr.t("Подробный журнал Wi-Fi"), "0"));
         card.addView(body(Tr.t("В списке сетей у строки виден уровень сигнала в дБм и иногда частота. Это подробный журнал Wi-Fi, не выключатель сети и не пароль. Уже открытый список подхватит после выхода и входа.")));
+        card.addView(mono(DevHold.wifiLogOnScript() + "# " + Tr.t("выключение") + "\n" + DevHold.wifiLogOffScript()));
         addPreview(card, "wifi");
         card.addView(devSwitch("dev_msaa", "4x MSAA", "0"));
         card.addView(body(Tr.t("Просит приложения на старом OpenGL ES 2.0 сглаживать края в четыре прохода. Уже открытую игру это не перерисует, пока её не закрыть. На Vulkan и на новый OpenGL обычно не действует.")));
+        card.addView(mono(DevHold.msaaOnScript() + "# " + Tr.t("выключение") + "\n" + DevHold.msaaOffScript()));
         addPreview(card, "msaa");
         card.addView(devSwitch("dev_dark", Tr.t("Переопределение тёмной темы"), "0"));
         card.addView(body(Tr.t("Режим «Всегда включено» из пункта разработчика: приложения, у которых нет своей тёмной темы, рисуются тёмными принудительно. Это не тумблер «Тёмная тема» на экране яркости. Уже запущенные приложения подхватят после своего перезапуска.")));
+        card.addView(mono(DevHold.darkOnScript() + "# " + Tr.t("выключение") + "\n" + DevHold.darkOffScript()));
         addPreview(card, "dark");
         card.addView(devSwitch("dev_hz", Tr.t("Показывать частоту обновления"), "0"));
         card.addView(body(Tr.t("В углу экрана видны текущие герцы. Саму частоту это не меняет: если система стоит на 60, цифра будет 60. Выключение убирает эту цифру, частоту не трогает.")));
+        card.addView(mono(DevHold.hzOnScript() + "# " + Tr.t("выключение") + "\n" + DevHold.hzOffScript()));
         addPreview(card, "hz");
         return card;
     }
@@ -3687,13 +3705,10 @@ public class SettingsActivity extends Activity {
         Button open = button(Tr.t("Открыть список"), Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, IslandActivity.class)));
         card.addView(open, topGap());
-        card.addView(title(Tr.t("Музыка"), 18, true));
-        card.addView(body(Tr.t("Пока играет музыка, короткий тап по капсуле открывает приложение, удержание — плавающее окно с паузой, назад и вперёд. Тумблер меняет эти два жеста местами. Запись экрана, заряд и другие капсулы не трогаются. По умолчанию выключено, жесты остаются системными. После смены перезапусти остров, не весь Интерфейс.")));
-        card.addView(flagSwitch("cap_music_swap", Tr.t("Короткий тап — окно, удержание — приложение")));
-        addPreview(card, "music");
         Button restartIsland = button(Tr.t("Перезапустить остров"), Look.onAccent, Look.accent);
         restartIsland.setOnClickListener(v -> restartIslandOnly());
         card.addView(restartIsland, topGap());
+        card.addView(body(Tr.t("Кнопка перезапускает службы острова, не SystemUI. Мод короткого тапа по музыке убран: он так и открывал приложение вместо окна.")));
         return card;
     }
 
@@ -4119,6 +4134,24 @@ public class SettingsActivity extends Activity {
     }
 
     /** Простой прячет длинные абзацы. Подробный оставляет их и дописывает, зачем пункт нужен. */
+    private LinearLayout modeCard() {
+        LinearLayout card = card();
+        card.addView(label(Tr.t("Модуль")));
+        card.addView(title(Tr.t("Режим отображения"), 20, true));
+        card.addView(body(Tr.t("Простой прячет длинные пояснения, тумблеры и кнопки остаются. Подробный оставляет текст и дописывает, зачем пункт нужен и чего он не делает. Это только экран модуля, системные Настройки не меняются.")));
+        card.addView(modeRow());
+        return card;
+    }
+
+    /** Коротко, что умеет модуль сейчас. Длинный абзац прячется в простом режиме. */
+    private LinearLayout introCard() {
+        LinearLayout card = card();
+        card.addView(label(Tr.t("Модуль")));
+        card.addView(title(Tr.t("О модуле"), 20, true));
+        card.addView(body(Tr.t("Настройки 1+ для OxygenOS 15: имена, значки и порядок системных Настроек, полоса, шторка, капсула, экран блокировки и погашенный экран. «Полоса как в системе» глушит правки статус-бара. Кольца на AOD можно оставить горящими или заставить мигать. Календарь блокировки сдвигается шкалой сразу, без перезапуска Интерфейса. Сетевой сторож смотрит зависшие сокеты выбранного пакета. В блоке «Без VPN» есть проверка Telegram: свой прокси, VPN или прямой канал. Секрет прокси в исходники не пишется. Модуль делался под русский. В English свои карточки переводятся, часть строк внутри системных Настроек может остаться русской. Выдача прав — отдельное приложение.")));
+        return card;
+    }
+
     private LinearLayout modeRow() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -4188,7 +4221,7 @@ public class SettingsActivity extends Activity {
         if (text.contains("VPN") || text.contains("туннел")) {
             return "Проверка не выдаёт права и не меняет страну сама. Она только смотрит, отвечает ли адрес. Если пинг молчит, дальше решает выбранный режим: короткая надпись, закрытие приложения или перезапуск клиента VPN через root.";
         }
-        if (text.contains("уведомл") || text.contains("точк")) {
+        if (text.contains("уведомл") || text.matches("(?s).*[^а-яёА-ЯЁ]точк.*")) {
             return "Точка — это не отдельный значок приложения, а переполнение полосы. Пока тумблер выключен, предел прошивки не поднимается. Включённый режим рисует сами значки, пока они входят в ширину, и не прячет чужие системные индикаторы.";
         }
         if (text.contains("шрифт") || text.contains("Тема") || text.contains("тем")) {
@@ -4369,24 +4402,21 @@ public class SettingsActivity extends Activity {
         row1.setOrientation(LinearLayout.HORIZONTAL);
         Button settings = button(Tr.t("Настройки"), Look.onAccent, Look.accent);
         Button launcher = button(Tr.t("Лаунчер"), Look.text, Look.chip);
+        Button ui = button(Tr.t("Интерфейс"), Look.text, Look.chip);
         settings.setOnClickListener(v -> restartSettings());
         launcher.setOnClickListener(v -> restartLauncher());
+        ui.setOnClickListener(v -> restartSystemUi());
         row1.addView(settings, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         LinearLayout.LayoutParams gap1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         gap1.leftMargin = dp(8);
         row1.addView(launcher, gap1);
+        LinearLayout.LayoutParams gapUi = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        gapUi.leftMargin = dp(8);
+        row1.addView(ui, gapUi);
         card.addView(row1, topGap());
-        LinearLayout row2 = new LinearLayout(this);
-        row2.setOrientation(LinearLayout.HORIZONTAL);
-        Button ui = button(Tr.t("Интерфейс"), Look.text, Look.chip);
         Button reboot = button(Tr.t("Перезагрузка"), 0xFFFFD6D6, 0xFF8C2F2F);
-        ui.setOnClickListener(v -> restartSystemUi());
         reboot.setOnClickListener(v -> armReboot(reboot));
-        row2.addView(ui, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams gap2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        gap2.leftMargin = dp(8);
-        row2.addView(reboot, gap2);
-        card.addView(row2, topGap());
+        card.addView(reboot, topGap());
         return card;
     }
 
@@ -4446,27 +4476,14 @@ public class SettingsActivity extends Activity {
     private LinearLayout aboutCard() {
         LinearLayout card = card();
         card.addView(label(Tr.t("Модуль")));
-        card.addView(title(Tr.t("О приложении"), 20, true));
-        card.addView(body(Tr.t("Настройки 1+ — модуль LSPosed для OxygenOS 15. Здесь только этот пакет: имена, значки, шторка и погашенный экран. Выдача прав живёт отдельно. Тап по технической строке копирует её. Модуль писался для русского интерфейса. Если включить English, свои карточки переводятся, но отдельные подписи внутри системных Настроек и шторки могут остаться русскими.")));
+        TextView name = title(Tr.t("Настройки 1+"), 22, true);
+        name.setGravity(Gravity.CENTER);
+        name.setPadding(0, dp(8), 0, 0);
+        card.addView(name);
         TextView version = plain(versionLine());
         version.setGravity(Gravity.CENTER);
-        version.setPadding(0, dp(12), 0, 0);
+        version.setPadding(0, dp(8), 0, 0);
         card.addView(version);
-        TextView tech = plain(techLine());
-        tech.setGravity(Gravity.CENTER);
-        tech.setTypeface(android.graphics.Typeface.MONOSPACE);
-        tech.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        tech.setPadding(dp(8), dp(8), dp(8), 0);
-        tech.setOnClickListener(v -> {
-            String line = techLine().replace('\n', ' ');
-            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
-                    getSystemService(CLIPBOARD_SERVICE);
-            if (clipboard != null) {
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("settings1plus", line));
-            }
-            Toast.makeText(this, Tr.t("Скопировано"), Toast.LENGTH_SHORT).show();
-        });
-        card.addView(tech);
         TextView link = plain("");
         link.setText(repoLine());
         link.setGravity(Gravity.CENTER);
@@ -5038,7 +5055,164 @@ public class SettingsActivity extends Activity {
         choiceRow(card, Tr.t("Вид этой надписи"), "vpn_tg_look", "",
                 new String[]{"", "dark", "light", "graphite", "blue", "green", "red", "amber"},
                 new String[]{Tr.t("Общий"), Tr.t("Тёмная"), Tr.t("Светлая"), Tr.t("Графит"), Tr.t("Синяя"), Tr.t("Зелёная"), Tr.t("Красная"), Tr.t("Янтарная")});
+        addTelegramCheck(card);
         return card;
+    }
+
+    /** Свой прокси не кладётся в общие настройки: их рассылка уходит в Интерфейс. */
+    private void addTelegramCheck(LinearLayout card) {
+        card.addView(title(Tr.t("Проверка Telegram"), 18, true));
+        card.addView(body(Tr.t("Три режима. Авто: если ссылка прокси вписана, проверяется она, иначе канал до дата-центров Telegram, напрямую или через VPN. «Только мой прокси» не смотрит голый канал. «Через VPN / напрямую» игнорирует ссылку. Адрес, пароль и секрет остаются на телефоне и в журнал не пишутся. На экране хост закрыт.")));
+        String nowMode = TelegramProbe.mode(this);
+        choiceRow(card, Tr.t("Режим проверки"), "tg_probe_mode", "auto",
+                new String[]{"auto", "proxy", "direct"},
+                new String[]{Tr.t("Авто"), Tr.t("Только мой прокси"), Tr.t("Через VPN / напрямую")});
+        // choiceRow пишет в TargetStore. Режим прокси дублируем в закрытый файл, без секрета.
+        card.addView(body(Tr.t("Ссылка tg://proxy, t.me/proxy, tg://socks, socks5://логин:пароль@хост:порт или 127.0.0.1:1443 для tg-ws-proxy. По умолчанию скрыта.")));
+        final EditText proxy = field(TelegramProbe.savedRaw(this));
+        proxy.setSingleLine(false);
+        proxy.setMinLines(2);
+        proxy.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        proxy.setHint("tg://proxy?server=…");
+        proxy.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                TelegramProbe.saveRaw(SettingsActivity.this, s == null ? "" : s.toString());
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+        card.addView(proxy, topGap());
+        final TextView masked = body("");
+        Runnable paintMask = () -> {
+            TelegramProbe.Proxy parsed = TelegramProbe.parse(proxy.getText() == null ? "" : proxy.getText().toString());
+            String mode = TargetStore.get(this, "tg_probe_mode", "auto");
+            TelegramProbe.saveMode(this, mode);
+            String pkg = TelegramProbe.packageName(this);
+            masked.setText((parsed == null ? Tr.t("Прокси не задан") : TelegramProbe.mask(parsed))
+                    + "\n" + pkg + " — " + TelegramProbe.packageState(this, pkg));
+        };
+        paintMask.run();
+        card.addView(masked);
+        Button eye = button(Tr.t("Показать или скрыть ссылку"), Look.text, Look.chip);
+        eye.setOnClickListener(v -> {
+            int type = proxy.getInputType();
+            boolean hidden = (type & android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                    == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;
+            proxy.setInputType(hidden
+                    ? android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    : android.text.InputType.TYPE_CLASS_TEXT
+                    | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            proxy.setSelection(proxy.getText() == null ? 0 : proxy.getText().length());
+        });
+        card.addView(eye, topGap());
+        final TextView result = body(Tr.t("Проверка ещё не запускалась."));
+        Button now = button(Tr.t("Проверить сейчас"), Look.onAccent, Look.accent);
+        now.setOnClickListener(v -> {
+            paintMask.run();
+            now.setEnabled(false);
+            now.setText(Tr.t("Проверяю Telegram…"));
+            new Thread(() -> {
+                String text;
+                try {
+                    text = TelegramProbe.report(this);
+                } catch (Throwable t) {
+                    text = Tr.t("Проверка Telegram не запустилась.");
+                }
+                final String shown = text;
+                runOnUiThread(() -> {
+                    now.setEnabled(true);
+                    now.setText(Tr.t("Проверить сейчас"));
+                    result.setText(shown);
+                    if (!isFinishing()) {
+                        Toast.makeText(this, shown, Toast.LENGTH_LONG).show();
+                    }
+                });
+            }, "s1p-tg").start();
+        });
+        card.addView(now, topGap());
+        card.addView(result);
+        card.addView(body(Tr.t("Источники резервных прокси, по одному URL в строке. Это публичные списки, не твой секрет. t.me/s/ откроется только если сайт Telegram сейчас доступен.")));
+        final EditText sources = field(TelegramProbe.sources(this));
+        sources.setSingleLine(false);
+        sources.setMinLines(2);
+        sources.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                TelegramProbe.saveSources(SettingsActivity.this, s == null ? "" : s.toString());
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+        card.addView(sources, topGap());
+        Button hunt = button(Tr.t("Найти резервный прокси"), Look.text, Look.chip);
+        hunt.setOnClickListener(v -> {
+            hunt.setEnabled(false);
+            hunt.setText(Tr.t("Ищу живые…"));
+            new Thread(() -> {
+                java.util.ArrayList<TelegramProbe.Proxy> found;
+                try {
+                    found = TelegramProbe.hunt(this);
+                } catch (Throwable t) {
+                    found = new java.util.ArrayList<TelegramProbe.Proxy>();
+                }
+                final java.util.ArrayList<TelegramProbe.Proxy> top = found;
+                runOnUiThread(() -> {
+                    hunt.setEnabled(true);
+                    hunt.setText(Tr.t("Найти резервный прокси"));
+                    if (isFinishing()) {
+                        return;
+                    }
+                    if (top.isEmpty()) {
+                        Toast.makeText(this, Tr.t("Живых прокси в источниках не нашлось"), Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    String[] labels = new String[top.size()];
+                    for (int i = 0; i < top.size(); i++) {
+                        TelegramProbe.Proxy item = top.get(i);
+                        labels[i] = TelegramProbe.mask(item) + " · " + item.pass + " " + Tr.t("мс");
+                    }
+                    new android.app.AlertDialog.Builder(this)
+                            .setTitle(Tr.t("Резервные прокси"))
+                            .setMessage(Tr.t("Публичные MTProto-прокси могут добавлять спонсорский канал и быстро устаревать."))
+                            .setItems(labels, (dialog, which) -> {
+                                TelegramProbe.Proxy item = top.get(which);
+                                new android.app.AlertDialog.Builder(this)
+                                        .setTitle(TelegramProbe.mask(item))
+                                        .setPositiveButton(Tr.t("Применить в Telegram"), (d, w) ->
+                                                TelegramProbe.openClient(this, item.uri))
+                                        .setNeutralButton(Tr.t("Использовать для проверки"), (d, w) -> {
+                                            proxy.setText(item.uri);
+                                            TelegramProbe.saveRaw(this, item.uri);
+                                            paintMask.run();
+                                        })
+                                        .setNegativeButton(Tr.t("Отмена"), null)
+                                        .show();
+                            })
+                            .setNegativeButton(Tr.t("Закрыть"), null)
+                            .show();
+                });
+            }, "s1p-tg-hunt").start();
+        });
+        card.addView(hunt, topGap());
+        Button openTg = button(Tr.t("Открыть клиент"), Look.text, Look.chip);
+        openTg.setOnClickListener(v -> TelegramProbe.openClient(this, ""));
+        card.addView(openTg, topGap());
     }
 
     private LinearLayout sideCard() {

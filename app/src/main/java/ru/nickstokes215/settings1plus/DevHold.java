@@ -204,6 +204,38 @@ public final class DevHold {
         return WIFI_PORT;
     }
 
+    public static String wifiLogOnScript() {
+        return "cmd wifi set-verbose-logging enabled\n";
+    }
+
+    public static String wifiLogOffScript() {
+        return "cmd wifi set-verbose-logging disabled\n";
+    }
+
+    public static String msaaOnScript() {
+        return "setprop debug.egl.force_msaa true\n";
+    }
+
+    public static String msaaOffScript() {
+        return "setprop debug.egl.force_msaa false\n";
+    }
+
+    public static String darkOnScript() {
+        return "setprop debug.hwui.force_dark true\n";
+    }
+
+    public static String darkOffScript() {
+        return "setprop debug.hwui.force_dark false\n";
+    }
+
+    public static String hzOnScript() {
+        return "service call SurfaceFlinger 1034 i32 1\n";
+    }
+
+    public static String hzOffScript() {
+        return "service call SurfaceFlinger 1034 i32 0\n";
+    }
+
     /** Что сейчас в свойстве порта и слушает ли кто-нибудь 5555. */
     public static String adbPort() {
         String out = rootCapture(

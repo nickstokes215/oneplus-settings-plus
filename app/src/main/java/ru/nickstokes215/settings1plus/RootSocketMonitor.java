@@ -50,7 +50,7 @@ public final class RootSocketMonitor {
             snap.action = "Root не прочитал сокеты";
             return snap;
         }
-        String pid = between(proc, "WD_PID", "WD_PID_DONE").trim();
+        String pid = between(proc, "WD_PID_BEGIN", "WD_PID_END").trim();
         snap.running = pid.length() > 0 && pid.matches("[0-9][0-9 ]*");
         if (!snap.running) {
             snap.status = WatchdogControl.ST_STOPPED;
@@ -117,9 +117,16 @@ public final class RootSocketMonitor {
     }
 
     private static String procScript(String pkg) {
+        // Метки не должны начинаться друг с друга: «WD_PID» находился внутри «WD_PID_DONE»,
+        // и pid всегда выходил пустым. Отсюда вечное «Процесс не запущен».
         return "echo WD_BEGIN\n"
-                + "pidof " + pkg + " 2>/dev/null\n"
-                + "echo WD_PID_DONE\n"
+                + "echo WD_PID_BEGIN\n"
+                + "P=$(pidof " + pkg + " 2>/dev/null)\n"
+                + "if [ -z \"$P\" ]; then\n"
+                + "  P=$(ps -A -o PID,ARGS 2>/dev/null | grep -F \"" + pkg + "\" | grep -v grep | awk '{print $1}')\n"
+                + "fi\n"
+                + "echo \"$P\"\n"
+                + "echo WD_PID_END\n"
                 + "echo WD_NET\n"
                 + "for f in /proc/net/tcp /proc/net/tcp6 /proc/net/udp /proc/net/udp6; do\n"
                 + "  echo FILE $f\n"

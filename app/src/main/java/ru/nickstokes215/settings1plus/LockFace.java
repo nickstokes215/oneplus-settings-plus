@@ -300,6 +300,26 @@ public final class LockFace {
         }
         placeCal(host, view);
         view.invalidate();
+        // Шкала пишет файл сразу. Холст перечитывает сдвиг раз в секунду, без рестарта Интерфейса.
+        if (view.getTag(0x51a71072) == null) {
+            view.setTag(0x51a71072, Boolean.TRUE);
+            final View follow = view;
+            final ViewGroup followHost = host;
+            follow.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (follow.getParent() == null) {
+                        follow.setTag(0x51a71072, null);
+                        return;
+                    }
+                    try {
+                        placeCal(followHost, follow);
+                    } catch (Throwable ignored) {
+                    }
+                    follow.postDelayed(this, 1000L);
+                }
+            }, 1000L);
+        }
     }
 
     /** Сначала над часами блокировки. Пальцем можно сдвинуть, место запоминается. На AOD гуляет в пределе. */
@@ -669,10 +689,12 @@ public final class LockFace {
             if (!"1".equals(LockFace.flag("lock_cal_aod", "0"))) {
                 try {
                     android.view.Display display = getDisplay();
-                    boolean doze = display != null && (display.getState() == android.view.Display.STATE_DOZE
-                            || display.getState() == android.view.Display.STATE_DOZE_SUSPEND);
-                    android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
-                    if (doze || (pm != null && !pm.isInteractive())) {
+                    int state = display == null ? -1 : display.getState();
+                    // Только настоящий AOD. «Не интерактивен» на блокировке Oxygen
+                    // бывает и при включённом экране — из-за этого календарь пропадал.
+                    if (state == android.view.Display.STATE_DOZE
+                            || state == android.view.Display.STATE_DOZE_SUSPEND
+                            || state == android.view.Display.STATE_ON_SUSPEND) {
                         return;
                     }
                 } catch (Throwable ignored) {
