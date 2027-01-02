@@ -95,7 +95,7 @@ public final class ScenePreview {
         if ("theme".equals(kind)) return Tr.t("Тема модуля");
         if ("launcher".equals(kind)) return Tr.t("Значок в меню");
         if ("alias".equals(kind)) return Tr.t("Имена и значки");
-        if ("order".equals(kind)) return Tr.t("Порядок разделов");
+        if ("order".equals(kind)) return Tr.t("Порядок сегментов");
         if ("status".equals(kind)) return Tr.t("Статус-бар");
         if ("nav".equals(kind)) return Tr.t("Кнопки навигации");
         if ("lock".equals(kind)) return Tr.t("Экран блокировки");
@@ -106,6 +106,8 @@ public final class ScenePreview {
         if ("volume".equals(kind)) return Tr.t("Громкость + и −");
         if ("confirm".equals(kind)) return Tr.t("Спрашивать перед переключением");
         if ("killback".equals(kind)) return Tr.t("Закрытие удержанием «Назад»");
+        if ("usb".equals(kind)) return Tr.t("Отладка по USB");
+        if ("adb".equals(kind)) return Tr.t("Отладка по Wi-Fi");
         return Tr.t("Как это выглядит");
     }
 
@@ -176,7 +178,7 @@ public final class ScenePreview {
         if ("launcher".equals(kind)) return Tr.t("Значок «Настройки 1+» в меню приложений можно спрятать.");
         if ("sticky".equals(kind)) return Tr.t("Обычное уведомление уходит по смахиванию. Защищённое сдвигается и возвращается на место.");
         if ("alias".equals(kind)) return Tr.t("Имя и значок приложения меняются на свои. Пример: Камера становится Фото.");
-        if ("order".equals(kind)) return Tr.t("Разделы этого экрана меняются местами. Тянешь за ⋮⋮, список на главной модуля перестраивается сразу.");
+        if ("order".equals(kind)) return Tr.t("Сегменты этого экрана меняются местами. Тянешь за ⋮⋮, список на главной модуля перестраивается сразу.");
         if ("pass".equals(kind)) return Tr.t("На экране сохранённой сети есть строка «Пароль». Отключённая строка не рисуется и пароль не читает.");
         if ("aodnotes".equals(kind)) return Tr.t("На погашенном экране модуль рисует свой ряд значков поверх системного. Это дополнительный слой, не замена штатной полосы.");
         if ("status".equals(kind)) return Tr.t("Значки полосы крупнее или мельче, в одну или две строки. Сбоку можно поставить оператора, сеть и градусы.");
@@ -186,6 +188,8 @@ public final class ScenePreview {
         if ("volume".equals(kind)) return Tr.t("Шесть положений: портрет, альбом кнопками сверху и альбом кнопками снизу, отдельно для крышки и для раскрытого экрана. У каждого своя пара «громче» и «тише».");
         if ("confirm".equals(kind)) return Tr.t("Перед сменой Wi-Fi, авиарежима, Bluetooth, геолокации или NFC появляется вопрос. Выключенный пункт переключается сразу.");
         if ("killback".equals(kind)) return Tr.t("Палец держит «Назад» дольше порога. Приложение в фокусе гаснет, короткое нажатие остаётся обычным «Назад».");
+        if ("usb".equals(kind)) return Tr.t("Тумблер пишет development_settings_enabled и adb_enabled. Выключение гасит только adb_enabled. Окно разрешения компьютера на первом кабеле остаётся системным.");
+        if ("adb".equals(kind)) return Tr.t("Без отдельного порта вызывается служба adb. Порт 5555 поднимает adbd и оставляет USB-отладку включённой. Это схема, не сам порт.");
         return Tr.t("Схема того, что делает этот пункт. Это не скриншот системы.");
     }
 

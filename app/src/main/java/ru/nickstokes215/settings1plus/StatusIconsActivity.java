@@ -203,7 +203,10 @@ public final class StatusIconsActivity extends Activity {
             drop.setTextColor(Look.text);
             drop.setBackground(chipBg(Look.chip));
             drop.setOnClickListener(v -> removeApp(id));
-            box.addView(drop);
+            LinearLayout.LayoutParams dropLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            dropLp.topMargin = dp(12);
+            box.addView(drop, dropLp);
         }
         return box;
     }

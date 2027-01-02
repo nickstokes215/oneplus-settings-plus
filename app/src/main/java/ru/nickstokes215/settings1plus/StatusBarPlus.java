@@ -161,7 +161,7 @@ public final class StatusBarPlus {
         @Override
         public void run() {
             try {
-                if ("1".equals(flag("sb_gps_old", "0"))) {
+                if (!stock() && "1".equals(flag("sb_gps_old", "0"))) {
                     long now = android.os.SystemClock.uptimeMillis();
                     if (now - gpsFlip > 450L) {
                         gpsFlip = now;
@@ -180,6 +180,13 @@ public final class StatusBarPlus {
                     if (island != islandLaid || bucket != widthLaid || sig != laidSig) {
                         pokeNotes();
                     }
+                }
+            } catch (Throwable ignored) {
+            }
+            try {
+                View bar = lastBar == null ? null : lastBar.get();
+                if (bar instanceof ViewGroup) {
+                    shiftClock((ViewGroup) bar);
                 }
             } catch (Throwable ignored) {
             }
@@ -737,7 +744,21 @@ public final class StatusBarPlus {
 
     /** Уведомления рисуются целиком. Точка остаётся только когда ряд уже некуда растить. */
     private static void layoutNotes(ViewGroup group) {
-        if (stock() || !notesCustom(group)) {
+        if (stock()) {
+            if (Boolean.TRUE.equals(group.getTag(0x51a71091))) {
+                restore(group);
+                shiftBar(group, 0);
+                fitBar(group, 0);
+                group.setTag(0x51a71091, Boolean.FALSE);
+            }
+            dropPins(statusBarOf(group));
+            return;
+        }
+        try {
+            pinPass(group);
+        } catch (Throwable ignored) {
+        }
+        if (!notesCustom(group)) {
             // Сбрасываем сдвиг только если его ставили мы. Чужой translationX — это и есть ряд значков.
             if (Boolean.TRUE.equals(group.getTag(0x51a71091))) {
                 restore(group);
@@ -1148,6 +1169,16 @@ public final class StatusBarPlus {
             XposedBridge.hookAllMethods(clazz, "setVisibleState", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
+                    if (stock()) {
+                        return;
+                    }
+                    if (param.thisObject instanceof View
+                            && "1".equals(String.valueOf(((View) param.thisObject).getTag(0x51a710a2)))) {
+                        if (param.args != null && param.args.length > 0) {
+                            param.args[0] = Integer.valueOf(2);
+                        }
+                        return;
+                    }
                     if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) {
                         return;
                     }
@@ -1768,10 +1799,20 @@ public final class StatusBarPlus {
 
     private static void labels(View bar) {
         lastBar = new java.lang.ref.WeakReference<View>(bar);
+        if (bar instanceof ViewGroup) {
+            shiftClock((ViewGroup) bar);
+        }
         if (!(bar instanceof ViewGroup)) {
             return;
         }
         ViewGroup group = (ViewGroup) bar;
+        if (stock()) {
+            hideId(group, TAG);
+            hideId(group, WEATHER);
+            hideId(group, 0x51a71054);
+            hideId(group, 0x51a71055);
+            return;
+        }
         if (quietScreen(bar) || dozing(bar)) {
             hideId(group, TAG);
             hideId(group, WEATHER);
@@ -2055,7 +2096,7 @@ public final class StatusBarPlus {
     }
 
     private static void gps(ImageView view) {
-        if (!"1".equals(flag("sb_gps_old", "0"))) {
+        if (stock() || !"1".equals(flag("sb_gps_old", "0"))) {
             return;
         }
         CharSequence desc = view.getContentDescription();
@@ -2342,7 +2383,7 @@ public final class StatusBarPlus {
                 XposedBridge.hookMethod(method, new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
-                        if (!"1".equals(flag("sb_notes_all", "1"))) {
+                        if (stock() || !"1".equals(flag("sb_notes_all", "1"))) {
                             return;
                         }
                         if (param.getResult() instanceof Integer) {
@@ -2463,6 +2504,30 @@ public final class StatusBarPlus {
     }
 
     private static String pkgOf(View child) {
+        String direct = pkgField(child);
+        if (direct.length() > 0) {
+            return direct;
+        }
+        try {
+            Object note = XposedHelpers.callMethod(child, "getNotification");
+            String pkg = pkgFromNotif(note);
+            if (pkg.length() > 0) {
+                return pkg;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Object note = XposedHelpers.getObjectField(child, "mNotification");
+            String pkg = pkgFromNotif(note);
+            if (pkg.length() > 0) {
+                return pkg;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private static String pkgField(View child) {
         try {
             Object icon = XposedHelpers.callMethod(child, "getStatusBarIcon");
             if (icon != null) {
@@ -2474,6 +2539,206 @@ public final class StatusBarPlus {
         } catch (Throwable ignored) {
         }
         return "";
+    }
+
+    private static String pkgFromNotif(Object note) {
+        if (note == null) {
+            return "";
+        }
+        try {
+            if (note instanceof android.service.notification.StatusBarNotification) {
+                String pkg = ((android.service.notification.StatusBarNotification) note).getPackageName();
+                return pkg == null ? "" : pkg.toLowerCase(java.util.Locale.ROOT);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Object pkg = XposedHelpers.callMethod(note, "getPackageName");
+            if (pkg != null) {
+                return pkg.toString().toLowerCase(java.util.Locale.ROOT);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Object pkg = XposedHelpers.getObjectField(note, "pkg");
+            if (pkg != null) {
+                return pkg.toString().toLowerCase(java.util.Locale.ROOT);
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    /** Свои значки, которые пользователь увёл в ряд индикаторов, рисуются на полосе, не внутри обрезанного ряда уведомлений. */
+    private static void pinPass(ViewGroup notes) {
+        if (notes == null || stock()) {
+            return;
+        }
+        View bar = statusBarOf(notes);
+        if (!(bar instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup host = (ViewGroup) bar;
+        java.util.HashSet<String> live = new java.util.HashSet<String>();
+        for (int i = 0; i < notes.getChildCount(); i++) {
+            View child = notes.getChildAt(i);
+            if (!isIcon(child)) {
+                continue;
+            }
+            String id = pinId(child);
+            String pin = flag("sb_pin_" + id, "");
+            boolean heldPin = "left".equals(pin) || "right".equals(pin) || "center".equals(pin);
+            if (!heldPin) {
+                if ("1".equals(String.valueOf(child.getTag(0x51a710a2)))) {
+                    child.setTag(0x51a710a2, null);
+                    child.setAlpha(1f);
+                    child.setTag(0x51a71094, null);
+                    showState(child, 0);
+                }
+                continue;
+            }
+            live.add(id);
+            child.setTag(0x51a710a2, "1");
+            child.setTag(0x51a71094, "hide");
+            showState(child, 2);
+            child.setAlpha(0f);
+            mirrorPin(host, child, id, pin);
+        }
+        for (int i = host.getChildCount() - 1; i >= 0; i--) {
+            View child = host.getChildAt(i);
+            Object tag = child.getTag();
+            if (tag == null || !String.valueOf(tag).startsWith("s1p-pin")) {
+                continue;
+            }
+            String id = String.valueOf(tag).substring(7);
+            if (!live.contains(id)) {
+                host.removeViewAt(i);
+            }
+        }
+    }
+
+    private static void dropPins(View bar) {
+        if (!(bar instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup host = (ViewGroup) bar;
+        for (int i = host.getChildCount() - 1; i >= 0; i--) {
+            Object tag = host.getChildAt(i).getTag();
+            if (tag != null && String.valueOf(tag).startsWith("s1p-pin")) {
+                host.removeViewAt(i);
+            }
+        }
+    }
+
+    private static String pinId(View child) {
+        String id = iconId(child);
+        if (id != null && id.length() > 0 && !"other".equals(id)) {
+            return id;
+        }
+        String pkg = pkgOf(child);
+        if (pkg.length() > 2) {
+            return pkg.replace('.', '_');
+        }
+        return id == null ? "other" : id;
+    }
+
+    private static void mirrorPin(ViewGroup host, View src, String id, String pin) {
+        String tag = "s1p-pin" + id;
+        android.widget.ImageView mirror = null;
+        for (int i = 0; i < host.getChildCount(); i++) {
+            View child = host.getChildAt(i);
+            if (tag.equals(String.valueOf(child.getTag())) && child instanceof android.widget.ImageView) {
+                mirror = (android.widget.ImageView) child;
+                break;
+            }
+        }
+        if (mirror == null) {
+            mirror = new android.widget.ImageView(host.getContext());
+            mirror.setTag(tag);
+            host.addView(mirror, new ViewGroup.LayoutParams(dp(host, 18), dp(host, 18)));
+        }
+        if (src instanceof android.widget.ImageView) {
+            mirror.setImageDrawable(((android.widget.ImageView) src).getDrawable());
+        }
+        float sc = 1f;
+        String custom = flag("sb_ex_" + id + "_s", "");
+        if (custom.length() > 0) {
+            sc = pct(custom);
+        }
+        int dx = num(flag("sb_ex_" + id + "_x", "0"), 0, -180, 180);
+        int dy = num(flag("sb_ex_" + id + "_y", "0"), 0, -80, 80);
+        int size = Math.max(dp(host, 12), Math.round(dp(host, 18) * sc));
+        ViewGroup.LayoutParams lp = mirror.getLayoutParams();
+        if (lp != null) {
+            lp.width = size;
+            lp.height = size;
+            mirror.setLayoutParams(lp);
+        }
+        float y = (host.getHeight() - size) / 2f + dp(host, dy);
+        float x;
+        if ("left".equals(pin)) {
+            x = dp(host, 56) + dp(host, dx);
+        } else if ("center".equals(pin)) {
+            x = (host.getWidth() - size) / 2f + dp(host, dx);
+        } else {
+            float right = host.getWidth() - size - dp(host, 6);
+            for (int i = 0; i < host.getChildCount(); i++) {
+                View child = host.getChildAt(i);
+                if (child == mirror) {
+                    continue;
+                }
+                if (slotOf(child).contains("battery") && child.getWidth() > 0) {
+                    float edge = child.getLeft() + child.getTranslationX() - size - dp(host, 4);
+                    if (edge > dp(host, 40)) {
+                        right = Math.min(right, edge);
+                    }
+                }
+            }
+            int index = 0;
+            for (int i = 0; i < host.getChildCount(); i++) {
+                View child = host.getChildAt(i);
+                String otherTag = String.valueOf(child.getTag());
+                if (!otherTag.startsWith("s1p-pin") || otherTag.equals(tag)) {
+                    continue;
+                }
+                if ("right".equals(flag("sb_pin_" + otherTag.substring(7), ""))) {
+                    index++;
+                }
+            }
+            x = right - index * (size + dp(host, 2)) + dp(host, dx);
+        }
+        mirror.setX(x);
+        mirror.setY(Math.max(0f, y));
+        mirror.setVisibility(View.VISIBLE);
+    }
+
+    /** Часы и дата в полосе. Календаря месяца тут нет: сдвиг только у этих видов. */
+    private static void shiftClock(View view) {
+        int dx = stock() ? 0 : num(flag("sb_clock_dx", "0"), 0, -180, 180);
+        applyClock(view, dx, 0);
+    }
+
+    private static void applyClock(View view, int dxDp, int depth) {
+        if (view == null || depth > 8) {
+            return;
+        }
+        String low = view.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        String slot = "";
+        try {
+            slot = slotOf(view);
+        } catch (Throwable ignored) {
+        }
+        boolean clock = slot.contains("clock") || low.contains("clock") || low.contains("headdate");
+        if (clock) {
+            view.setTranslationX(dp(view, dxDp));
+            return;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                applyClock(group.getChildAt(i), dxDp, depth + 1);
+            }
+        }
     }
 
     private static int ringerMode = Integer.MIN_VALUE;

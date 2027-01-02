@@ -354,6 +354,8 @@ public final class WatchdogCard {
         button.setMinHeight(dp(ctx, 48));
         button.setMinimumHeight(dp(ctx, 48));
         button.setPadding(dp(ctx, 8), dp(ctx, 6), dp(ctx, 8), dp(ctx, 6));
+        button.setMaxLines(1);
+        button.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, TypedValue.COMPLEX_UNIT_SP);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(fill);
         bg.setCornerRadius(dp(ctx, 24));

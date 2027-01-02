@@ -260,6 +260,13 @@ IXposedHookZygoteInit {
             MainHook.hookSoftGap(loadPackageParam.classLoader, "com.coui.appcompat.preference.COUIPreferenceCategory");
             SectionHook.installBind(loadPackageParam.classLoader);
             WallPaint.install(loadPackageParam.classLoader);
+            if ("com.oplus.aod".equals(string)) {
+                try {
+                    AodFace.install(loadPackageParam.classLoader);
+                } catch (Throwable t) {
+                    XposedBridge.log("SettingsPlus: хук упал AodFace " + t.getClass().getSimpleName());
+                }
+            }
             return;
         }
         if (perms || safeCenter) {

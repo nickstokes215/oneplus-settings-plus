@@ -187,6 +187,23 @@ public final class DevHold {
                 + "settings put global adb_enabled " + (usbOn ? "1" : "0") + "\n";
     }
 
+    public static String usbOnScript() {
+        return "settings put global development_settings_enabled 1\n"
+                + "settings put global adb_enabled 1\n";
+    }
+
+    public static String usbOffScript() {
+        return "settings put global adb_enabled 0\n";
+    }
+
+    public static String wifiPairScript() {
+        return WIFI_PAIR;
+    }
+
+    public static String wifiPortScript() {
+        return WIFI_PORT;
+    }
+
     /** Что сейчас в свойстве порта и слушает ли кто-нибудь 5555. */
     public static String adbPort() {
         String out = rootCapture(
@@ -196,10 +213,33 @@ public final class DevHold {
             return Tr.t("Проверка порта не ответила.");
         }
         String trimmed = out.trim();
-        if (trimmed.length() == 0) {
-            return Tr.t("Свойство порта пустое, 5555 в списке не найден.");
+        boolean listen = false;
+        boolean prop = false;
+        String[] lines = trimmed.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if ("5555".equals(line)) {
+                prop = true;
+            }
+            String low = line.toLowerCase(java.util.Locale.ROOT);
+            if (line.contains("5555") && (low.contains("listen") || low.contains("adbd"))) {
+                listen = true;
+            }
         }
-        return trimmed;
+        String head;
+        if (listen) {
+            head = Tr.t("Успех: порт 5555 слушает.");
+        } else if (prop) {
+            head = Tr.t("Неудача: свойство порта 5555, но слушателя в списке нет.");
+        } else if (trimmed.length() == 0) {
+            head = Tr.t("Неудача: порт 5555 не слушает.");
+        } else {
+            head = Tr.t("Неудача: порт 5555 не слушает.");
+        }
+        if (trimmed.length() == 0) {
+            return head;
+        }
+        return head + "\n" + trimmed;
     }
 
     /**

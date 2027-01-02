@@ -99,6 +99,18 @@ public final class Diag {
         if (line.length() > 4000) {
             line = line.substring(0, 4000);
         }
+        if (!line.startsWith("[")) {
+            String stamp;
+            try {
+                stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+                        .format(new java.util.Date());
+            } catch (Throwable ignored) {
+                stamp = "";
+            }
+            if (stamp.length() > 0) {
+                line = "[" + stamp + "] " + line;
+            }
+        }
         append(new File(ctx.getFilesDir(), "diag.log"), line);
         try {
             android.content.SharedPreferences prefs = ctx.getSharedPreferences(TargetStore.PREF, Context.MODE_PRIVATE);
@@ -207,6 +219,28 @@ public final class Diag {
             crash = text.substring(start < 0 ? 0 : start + 1, end < 0 ? text.length() : end).trim();
         }
         sb.append(crash.length() == 0 ? "Последний упавший хук: нет\n" : "Последний упавший хук: " + crash + "\n");
+        int lines = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '\n') {
+                lines++;
+            }
+        }
+        if (text.length() > 0 && !text.endsWith("\n")) {
+            lines++;
+        }
+        String now;
+        try {
+            now = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+                    .format(new java.util.Date());
+        } catch (Throwable ignored) {
+            now = "";
+        }
+        sb.append("Строк в журнале: ").append(lines).append('\n');
+        sb.append("Файл: /sdcard/Backup/Settings1+.log\n");
+        sb.append("Копия в приложении: diag.log\n");
+        if (now.length() > 0) {
+            sb.append("Шапка на: ").append(now).append('\n');
+        }
         sb.append("———\n");
         return sb.toString();
     }

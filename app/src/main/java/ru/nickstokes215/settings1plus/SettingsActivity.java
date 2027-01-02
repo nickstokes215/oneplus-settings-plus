@@ -216,65 +216,17 @@ public class SettingsActivity extends Activity {
             root.addView(resetAll, resetAllLp);
         }
 
-        LinearLayout restarts = new LinearLayout(this);
-        restarts.setOrientation(LinearLayout.HORIZONTAL);
-        Button kill = button(Tr.t("Настройки"), Look.onAccent, Look.accent);
-        kill.setOnClickListener(v -> restartSettings());
-        Button launcher = button(Tr.t("Лаунчер"), Look.ink, Look.paper);
-        launcher.setOnClickListener(v -> restartLauncher());
-        Button systemui = button(Tr.t("Интерфейс"), Look.text, Look.chip);
-        systemui.setOnClickListener(v -> restartSystemUi());
-        LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, dp(52), 1f);
-        third.topMargin = dp(6);
-        restarts.addView(kill, third);
-        LinearLayout.LayoutParams third2 = new LinearLayout.LayoutParams(0, dp(52), 1f);
-        third2.topMargin = dp(6);
-        third2.leftMargin = dp(8);
-        restarts.addView(launcher, third2);
-        LinearLayout.LayoutParams third3 = new LinearLayout.LayoutParams(0, dp(52), 1f);
-        third3.topMargin = dp(6);
-        third3.leftMargin = dp(8);
-        restarts.addView(systemui, third3);
-        root.addView(restarts);
-
-        Button reboot = button(Tr.t("Перезагрузка"), 0xFFFFF1F2, 0xFF9F1239);
-        reboot.setOnClickListener(v -> {
-            long now = android.os.SystemClock.uptimeMillis();
-            Object armed = reboot.getTag();
-            if (!(armed instanceof Long) || now - ((Long) armed).longValue() > 4000L) {
-                reboot.setTag(Long.valueOf(now));
-                reboot.setText(Tr.t("Точно перезагрузить телефон?"));
-                reboot.postDelayed(() -> {
-                    Object tag = reboot.getTag();
-                    if (tag instanceof Long && ((Long) tag).longValue() == now) {
-                        reboot.setText(Tr.t("Перезагрузка"));
-                        reboot.setTag(null);
-                    }
-                }, 4000L);
-                return;
-            }
-            reboot.setTag(null);
-            reboot.setText(Tr.t("Перезагрузка"));
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle(Tr.t("Перезагрузить телефон?"))
-                    .setMessage(Tr.t("Первое нажатие только меняет подпись. Это второе. Телефон перезагрузится той же root-командой."))
-                    .setNegativeButton(Tr.t("Отмена"), null)
-                    .setPositiveButton(Tr.t("Перезагрузить"), (dialog, which) -> {
-                        String error = execRoot("svc power reboot || reboot || /system/bin/reboot\n");
-                        if (error != null) {
-                            Toast.makeText(this, error, Toast.LENGTH_LONG).show();
-                        }
-                    })
-                    .show();
-        });
-        LinearLayout.LayoutParams rebootLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rebootLp.topMargin = dp(8);
-        root.addView(reboot, rebootLp);
-
-        TextView hint = plain(Tr.t("Команда идёт от root. «Настройки» гасит com.android.settings, com.oplus.wirelesssettings и com.oplus.notificationmanager. «Лаунчер» гасит лаунчер и открывает домашний экран. «Интерфейс» перезапускает SystemUI (Интерфейс): шторку и капсулу. «Перезагрузка» перезагружает телефон. Это нужно один раз после обновления модуля. Тумблеры процентов после этого применяются без нового перезапуска."));
-        hint.setPadding(0, dp(10), 0, dp(8));
-        root.addView(hint);
+        if (systemHome()) {
+            TextView hint = plain(Tr.t("Чтобы имена, значки и порядок в Настройках вступили в силу, перезапусти Настройки. Лаунчер и Интерфейс эта кнопка не трогает."));
+            hint.setPadding(0, dp(12), 0, dp(4));
+            root.addView(hint);
+            Button kill = button(Tr.t("Перезапустить Настройки"), Look.onAccent, Look.accent);
+            kill.setOnClickListener(v -> restartSettings());
+            LinearLayout.LayoutParams killLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            killLp.topMargin = dp(8);
+            root.addView(kill, killLp);
+        }
 
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -785,46 +737,48 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "watchdog", "launcher", "diag", "order", "theme", "lang", "about"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "watchdog", "launcher", "diag", "order", "prefs", "theme", "lang", "reboots", "about"
     };
 
     private String moduleName(String id) {
-        if ("airplane".equals(id)) return Tr.t("Подтверждение");
-        if ("system".equals(id)) return Tr.t("Системные настройки");
-        if ("icons".equals(id)) return Tr.t("Пакет значков");
-        if ("backup".equals(id)) return Tr.t("Резервное копирование");
-        if ("qs".equals(id)) return Tr.t("Названия быстрых настроек");
-        if ("island".equals(id)) return Tr.t("Капсула");
-        if ("aod".equals(id)) return Tr.t("Экран AOD");
-        if ("rings".equals(id)) return Tr.t("Кольца на AOD");
-        if ("dev".equals(id)) return Tr.t("Параметры разработчика");
-        if ("desk".equals(id)) return Tr.t("Рабочий стол");
-        if ("pct".equals(id)) return Tr.t("Проценты шкал");
-        if ("sticky".equals(id)) return Tr.t("Не смахивать");
-        if ("actions".equals(id)) return Tr.t("Кнопки уведомлений");
-        if ("ticker".equals(id)) return Tr.t("Тикер");
-        if ("avatar".equals(id)) return Tr.t("Аватар и питание");
-        if ("traffic".equals(id)) return Tr.t("Мобильный трафик");
-        if ("status".equals(id)) return Tr.t("Статус-бар");
-        if ("nav".equals(id)) return Tr.t("Кнопки навигации");
-        if ("volume".equals(id)) return Tr.t("Громкость");
-        if ("killback".equals(id)) return Tr.t("Закрытие кнопкой «Назад»");
-        if ("recents".equals(id)) return Tr.t("Недавние");
-        if ("diag".equals(id)) return Tr.t("Диагностика");
-        if ("lock".equals(id)) return Tr.t("Экран блокировки");
-        if ("shade".equals(id)) return Tr.t("Дата в шторке");
-        if ("cast".equals(id)) return Tr.t("Трансляция экрана");
-        if ("side".equals(id)) return Tr.t("Боковая панель");
-        if ("alias".equals(id)) return Tr.t("Имена и значки");
-        if ("idle".equals(id)) return Tr.t("Простой приложений");
-        if ("restart".equals(id)) return Tr.t("Перезапуск приложения");
-        if ("vpn".equals(id)) return Tr.t("Без VPN");
-        if ("watchdog".equals(id)) return Tr.t("Сетевой сторож");
-        if ("theme".equals(id)) return Tr.t("Оформление");
-        if ("lang".equals(id)) return Tr.t("Язык");
-        if ("about".equals(id)) return Tr.t("О приложении");
-        if ("launcher".equals(id)) return Tr.t("Иконка в лаунчере");
-        if ("order".equals(id)) return Tr.t("Порядок разделов");
+        if ("airplane".equals(id)) return Tr.t("Подтверждение") + " · " + Tr.t("авиарежим и радио");
+        if ("system".equals(id)) return Tr.t("Системные настройки") + " · " + Tr.t("имена и порядок");
+        if ("icons".equals(id)) return Tr.t("Пакет значков") + " · " + Tr.t("свои картинки");
+        if ("qs".equals(id)) return Tr.t("Названия быстрых настроек") + " · " + Tr.t("подписи плиток");
+        if ("island".equals(id)) return Tr.t("Капсула") + " · " + Tr.t("музыка и остров");
+        if ("aod".equals(id)) return Tr.t("Экран AOD") + " · " + Tr.t("календарь на погашенном");
+        if ("rings".equals(id)) return Tr.t("Кольца на AOD") + " · " + Tr.t("вырез и уведомления");
+        if ("dev".equals(id)) return Tr.t("Параметры разработчика") + " · " + Tr.t("отладка и команды");
+        if ("desk".equals(id)) return Tr.t("Рабочий стол") + " · " + Tr.t("двойной тап");
+        if ("pct".equals(id)) return Tr.t("Проценты шкал") + " · " + Tr.t("яркость и громкость");
+        if ("sticky".equals(id)) return Tr.t("Не смахивать") + " · " + Tr.t("уведомления");
+        if ("actions".equals(id)) return Tr.t("Кнопки уведомлений") + " · " + Tr.t("размер");
+        if ("ticker".equals(id)) return Tr.t("Тикер") + " · " + Tr.t("бегущая строка");
+        if ("avatar".equals(id)) return Tr.t("Аватар и питание") + " · " + Tr.t("шапка");
+        if ("traffic".equals(id)) return Tr.t("Мобильный трафик") + " · " + Tr.t("значок");
+        if ("status".equals(id)) return Tr.t("Статус-бар") + " · " + Tr.t("полоса и значки");
+        if ("nav".equals(id)) return Tr.t("Кнопки навигации") + " · " + Tr.t("жесты и клавиши");
+        if ("volume".equals(id)) return Tr.t("Громкость") + " · " + Tr.t("клавиши");
+        if ("killback".equals(id)) return Tr.t("Закрытие кнопкой «Назад»") + " · " + Tr.t("удержание");
+        if ("recents".equals(id)) return Tr.t("Недавние") + " · " + Tr.t("карточки");
+        if ("diag".equals(id)) return Tr.t("Диагностика") + " · " + Tr.t("терминал");
+        if ("lock".equals(id)) return Tr.t("Экран блокировки") + " · " + Tr.t("календарь");
+        if ("shade".equals(id)) return Tr.t("Дата в шторке") + " · " + Tr.t("шапка");
+        if ("cast".equals(id)) return Tr.t("Трансляция экрана") + " · " + Tr.t("значок");
+        if ("side".equals(id)) return Tr.t("Боковая панель") + " · " + Tr.t("смарт-сайдбар");
+        if ("alias".equals(id)) return Tr.t("Имена и значки") + " · " + Tr.t("приложения");
+        if ("idle".equals(id)) return Tr.t("Простой приложений") + " · " + Tr.t("повтор");
+        if ("restart".equals(id)) return Tr.t("Перезапуск приложения") + " · " + Tr.t("по кнопке назад");
+        if ("vpn".equals(id)) return Tr.t("Без VPN") + " · " + Tr.t("проверка страны");
+        if ("watchdog".equals(id)) return Tr.t("Сетевой сторож") + " · " + Tr.t("зависшие сокеты");
+        if ("theme".equals(id)) return Tr.t("Оформление") + " · " + Tr.t("тема и отклик");
+        if ("lang".equals(id)) return Tr.t("Язык") + " · " + Tr.t("подписи модуля");
+        if ("about".equals(id)) return Tr.t("О приложении") + " · " + Tr.t("версия и автор");
+        if ("launcher".equals(id)) return Tr.t("Иконка в лаунчере") + " · " + Tr.t("меню приложений");
+        if ("order".equals(id)) return Tr.t("Порядок сегментов") + " · " + Tr.t("этот список");
+        if ("reboots".equals(id)) return Tr.t("Перезапуск") + " · " + Tr.t("настройки, лаунчер, интерфейс");
+        if ("backup".equals(id)) return Tr.t("Резервное копирование") + " · " + Tr.t("файл настроек");
+        if ("prefs".equals(id)) return Tr.t("Настройки") + " · " + Tr.t("отклик кнопок");
         return id;
     }
 
@@ -912,14 +866,18 @@ public class SettingsActivity extends Activity {
         if (rawOrder && raw.indexOf("lock") < 0) {
             placeAfter(order, "nav", "lock");
         }
-        if (!"1".equals(TargetStore.get(this, "order_tail_v1", "0"))) {
+        if (!"1".equals(TargetStore.get(this, "order_tail_v2", "0"))) {
+            order.remove("prefs");
+            order.remove("reboots");
             order.remove("theme");
             order.remove("lang");
             order.remove("about");
+            order.add("prefs");
             order.add("theme");
             order.add("lang");
+            order.add("reboots");
             order.add("about");
-            TargetStore.put(this, "order_tail_v1", "1");
+            TargetStore.put(this, "order_tail_v2", "1");
             saveModuleOrder(order);
         }
         return order;
@@ -992,10 +950,12 @@ public class SettingsActivity extends Activity {
         if ("vpn".equals(id)) return vpnCard();
         if ("watchdog".equals(id)) return WatchdogCard.build(this);
         if ("theme".equals(id)) return themeCard();
+        if ("prefs".equals(id)) return prefsCard();
         if ("lang".equals(id)) return langCard();
         if ("about".equals(id)) return aboutCard();
         if ("launcher".equals(id)) return launcherIconCard();
         if ("order".equals(id)) return moduleOrderEntry();
+        if ("reboots".equals(id)) return rebootsCard();
         return card();
     }
 
@@ -1172,7 +1132,7 @@ public class SettingsActivity extends Activity {
         card.addView(label(Tr.t("Выключенный экран")));
         card.addView(title(Tr.t("Кольца на AOD"), 20, true));
         boolean profi = appInstalled("com.lonelycatgames.PM");
-        card.addView(body(Tr.t("Кольцо вокруг выреза, пока экран погашен. Голубое — пропущенный звонок только от телефона. Зелёное — непрочитанное SMS только от приложения сообщений, не от мессенджеров. Пурпурное — письмо Gmail. Фиолетовое — ProfiMail Go, блок появляется, когда это приложение установлено, код из модуля не убран. Жёлтое — Telegram, пакет по умолчанию ir.p2021.telegraph, его можно заменить. «Друг за другом» ставит кольца одно внутри другого. «Долями» делит один круг на дуги, если уведомлений несколько. Тумблер «Прятать штатный значок» убирает системную иконку этого уведомления с AOD, кольцо при этом остаётся.")));
+        card.addView(body(Tr.t("Кольцо вокруг выреза, пока экран погашен. Голубое — пропущенный звонок только от телефона. Зелёное — непрочитанное SMS только от приложения сообщений, не от мессенджеров. Пурпурное — письмо Gmail. Фиолетовое — ProfiMail Go, блок появляется, когда это приложение установлено, код из модуля не убран. Жёлтое — Telegram, пакет по умолчанию ir.p2021.telegraph, его можно заменить. «Друг за другом» кладёт кольца одно внутри другого: отступ и толщина каждого свои. «Долями» берёт одно кольцо и режет его по числу уведомлений: одно уведомление — целый круг, два — две дуги. Тумблер «Прятать штатный значок» убирает системную иконку этого уведомления с AOD, кольцо при этом остаётся. Если в этом процессе очередь уведомлений пустая, кольцо не из чего рисовать: в журнале будет строка «кольца AOD без данных».")));
         addPreview(card, "rings");
         card.addView(devSwitch("aod_miss", Tr.t("Пропущенный звонок"), "0"));
         card.addView(devSwitch("aod_sms", Tr.t("Непрочитанное SMS"), "0"));
@@ -1198,7 +1158,7 @@ public class SettingsActivity extends Activity {
         card.addView(label(Tr.t("Верхняя полоса")));
         card.addView(title(Tr.t("Статус-бар"), 20, true));
         card.addView(devSwitch("sb_stock", Tr.t("Полоса как в системе"), "0"));
-        card.addView(body(Tr.t("Включённый тумблер больше не двигает значки, не поднимает предел уведомлений и не рисует свой индикатор звука. Полоса остаётся такой, какой её сделала прошивка. Остальные шкалы ниже при этом не применяются.")));
+        card.addView(body(Tr.t("Включённый тумблер выключает весь мод полосы: значки не двигаются, предел уведомлений не поднимается, свой GPS, подписи оператора и Wi-Fi, сдвиг часов и перенос своих приложений в ряд индикаторов не применяются. Полоса остаётся такой, какой её сделала прошивка. Шкалы ниже в этом режиме не действуют.")));
         card.addView(body(Tr.t("Макет ниже показывает видимую полосу и серую зону за её краем. Если точка ушла в серое, на телефоне значок тоже за пределами экрана: крути вертикаль обратно к нулю или смотри подпись под макетом. Минус по горизонтали у уведомлений тянет их влево, к часам и к вырезу камеры, в том числе в двух строках.")));
         statusLive = new StatusBoard(this);
         card.addView(statusLive, topGap());
@@ -1213,6 +1173,8 @@ public class SettingsActivity extends Activity {
         scale(card, Tr.t("Индикаторы вверх или вниз"), "sb_sys_dy", -80, 80, 0, " dp");
         scale(card, Tr.t("Промежуток рядов индикаторов"), "sb_sys_vgap", -150, 72, 8, " dp");
         scale(card, Tr.t("Вся полоса вверх или вниз"), "sb_shift_y", -48, 48, 0, " dp");
+        scale(card, Tr.t("Часы и дата влево или вправо"), "sb_clock_dx", -180, 180, 0, " dp");
+        card.addView(body(Tr.t("Месячного календаря в статус-баре нет: эта шкала сдвигает часы и дату, чтобы центр не попадал в вырез камеры. Минус — влево, плюс — вправо.")));
         Button wipe = button(Tr.t("Сбросить все шкалы"), Look.text, Look.chip);
         wipe.setOnClickListener(v -> confirmScales());
         card.addView(wipe, topGap());
@@ -1384,6 +1346,8 @@ public class SettingsActivity extends Activity {
                 new String[]{"70", "85", "100", "120", "150"},
                 new String[]{"70%", "85%", "100%", "120%", "150%"});
         slider(card, Tr.t("Предел хода на AOD, dp"), "lock_cal_roam", 16);
+        scale(card, Tr.t("Календарь влево или вправо"), "lock_cal_dx", -180, 180, 0, " dp");
+        card.addView(body(Tr.t("Шкала сдвигает календарь блокировки влево или вправо от сохранённого места, чтобы он не сидел в вырезе. На AOD тот же календарь, если он включён здесь, и отдельный календарь погашенного экрана сами гуляют по всей ширине после каждого обновления минуты. Кольца вокруг выреза с места не сходят.")));
         card.addView(devSwitch("lock_hide_clock", Tr.t("Скрыть часы в полосе на блокировке"), "0"));
         card.addView(body(Tr.t("Часы в статус-баре на заблокированном экране иногда всплывают поверх своих. Тумблер прячет именно их и только пока экран заблокирован. На открытом экране часы остаются.")));
         card.addView(body(Tr.t("Имя сети текущего Wi-Fi на обычной блокировке. На AOD оно не пишется. «Рядом» ставит его правее оператора. «Под оператором» и «Под полосой» пишут имя уже ниже полосы, не внутри неё. «Правее» отодвигает текст от оператора. «Размер» и «Выше» поджимают строку, если она всё ещё наползает.")));
@@ -1408,9 +1372,13 @@ public class SettingsActivity extends Activity {
         card.addView(title(Tr.t("Параметры разработчика"), 20, true));
         card.addView(body(Tr.t("Ниже то, что прошивка сбрасывает после перезагрузки. Через 8 секунд после загрузки команда уходит, если тумблер здесь включён. Выключенный при загрузке ничего не пишет. Если тумблер здесь отключить, обратное действие уходит сразу. Первые два пункта — отладка по USB и отладка по Wi-Fi. Заводская разблокировка этим списком не включается.")));
         card.addView(devSwitch("dev_adb", Tr.t("Отладка по USB"), "1"));
-        card.addView(body(Tr.t("Включает меню разработчика и отладку по USB. Если тумблер оставлен включённым, та же команда уходит через 8 секунд после загрузки. Первый кабель всё равно показывает окно разрешения компьютера. Выключение сразу пишет adb_enabled 0 и не трогает остальные пункты разработчика.")));
+        card.addView(body(Tr.t("Включает меню разработчика и отладку по USB. Если тумблер оставлен включённым, та же команда уходит через 8 секунд после загрузки. Первый кабель всё равно показывает окно разрешения компьютера. Выключение сразу пишет adb_enabled 0 и не трогает остальные пункты разработчика. Это не отладка по Wi-Fi и не заводская разблокировка.")));
+        card.addView(mono(DevHold.usbOnScript() + "\n# " + Tr.t("выключение") + "\n" + DevHold.usbOffScript()));
+        addPreview(card, "usb");
         card.addView(devSwitch("dev_adb_wifi", Tr.t("Отладка по Wi-Fi"), "0"));
-        card.addView(body(Tr.t("Включает отладку по Wi-Fi без окна подтверждения. Адрес точки берётся из текущей сети, а если его нет — из запасного. По умолчанию выключено. Выключение сразу гасит adb_wifi_enabled и снимает отдельный порт, если он был задан. Отладка по USB после этого остаётся такой, какой её держит первый тумблер.")));
+        card.addView(body(Tr.t("Включает отладку по Wi-Fi без окна подтверждения. Адрес точки берётся из текущей сети, а если его нет — из запасного. По умолчанию выключено. Выключение сразу гасит adb_wifi_enabled и снимает отдельный порт, если он был задан. Отладка по USB после этого остаётся такой, какой её держит первый тумблер. Ниже две команды: без отдельного порта и с портом 5555. Какая уйдёт, решает переключатель «Способ», и только если этот тумблер включён.")));
+        card.addView(mono("# " + Tr.t("без отдельного порта") + "\n" + DevHold.wifiPairScript() + "# " + Tr.t("порт 5555") + "\n" + DevHold.wifiPortScript()));
+        addPreview(card, "adb");
         choiceRow(card, Tr.t("Способ"), "dev_adb_wifi_mode", "pair",
                 new String[]{"pair", "5555"},
                 new String[]{Tr.t("Без отдельного порта"), Tr.t("Порт 5555")});
@@ -1473,6 +1441,7 @@ public class SettingsActivity extends Activity {
         toggle.setTextColor(titleColor);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         toggle.setPadding(0, dp(8), 0, 0);
+        armUi(toggle);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, key, checked ? "1" : "0");
             button.setText(checked ? title + Tr.t(": включено") : title + Tr.t(": отключено"));
@@ -1709,8 +1678,8 @@ public class SettingsActivity extends Activity {
     private LinearLayout moduleOrderEntry() {
         LinearLayout card = card();
         card.addView(label(Tr.t("Модуль")));
-        card.addView(title(Tr.t("Порядок разделов"), 20, true));
-        card.addView(body(Tr.t("Тяни пункт за ⋮⋮. Порядок пишется сразу, главный экран модуля перестраивается без своего перезапуска. Сброс и перезапуск остаются внизу.")));
+        card.addView(title(Tr.t("Порядок сегментов"), 20, true));
+        card.addView(body(Tr.t("Тяни пункт за ⋮⋮. Порядок пишется сразу, главный экран модуля перестраивается без своего перезапуска. Сброс и перезапуск остаются внизу. Имя пункта — заголовок и подзаголовок карточки.")));
         addPreview(card, "order");
         Button open = button(Tr.t("Открыть"), Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, ModuleOrderActivity.class)));
@@ -1738,8 +1707,8 @@ public class SettingsActivity extends Activity {
     private LinearLayout moduleOrderCard() {
         LinearLayout card = card();
         card.addView(label(Tr.t("Модуль")));
-        card.addView(title(Tr.t("Порядок разделов"), 20, true));
-        card.addView(body(Tr.t("Разделы этого экрана. Стрелки меняют их местами. Перезапуск и номер версии остаются внизу.")));
+        card.addView(title(Tr.t("Порядок сегментов"), 20, true));
+        card.addView(body(Tr.t("Сегменты этого экрана. Стрелки меняют их местами. Перезапуск и номер версии остаются внизу.")));
         java.util.ArrayList<String> order = moduleOrder();
         for (int i = 0; i < order.size(); i++) {
             final String id = order.get(i);
@@ -4295,14 +4264,34 @@ public class SettingsActivity extends Activity {
         button.setMinHeight(dp(48));
         button.setMinimumHeight(dp(48));
         button.setPadding(dp(8), dp(6), dp(8), dp(6));
-        button.setMaxLines(2);
-        button.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
+        button.setMaxLines(1);
+        button.setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, TypedValue.COMPLEX_UNIT_SP);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(fill);
         bg.setCornerRadius(dp(24));
         bg.setStroke(dp(1), Look.stroke);
         button.setBackground(bg);
+        armUi(button);
         return button;
+    }
+
+    private boolean uiHaptic() {
+        return !"0".equals(TargetStore.get(this, "ui_haptic", "1"));
+    }
+
+    private void armUi(View view) {
+        view.setOnTouchListener((v, ev) -> {
+            if (ev.getAction() == android.view.MotionEvent.ACTION_DOWN && uiHaptic()) {
+                try {
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
+                } catch (Throwable ignored) {
+                }
+                v.animate().cancel();
+                v.setAlpha(0.55f);
+                v.animate().alpha(1f).setDuration(140).start();
+            }
+            return false;
+        });
     }
 
     private void applyTheme() {
@@ -4355,12 +4344,98 @@ public class SettingsActivity extends Activity {
         return card;
     }
 
+    /** Отклик кнопок и тумблеров. Отдельный сегмент, как «Настройки» в двух других приложениях. */
+    private LinearLayout prefsCard() {
+        LinearLayout card = card();
+        card.addView(label(Tr.t("Модуль")));
+        card.addView(title(Tr.t("Настройки"), 20, true));
+        card.addView(body(Tr.t("Короткий щелчок и лёгкая вспышка на кнопках и тумблерах этого модуля. Выключи, если отклик мешает. Поиск и тема остаются в карточке оформления.")));
+        Switch haptic = devSwitch("ui_haptic", Tr.t("Виброотклик кнопок и тумблеров"), "1");
+        haptic.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "ui_haptic", checked ? "1" : "0");
+            button.setText(Tr.t("Виброотклик кнопок и тумблеров") + (checked ? Tr.t(": включено") : Tr.t(": отключено")));
+        });
+        card.addView(haptic);
+        return card;
+    }
+
+    /** Перезапуски только на экране модуля. В системных Настройках остаётся одна кнопка. */
+    private LinearLayout rebootsCard() {
+        LinearLayout card = card();
+        card.addView(label(Tr.t("Служебное")));
+        card.addView(title(Tr.t("Перезапуск"), 20, true));
+        card.addView(body(Tr.t("Команда идёт от root. «Настройки» гасит системные Настройки и снова открывает их. «Лаунчер» гасит лаунчер и открывает домашний экран. «Интерфейс» перезапускает SystemUI целиком: шторку и полосу. Остров эта кнопка не гасит отдельно. «Перезагрузка» с первого нажатия только меняет подпись, со второго в течение четырёх секунд перезагружает телефон.")));
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        Button settings = button(Tr.t("Настройки"), Look.onAccent, Look.accent);
+        Button launcher = button(Tr.t("Лаунчер"), Look.text, Look.chip);
+        settings.setOnClickListener(v -> restartSettings());
+        launcher.setOnClickListener(v -> restartLauncher());
+        row1.addView(settings, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams gap1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        gap1.leftMargin = dp(8);
+        row1.addView(launcher, gap1);
+        card.addView(row1, topGap());
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        Button ui = button(Tr.t("Интерфейс"), Look.text, Look.chip);
+        Button reboot = button(Tr.t("Перезагрузка"), 0xFFFFD6D6, 0xFF8C2F2F);
+        ui.setOnClickListener(v -> restartSystemUi());
+        reboot.setOnClickListener(v -> armReboot(reboot));
+        row2.addView(ui, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams gap2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        gap2.leftMargin = dp(8);
+        row2.addView(reboot, gap2);
+        card.addView(row2, topGap());
+        return card;
+    }
+
+    private long rebootArm;
+
+    private void armReboot(Button reboot) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (rebootArm != 0L && now - rebootArm < 4000L) {
+            rebootArm = 0L;
+            reboot.setText(Tr.t("Перезагрузка"));
+            TaskReboot.reboot(this);
+            return;
+        }
+        rebootArm = now;
+        reboot.setText(Tr.t("Ещё раз — перезагрузка"));
+        reboot.postDelayed(() -> {
+            if (!isFinishing() && rebootArm != 0L && android.os.SystemClock.uptimeMillis() - rebootArm >= 3900L) {
+                rebootArm = 0L;
+                reboot.setText(Tr.t("Перезагрузка"));
+            }
+        }, 4000L);
+    }
+
+    private TextView mono(String text) {
+        TextView view = new TextView(this);
+        view.setText(text == null ? "" : text);
+        view.setTextColor(titleColor);
+        view.setTypeface(android.graphics.Typeface.MONOSPACE);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        view.setTextIsSelectable(true);
+        view.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(fieldColor);
+        bg.setCornerRadius(dp(12));
+        bg.setStroke(dp(1), fieldStroke);
+        view.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        view.setLayoutParams(lp);
+        return view;
+    }
+
     /** Русский по умолчанию, английский по выбору. Стоит сразу под оформлением. */
     private LinearLayout langCard() {
         LinearLayout card = card();
         card.addView(label(Tr.t("Оформление")));
         card.addView(title(Tr.t("Язык"), 20, true));
-        card.addView(body(Tr.t("Русский стоит по умолчанию, даже если система на английском. English переводит подписи кнопок и пояснения. «Как в системе» берёт язык Android. Имена пакетов, команды root и подписи прошивки не переводятся.")));
+        card.addView(body(Tr.t("Русский стоит по умолчанию, даже если система на английском. English переводит подписи кнопок и пояснения этого модуля. «Как в системе» берёт язык Android. Модуль делался под русскоязычных: при английском интерфейсе часть строк, которые модуль вписывает в системные Настройки и в полосу, может остаться по-русски или перевестись криво. Имена пакетов, команды root и подписи прошивки не переводятся.")));
         choiceRow(card, Tr.t("Язык модуля"), "lang_mode", "ru",
                 new String[]{"ru", "en", "system"},
                 new String[]{Tr.t("Русский"), "English", Tr.t("Как в системе")});
@@ -4372,7 +4447,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label(Tr.t("Модуль")));
         card.addView(title(Tr.t("О приложении"), 20, true));
-        card.addView(body(Tr.t("Настройки 1+ — модуль LSPosed для OxygenOS 15. Здесь только этот пакет: имена, значки, шторка и погашенный экран. Выдача прав живёт отдельно. Тап по технической строке копирует её.")));
+        card.addView(body(Tr.t("Настройки 1+ — модуль LSPosed для OxygenOS 15. Здесь только этот пакет: имена, значки, шторка и погашенный экран. Выдача прав живёт отдельно. Тап по технической строке копирует её. Модуль писался для русского интерфейса. Если включить English, свои карточки переводятся, но отдельные подписи внутри системных Настроек и шторки могут остаться русскими.")));
         TextView version = plain(versionLine());
         version.setGravity(Gravity.CENTER);
         version.setPadding(0, dp(12), 0, 0);
@@ -5066,6 +5141,7 @@ public class SettingsActivity extends Activity {
         toggle.setText(title + (on ? Tr.t(": включено") : Tr.t(": отключено")));
         toggle.setTextColor(titleColor);
         toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        armUi(toggle);
         toggle.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, key, checked ? "1" : "0");
             PrefsBus.send(this);

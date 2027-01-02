@@ -12,12 +12,12 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Отдельный экран: порядок разделов самого модуля. Тянется за ⋮⋮, без перезапуска. */
+/** Отдельный экран: порядок сегментов самого модуля. Тянется за ⋮⋮, без перезапуска. */
 public final class ModuleOrderActivity extends Activity {
 
     private static final String KEY = "module_card_order";
     private static final String[] IDS = {
-            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "theme", "launcher", "diag", "order"
+            "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "watchdog", "launcher", "diag", "order", "prefs", "theme", "lang", "reboots", "about"
     };
 
     private ScrollView scroll;
@@ -61,7 +61,7 @@ public final class ModuleOrderActivity extends Activity {
         scroll.setBackgroundColor(Look.bg);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text(Tr.t("Порядок разделов"), 26, true, Look.text);
+        TextView title = text(Tr.t("Порядок сегментов"), 26, true, Look.text);
         root.addView(title);
         TextView lead = text(Tr.t("Держи ⋮⋮ и тащи, как в списке Настроек. Главный экран модуля меняется сразу, перезапускать его не нужно. Сброс и перезапуск остаются под карточками."), 15, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(12));
@@ -341,38 +341,44 @@ public final class ModuleOrderActivity extends Activity {
     }
 
     private String nameOf(String id) {
-        if ("airplane".equals(id)) return Tr.t("Подтверждение");
-        if ("system".equals(id)) return Tr.t("Системные настройки");
-        if ("icons".equals(id)) return Tr.t("Пакет значков");
-        if ("backup".equals(id)) return Tr.t("Резервное копирование");
-        if ("qs".equals(id)) return Tr.t("Названия быстрых настроек");
-        if ("island".equals(id)) return Tr.t("Капсула");
-        if ("aod".equals(id)) return Tr.t("Экран AOD");
-        if ("rings".equals(id)) return Tr.t("Кольца на AOD");
-        if ("dev".equals(id)) return Tr.t("Параметры разработчика");
-        if ("desk".equals(id)) return Tr.t("Рабочий стол");
-        if ("pct".equals(id)) return Tr.t("Проценты шкал");
-        if ("sticky".equals(id)) return Tr.t("Не смахивать");
-        if ("actions".equals(id)) return Tr.t("Кнопки уведомлений");
-        if ("ticker".equals(id)) return Tr.t("Тикер");
-        if ("avatar".equals(id)) return Tr.t("Аватар и питание");
-        if ("traffic".equals(id)) return Tr.t("Мобильный трафик");
-        if ("status".equals(id)) return Tr.t("Статус-бар");
-        if ("nav".equals(id)) return Tr.t("Кнопки навигации");
-        if ("killback".equals(id)) return Tr.t("Закрытие кнопкой «Назад»");
-        if ("recents".equals(id)) return Tr.t("Недавние");
-        if ("diag".equals(id)) return Tr.t("Диагностика");
-        if ("lock".equals(id)) return Tr.t("Экран блокировки");
-        if ("shade".equals(id)) return Tr.t("Дата в шторке");
-        if ("cast".equals(id)) return Tr.t("Трансляция экрана");
-        if ("side".equals(id)) return Tr.t("Боковая панель");
-        if ("alias".equals(id)) return Tr.t("Имена и значки");
-        if ("idle".equals(id)) return Tr.t("Простой приложений");
-        if ("restart".equals(id)) return Tr.t("Перезапуск приложения");
-        if ("vpn".equals(id)) return Tr.t("Без VPN");
-        if ("theme".equals(id)) return Tr.t("Тема");
-        if ("launcher".equals(id)) return Tr.t("Иконка в лаунчере");
-        if ("order".equals(id)) return Tr.t("Порядок разделов");
+        if ("airplane".equals(id)) return Tr.t("Подтверждение") + " · " + Tr.t("авиарежим и радио");
+        if ("system".equals(id)) return Tr.t("Системные настройки") + " · " + Tr.t("имена и порядок");
+        if ("icons".equals(id)) return Tr.t("Пакет значков") + " · " + Tr.t("свои картинки");
+        if ("qs".equals(id)) return Tr.t("Названия быстрых настроек") + " · " + Tr.t("подписи плиток");
+        if ("island".equals(id)) return Tr.t("Капсула") + " · " + Tr.t("музыка и остров");
+        if ("aod".equals(id)) return Tr.t("Экран AOD") + " · " + Tr.t("календарь на погашенном");
+        if ("rings".equals(id)) return Tr.t("Кольца на AOD") + " · " + Tr.t("вырез и уведомления");
+        if ("dev".equals(id)) return Tr.t("Параметры разработчика") + " · " + Tr.t("отладка и команды");
+        if ("desk".equals(id)) return Tr.t("Рабочий стол") + " · " + Tr.t("двойной тап");
+        if ("pct".equals(id)) return Tr.t("Проценты шкал") + " · " + Tr.t("яркость и громкость");
+        if ("sticky".equals(id)) return Tr.t("Не смахивать") + " · " + Tr.t("уведомления");
+        if ("actions".equals(id)) return Tr.t("Кнопки уведомлений") + " · " + Tr.t("размер");
+        if ("ticker".equals(id)) return Tr.t("Тикер") + " · " + Tr.t("бегущая строка");
+        if ("avatar".equals(id)) return Tr.t("Аватар и питание") + " · " + Tr.t("шапка");
+        if ("traffic".equals(id)) return Tr.t("Мобильный трафик") + " · " + Tr.t("значок");
+        if ("status".equals(id)) return Tr.t("Статус-бар") + " · " + Tr.t("полоса и значки");
+        if ("nav".equals(id)) return Tr.t("Кнопки навигации") + " · " + Tr.t("жесты и клавиши");
+        if ("volume".equals(id)) return Tr.t("Громкость") + " · " + Tr.t("клавиши");
+        if ("killback".equals(id)) return Tr.t("Закрытие кнопкой «Назад»") + " · " + Tr.t("удержание");
+        if ("recents".equals(id)) return Tr.t("Недавние") + " · " + Tr.t("карточки");
+        if ("diag".equals(id)) return Tr.t("Диагностика") + " · " + Tr.t("терминал");
+        if ("lock".equals(id)) return Tr.t("Экран блокировки") + " · " + Tr.t("календарь");
+        if ("shade".equals(id)) return Tr.t("Дата в шторке") + " · " + Tr.t("шапка");
+        if ("cast".equals(id)) return Tr.t("Трансляция экрана") + " · " + Tr.t("значок");
+        if ("side".equals(id)) return Tr.t("Боковая панель") + " · " + Tr.t("смарт-сайдбар");
+        if ("alias".equals(id)) return Tr.t("Имена и значки") + " · " + Tr.t("приложения");
+        if ("idle".equals(id)) return Tr.t("Простой приложений") + " · " + Tr.t("повтор");
+        if ("restart".equals(id)) return Tr.t("Перезапуск приложения") + " · " + Tr.t("по кнопке назад");
+        if ("vpn".equals(id)) return Tr.t("Без VPN") + " · " + Tr.t("проверка страны");
+        if ("watchdog".equals(id)) return Tr.t("Сетевой сторож") + " · " + Tr.t("зависшие сокеты");
+        if ("theme".equals(id)) return Tr.t("Оформление") + " · " + Tr.t("тема и отклик");
+        if ("prefs".equals(id)) return Tr.t("Настройки") + " · " + Tr.t("отклик кнопок");
+        if ("lang".equals(id)) return Tr.t("Язык") + " · " + Tr.t("подписи модуля");
+        if ("about".equals(id)) return Tr.t("О приложении") + " · " + Tr.t("версия и автор");
+        if ("launcher".equals(id)) return Tr.t("Иконка в лаунчере") + " · " + Tr.t("меню приложений");
+        if ("order".equals(id)) return Tr.t("Порядок сегментов") + " · " + Tr.t("этот список");
+        if ("reboots".equals(id)) return Tr.t("Перезапуск") + " · " + Tr.t("настройки, лаунчер, интерфейс");
+        if ("backup".equals(id)) return Tr.t("Резервное копирование") + " · " + Tr.t("файл настроек");
         return id;
     }
 

@@ -232,6 +232,14 @@ public final class AodFace {
             return;
         }
         boolean named = name.contains("aod") || name.contains("doze") || name.contains("dream");
+        String pkg = "";
+        try {
+            pkg = view.getContext().getPackageName();
+        } catch (Throwable ignored) {
+        }
+        if ("com.oplus.aod".equals(pkg) && (name.contains("root") || name.contains("clock") || name.contains("content") || name.contains("frame"))) {
+            named = true;
+        }
         if (!named || screenOn(view)) {
             return;
         }
@@ -560,8 +568,7 @@ public final class AodFace {
                 notes(view, canvas, modeNotes);
             }
             canvas.restore();
-            rings(view, canvas, ringOn && hasMissed(), smsOn && hasSms(),
-                    gmailOn && hasMail(true), profiOn && hasMail(false), tgOn && hasTg());
+            rings(view, canvas, ringOn, smsOn, gmailOn, profiOn, tgOn);
             if ("1".equals(flag("aod_ring_hide", "0"))
                     && ((ringOn && hasMissed()) || (smsOn && hasSms()) || (gmailOn && hasMail(true))
                     || (profiOn && hasMail(false)) || (tgOn && hasTg()))) {
@@ -597,7 +604,14 @@ public final class AodFace {
             own = view.getClass().getName().toLowerCase(Locale.ROOT);
         } catch (Throwable ignored) {
         }
-        if ((own.contains("aod") || own.contains("doze") || own.contains("dream")) && view.isAttachedToWindow()) {
+        String pkg = "";
+        try {
+            pkg = view.getContext().getPackageName();
+        } catch (Throwable ignored) {
+        }
+        boolean aodName = own.contains("aod") || own.contains("doze") || own.contains("dream")
+                || "com.oplus.aod".equals(pkg);
+        if (aodName && view.isAttachedToWindow()) {
             if (screenOn(view)) {
                 return false;
             }
@@ -793,6 +807,16 @@ public final class AodFace {
             } else {
                 blockCx = Math.max(margin + span / 2f, w - margin - span / 2f);
             }
+        } else {
+            long minute = System.currentTimeMillis() / 60000L;
+            int steps = 10;
+            int phase = (int) (minute % (steps * 2L));
+            if (phase >= steps) {
+                phase = (steps * 2 - 1) - phase;
+            }
+            float margin = dp(view, 8);
+            float travel = Math.max(0f, w - span - margin * 2f);
+            blockCx = margin + span / 2f + travel * phase / (float) Math.max(1, steps - 1);
         }
         float gapY = rowGapPx(view);
         float block = 0f;
@@ -1429,14 +1453,167 @@ public final class AodFace {
         }
     }
 
+    private static boolean ringsEmptyLogged;
+
     /**
-     * Кольца вокруг выреза. «Друг за другом» ставит их одно внутри другого.
-     * «Долями» делит один круг на дуги, если уведомлений несколько.
+     * Кольца вокруг выреза. «Друг за другом» кладёт типы одно внутри другого.
+     * «Долями» режет одно кольцо по числу живых уведомлений: одно — целый круг.
      */
     private static void rings(View view, Canvas canvas, boolean call, boolean sms, boolean gmail, boolean profi, boolean tg) {
         if (!call && !sms && !gmail && !profi && !tg) {
             return;
         }
+        java.util.ArrayList<Note> hits = new java.util.ArrayList<Note>();
+        boolean callHit = false;
+        boolean smsHit = false;
+        boolean gmailHit = false;
+        boolean profiHit = false;
+        boolean tgHit = false;
+        for (Note note : NOTES.values()) {
+            if (note == null || note.summary) {
+                continue;
+            }
+            if (call && note.missed) {
+                callHit = true;
+                hits.add(note);
+            } else if (sms && note.sms && !skipped(note.pkg)) {
+                smsHit = true;
+                hits.add(note);
+            } else if (gmail && note.gmail) {
+                gmailHit = true;
+                hits.add(note);
+            } else if (profi && note.profi) {
+                profiHit = true;
+                hits.add(note);
+            } else if (tg && note.tg) {
+                tgHit = true;
+                hits.add(note);
+            }
+        }
+        if (hits.isEmpty()) {
+            int icons = countAodIcons(view);
+            if (icons <= 0) {
+                if (!ringsEmptyLogged) {
+                    XposedBridge.log("SettingsPlus: кольца AOD без данных в этом процессе");
+                    ringsEmptyLogged = true;
+                }
+                return;
+            }
+            drawSplit(view, canvas, icons, null);
+            return;
+        }
+        float[] geo = ringCenter(view);
+        float cx = geo[0];
+        float cy = geo[1];
+        float hole = geo[2];
+        boolean split = "split".equals(flag("aod_ring_mode", "nest"));
+        PAINT.setStyle(Paint.Style.STROKE);
+        PAINT.setAntiAlias(true);
+        if (split) {
+            drawSplit(view, canvas, hits.size(), hits);
+        } else {
+            int[] colors = new int[5];
+            float[] extras = new float[5];
+            float[] thicks = new float[5];
+            int n = 0;
+            if (callHit) {
+                colors[n] = 0xFF3DA5FF;
+                extras[n] = dp(view, ringDp("aod_ring_out", 8));
+                thicks[n] = dp(view, ringDp("aod_ring_th", 4));
+                n++;
+            }
+            if (smsHit) {
+                colors[n] = 0xFF3DDB7A;
+                extras[n] = dp(view, ringDp("aod_sms_out", 16));
+                thicks[n] = dp(view, ringDp("aod_sms_th", 4));
+                n++;
+            }
+            if (gmailHit) {
+                colors[n] = 0xFFC026D3;
+                extras[n] = dp(view, ringDp("aod_gmail_out", 24));
+                thicks[n] = dp(view, ringDp("aod_gmail_th", 4));
+                n++;
+            }
+            if (profiHit) {
+                colors[n] = 0xFFA855F7;
+                extras[n] = dp(view, ringDp("aod_profi_out", 32));
+                thicks[n] = dp(view, ringDp("aod_profi_th", 4));
+                n++;
+            }
+            if (tgHit) {
+                colors[n] = 0xFFF5C518;
+                extras[n] = dp(view, ringDp("aod_tg_out", 40));
+                thicks[n] = dp(view, ringDp("aod_tg_th", 4));
+                n++;
+            }
+            float prev = hole;
+            for (int i = 0; i < n; i++) {
+                float radius = hole + thicks[i] / 2f + extras[i];
+                float min = prev + thicks[i] / 2f + dp(view, 3);
+                if (radius < min) {
+                    radius = min;
+                }
+                PAINT.setStrokeWidth(thicks[i]);
+                PAINT.setColor(colors[i]);
+                canvas.drawCircle(cx, cy, radius, PAINT);
+                prev = radius + thicks[i] / 2f;
+            }
+        }
+        PAINT.setStyle(Paint.Style.FILL);
+    }
+
+    private static void drawSplit(View view, Canvas canvas, int count, java.util.ArrayList<Note> hits) {
+        if (count < 1) {
+            return;
+        }
+        float[] geo = ringCenter(view);
+        float cx = geo[0];
+        float cy = geo[1];
+        float hole = geo[2];
+        float thick = dp(view, ringDp("aod_ring_th", 4));
+        float extra = dp(view, ringDp("aod_ring_out", 8));
+        float radius = hole + thick / 2f + extra;
+        PAINT.setStyle(Paint.Style.STROKE);
+        PAINT.setAntiAlias(true);
+        PAINT.setStrokeWidth(thick);
+        if (count == 1) {
+            PAINT.setColor(noteColor(hits == null ? null : hits.get(0)));
+            canvas.drawCircle(cx, cy, radius, PAINT);
+            PAINT.setStyle(Paint.Style.FILL);
+            return;
+        }
+        float sweep = 360f / count;
+        float gap = Math.min(8f, sweep * 0.12f);
+        for (int i = 0; i < count; i++) {
+            Note note = hits == null || i >= hits.size() ? null : hits.get(i);
+            PAINT.setColor(noteColor(note));
+            android.graphics.RectF oval = new android.graphics.RectF(
+                    cx - radius, cy - radius, cx + radius, cy + radius);
+            canvas.drawArc(oval, -90f + sweep * i, Math.max(4f, sweep - gap), false, PAINT);
+        }
+        PAINT.setStyle(Paint.Style.FILL);
+    }
+
+    private static int noteColor(Note note) {
+        if (note == null) {
+            return 0xFF3DA5FF;
+        }
+        if (note.sms) {
+            return 0xFF3DDB7A;
+        }
+        if (note.gmail) {
+            return 0xFFC026D3;
+        }
+        if (note.profi) {
+            return 0xFFA855F7;
+        }
+        if (note.tg) {
+            return 0xFFF5C518;
+        }
+        return 0xFF3DA5FF;
+    }
+
+    private static float[] ringCenter(View view) {
         float cx = view.getWidth() / 2f;
         float cy = dp(view, 16);
         float hole = dp(view, 8);
@@ -1459,74 +1636,35 @@ public final class AodFace {
             }
         } catch (Throwable ignored) {
         }
-        int[] colors = new int[5];
-        float[] extras = new float[5];
-        float[] thicks = new float[5];
-        int n = 0;
-        if (call) {
-            colors[n] = 0xFF3DA5FF;
-            extras[n] = dp(view, ringDp("aod_ring_out", 8));
-            thicks[n] = dp(view, ringDp("aod_ring_th", 4));
-            n++;
+        return new float[] {cx, cy, hole};
+    }
+
+    private static int countAodIcons(View view) {
+        int[] box = new int[] {0};
+        if (view instanceof ViewGroup) {
+            walkAodIcons((ViewGroup) view, box, 0);
         }
-        if (sms) {
-            colors[n] = 0xFF3DDB7A;
-            extras[n] = dp(view, ringDp("aod_sms_out", 16));
-            thicks[n] = dp(view, ringDp("aod_sms_th", 4));
-            n++;
+        return box[0];
+    }
+
+    private static void walkAodIcons(ViewGroup group, int[] box, int depth) {
+        if (depth > 6 || box[0] > 12) {
+            return;
         }
-        if (gmail) {
-            colors[n] = 0xFFC026D3;
-            extras[n] = dp(view, ringDp("aod_gmail_out", 24));
-            thicks[n] = dp(view, ringDp("aod_gmail_th", 4));
-            n++;
-        }
-        if (profi) {
-            colors[n] = 0xFFA855F7;
-            extras[n] = dp(view, ringDp("aod_profi_out", 32));
-            thicks[n] = dp(view, ringDp("aod_profi_th", 4));
-            n++;
-        }
-        if (tg) {
-            colors[n] = 0xFFF5C518;
-            extras[n] = dp(view, ringDp("aod_tg_out", 40));
-            thicks[n] = dp(view, ringDp("aod_tg_th", 4));
-            n++;
-        }
-        PAINT.setStyle(Paint.Style.STROKE);
-        PAINT.setAntiAlias(true);
-        boolean split = "split".equals(flag("aod_ring_mode", "nest")) && n > 1;
-        if (split) {
-            float radius = hole + thicks[0] / 2f + extras[0];
-            for (int i = 1; i < n; i++) {
-                float next = hole + thicks[i] / 2f + extras[i];
-                if (next > radius) {
-                    radius = next;
-                }
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE || child.getWidth() < 8 || child.getHeight() < 8) {
+                continue;
             }
-            float sweep = 360f / n;
-            for (int i = 0; i < n; i++) {
-                PAINT.setStrokeWidth(thicks[i]);
-                PAINT.setColor(colors[i]);
-                android.graphics.RectF oval = new android.graphics.RectF(
-                        cx - radius, cy - radius, cx + radius, cy + radius);
-                canvas.drawArc(oval, -90f + sweep * i, sweep - 4f, false, PAINT);
+            String blob = child.getClass().getName().toLowerCase(Locale.ROOT);
+            if ((blob.contains("icon") || blob.contains("notif")) && !(child instanceof TextView)
+                    && child.getWidth() < dp(child, 48) && child.getHeight() < dp(child, 48)) {
+                box[0]++;
             }
-        } else {
-            float prev = hole;
-            for (int i = 0; i < n; i++) {
-                float radius = hole + thicks[i] / 2f + extras[i];
-                float min = prev + thicks[i] / 2f + dp(view, 3);
-                if (radius < min) {
-                    radius = min;
-                }
-                PAINT.setStrokeWidth(thicks[i]);
-                PAINT.setColor(colors[i]);
-                canvas.drawCircle(cx, cy, radius, PAINT);
-                prev = radius + thicks[i] / 2f;
+            if (child instanceof ViewGroup && !(child instanceof TextView)) {
+                walkAodIcons((ViewGroup) child, box, depth + 1);
             }
         }
-        PAINT.setStyle(Paint.Style.FILL);
     }
 
     private static int ringDp(String key, int fallback) {

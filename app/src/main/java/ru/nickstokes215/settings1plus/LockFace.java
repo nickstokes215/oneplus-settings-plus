@@ -329,21 +329,22 @@ public final class LockFace {
                 y = dp(host, 88);
             }
         }
-        if (asleep(host)) {
-            int roam = num(flag("lock_cal_roam", "16"), 16, 0, 100);
-            if (roam > 0) {
-                long slot = android.os.SystemClock.elapsedRealtime() / 40000L;
-                float ox = (slot * 13) % (roam * 2 + 1) - roam;
-                float oy = (slot * 7) % (roam * 2 + 1) - roam;
-                float d = host.getResources().getDisplayMetrics().density;
-                x += ox * d;
-                y += oy * d;
-            }
-        }
         int sw = host.getWidth() > 0 ? host.getWidth() : host.getResources().getDisplayMetrics().widthPixels;
         int sh = host.getHeight() > 0 ? host.getHeight() : host.getResources().getDisplayMetrics().heightPixels;
         float maxX = Math.max(0, sw - vw);
         float maxY = Math.max(0, sh - vh);
+        int cdx = num(flag("lock_cal_dx", "0"), 0, -180, 180);
+        float density = host.getResources().getDisplayMetrics().density;
+        x += cdx * density;
+        if (asleep(host)) {
+            long minute = System.currentTimeMillis() / 60000L;
+            int steps = 8;
+            int phase = (int) (minute % (steps * 2L));
+            if (phase >= steps) {
+                phase = (steps * 2 - 1) - phase;
+            }
+            x = maxX * phase / (float) Math.max(1, steps - 1);
+        }
         view.setX(Math.max(0f, Math.min(maxX, x)));
         view.setY(Math.max(0f, Math.min(maxY, y)));
     }

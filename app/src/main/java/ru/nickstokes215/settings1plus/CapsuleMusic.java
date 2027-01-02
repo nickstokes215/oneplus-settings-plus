@@ -22,6 +22,7 @@ public final class CapsuleMusic {
     private static final ThreadLocal<Boolean> BUSY = new ThreadLocal<Boolean>();
     private static boolean hooked;
     private static volatile long lastZoneTap;
+    private static volatile long lastGestureLog;
 
     private CapsuleMusic() {
     }
@@ -77,10 +78,11 @@ public final class CapsuleMusic {
                     }
                     View view = (View) param.thisObject;
                     android.view.MotionEvent event = (android.view.MotionEvent) param.args[0];
-                    if (zone(view)) {
+                    if (zoneAt(view, event.getRawX())) {
                         int act = event.getActionMasked();
                         if (act == android.view.MotionEvent.ACTION_DOWN) {
                             lastZoneTap = android.os.SystemClock.uptimeMillis();
+                            gesture("зона " + view.getClass().getSimpleName());
                         }
                     }
                     if (!target(view)) {
@@ -90,6 +92,7 @@ public final class CapsuleMusic {
                 }
             });
             hookLaunch(loader);
+            hookSend(loader);
             XposedBridge.log("SettingsPlus: капсула музыки слушается");
         } catch (Throwable t) {
             hooked = false;
@@ -116,6 +119,7 @@ public final class CapsuleMusic {
             if (eaten || !click) {
                 param.setResult(Boolean.TRUE);
             }
+            gesture((click ? "тап " : "удержание ") + view.getClass().getSimpleName());
             StatusBarPlus.islandSeen();
         } catch (Throwable t) {
             XposedBridge.log("SettingsPlus: хук упал CapsuleMusic.swap " + t.getClass().getSimpleName());
@@ -396,7 +400,8 @@ public final class CapsuleMusic {
                 continue;
             }
             if (method.contains("click") || method.contains("long") || method.contains("tap")
-                    || method.contains("press") || method.contains("touch") || method.contains("perform")) {
+                    || method.contains("press") || method.contains("touch") || method.contains("perform")
+                    || method.contains("invoke") || method.contains("send") || method.contains("call")) {
                 return true;
             }
         }
@@ -631,11 +636,11 @@ public final class CapsuleMusic {
         view.getLocationOnScreen(loc);
         int w = view.getWidth();
         int h = view.getHeight();
-        if (w < 8 || h < 8 || h > dp(view, 90)) {
+        if (w < 8 || h < 8 || h > dp(view, 200)) {
             return false;
         }
         android.util.DisplayMetrics dm = view.getResources().getDisplayMetrics();
-        if (loc[1] > dp(view, 140)) {
+        if (loc[1] > dp(view, 180)) {
             return false;
         }
         int cx = loc[0] + w / 2;
@@ -644,6 +649,78 @@ public final class CapsuleMusic {
             return false;
         }
         return w < dm.widthPixels * 8 / 10;
+    }
+
+    /** Полная ширина полосы: только палец в центре, не весь статус-бар. */
+    private static boolean zoneAt(View view, float rawX) {
+        if (zone(view)) {
+            return true;
+        }
+        if (view == null || !"1".equals(LiveFlag.get("cap_music_swap", "0")) || !playing(view.getContext())) {
+            return false;
+        }
+        String blob = nameOf(view);
+        if (foreignWord(blob) && !mediaWord(blob) && !capsuleWord(blob)) {
+            return false;
+        }
+        int[] loc = new int[2];
+        view.getLocationOnScreen(loc);
+        int w = view.getWidth();
+        int h = view.getHeight();
+        if (w < 8 || h < 8 || h > dp(view, 200)) {
+            return false;
+        }
+        android.util.DisplayMetrics dm = view.getResources().getDisplayMetrics();
+        if (loc[1] > dp(view, 180)) {
+            return false;
+        }
+        int mid = dm.widthPixels / 2;
+        return Math.abs(rawX - mid) <= dm.widthPixels / 5f;
+    }
+
+    private static void hookSend(ClassLoader loader) {
+        try {
+            Class<?> pi = Class.forName("android.app.PendingIntent", false, loader);
+            XposedBridge.hookAllMethods(pi, "send", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!"1".equals(LiveFlag.get("cap_music_swap", "0")) || !stackCapsule()) {
+                        return;
+                    }
+                    Context ctx = appContext();
+                    if (ctx == null || !playing(ctx)) {
+                        return;
+                    }
+                    lastZoneTap = android.os.SystemClock.uptimeMillis();
+                    String cls = "PendingIntent";
+                    StackTraceElement[] stack = Thread.currentThread().getStackTrace();
+                    int limit = Math.min(stack.length, 24);
+                    for (int i = 0; i < limit; i++) {
+                        String name = stack[i].getClassName().toLowerCase(java.util.Locale.ROOT);
+                        if (capsuleWord(name) && !foreignWord(name)) {
+                            cls = stack[i].getClassName();
+                            int dot = cls.lastIndexOf('.');
+                            if (dot >= 0 && dot + 1 < cls.length()) {
+                                cls = cls.substring(dot + 1);
+                            }
+                            break;
+                        }
+                    }
+                    gesture(cls);
+                }
+            });
+        } catch (Throwable t) {
+            XposedBridge.log("SettingsPlus: капсула PendingIntent " + t.getClass().getSimpleName());
+        }
+    }
+
+    private static void gesture(String cls) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastGestureLog < 800L) {
+            return;
+        }
+        lastGestureLog = now;
+        XposedBridge.log("SettingsPlus: капсула жест " + cls);
     }
 
     private static boolean freshZone() {
