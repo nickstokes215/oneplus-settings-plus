@@ -17,7 +17,7 @@ public final class ModuleOrderActivity extends Activity {
 
     private static final String KEY = "module_card_order";
     private static final String[] IDS = {
-            "mode", "intro", "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "watchdog", "launcher", "diag", "order", "prefs", "theme", "lang", "reboots", "about"
+            "mode", "intro", "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "watchdog", "play", "launcher", "diag", "order", "prefs", "theme", "lang", "reboots", "about"
     };
 
     private ScrollView scroll;
@@ -294,6 +294,12 @@ public final class ModuleOrderActivity extends Activity {
         if (raw.length() > 0 && raw.indexOf("vpn") < 0) {
             placeAfter(order, "restart", "vpn");
         }
+        if (raw.length() > 0 && raw.indexOf("watchdog") < 0) {
+            placeAfter(order, "vpn", "watchdog");
+        }
+        if (raw.length() > 0 && raw.indexOf("play") < 0) {
+            placeAfter(order, "watchdog", "play");
+        }
         if (raw.length() > 0 && raw.indexOf("avatar") < 0) {
             placeAfter(order, "ticker", "avatar");
         }
@@ -373,6 +379,7 @@ public final class ModuleOrderActivity extends Activity {
         if ("restart".equals(id)) return Tr.t("Перезапуск приложения") + " · " + Tr.t("по кнопке назад");
         if ("vpn".equals(id)) return Tr.t("Без VPN") + " · " + Tr.t("проверка страны");
         if ("watchdog".equals(id)) return Tr.t("Сетевой сторож") + " · " + Tr.t("зависшие сокеты");
+        if ("play".equals(id)) return Tr.t("Play Защита") + " · " + Tr.t("четыре ключа");
         if ("theme".equals(id)) return Tr.t("Оформление") + " · " + Tr.t("тема и отклик");
         if ("prefs".equals(id)) return Tr.t("Настройки") + " · " + Tr.t("отклик кнопок");
         if ("lang".equals(id)) return Tr.t("Язык") + " · " + Tr.t("подписи модуля");

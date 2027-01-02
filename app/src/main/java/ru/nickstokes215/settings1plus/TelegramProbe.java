@@ -416,13 +416,21 @@ public final class TelegramProbe {
 
     public static String packageName(Context ctx) {
         String pkg = TargetStore.get(ctx, "vpn_tg_pkgs", "").trim();
-        if (pkg.length() == 0) {
-            pkg = "org.telegram.messenger";
+        int cut = pkg.indexOf('\n');
+        if (cut >= 0) {
+            pkg = pkg.substring(0, cut).trim();
+        }
+        int comma = pkg.indexOf(',');
+        if (comma >= 0) {
+            pkg = pkg.substring(0, comma).trim();
         }
         return pkg;
     }
 
     public static String packageState(Context ctx, String pkg) {
+        if (pkg == null || pkg.trim().length() == 0) {
+            return Tr.t("клиент не выбран");
+        }
         try {
             PackageManager pm = ctx.getPackageManager();
             int state = pm.getApplicationEnabledSetting(pkg);
@@ -442,6 +450,13 @@ public final class TelegramProbe {
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(uri == null || uri.length() == 0
                 ? "tg://resolve" : uri));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (pkg.length() == 0) {
+            try {
+                ctx.startActivity(Intent.createChooser(intent, Tr.t("Открыть клиент")));
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
         try {
             intent.setPackage(pkg);
             ctx.startActivity(intent);

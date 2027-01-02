@@ -1377,7 +1377,52 @@
     <string name="u_a7b79614">island words</string>
     <string name="u_3cb00a89">timeout</string>
     <string name="u_134fdc58">what it does</string>
+    <string name="u_d0645770">client not chosen</string>
+    <string name="u_f5cde7cf">Play Protect</string>
+    <string name="u_ce27904e">four keys</string>
+    <string name="u_bfd83091">enable</string>
+    <string name="u_5c317312">Module for this phone: status bar, shade, island, lock screen and AOD.</string>
+    <string name="u_c67064e3">Settings 1+ for this OxygenOS 15: status bar, shade, capsule, lock screen and the dimmed screen. “Bar as in the system” mutes status-bar edits. AOD rings can stay lit or blink. The lock-screen calendar moves with the slider at once. The network watchdog watches stuck sockets of the chosen package. Play Protect keeps four keys off while its switch is on. The module was written in Russian. In English its own cards are translated; some lines inside system Settings may stay Russian.</string>
+    <string name="u_7ec522be">Protection</string>
+    <string name="u_b273aa00">Four Play Protect keys on this phone.</string>
+    <string name="u_083ceb0a">A and B do not clear the red banner. Hidden mode is off.</string>
+    <string name="u_e8a644ad">LSPosed does not tick new packages by itself. Tick them and reboot the phone.</string>
+    <string name="u_e46a6896">Level A refuses consent other than −1 and the other three keys other than 0. That is user 0 and user 10, at once, 8 seconds after boot and again about a minute later. Level B taps Decline on the Play Protect window if it is drawn. Level C tells other apps that protection is on. Play Store, Google services and this module see the truth. The red banner does not have to disappear from A and B. Hidden mode is experimental and is not proven on this phone.</string>
+    <string name="u_0ba76366">Clear Play Store data</string>
+    <string name="u_a4bb3572">Play Store is cleared only if protection was on and the clear switch is on.</string>
+    <string name="u_0e9e8526">Hide that it is off</string>
+    <string name="u_d6183b9b">Keys not read yet.</string>
+    <string name="u_5254adeb">Play Protect status was not read.</string>
+    <string name="u_d28a2a8a">Force off now</string>
+    <string name="u_b708e60e">Clear Play Store data</string>
+    <string name="u_e5058c2d">Clear Play Store data?</string>
+    <string name="u_8ad0f2ff">The clear wipes the Play Store cache. It runs only if protection is on now and the clear switch is on.</string>
+    <string name="u_662e397e">30-second test</string>
+    <string name="u_7ed7da53">Test running…</string>
+    <string name="u_a97fdc8e">30-second test. Auto-click is paused.</string>
+    <string name="u_db9a4580">The 30-second test lifts the block, sets 0 and 1, then puts the keys back.</string>
+    <string name="u_a3b5b728">Synthetic check</string>
+    <string name="u_4e02fee1">Request sent. I am not tapping the button. Refresh the status in a couple of seconds.</string>
+    <string name="u_4da8b827">The synthetic check does not tap. It writes the class, whether the window is up, and whether Decline was found.</string>
+    <string name="u_6ac69c54">Open Play Protect</string>
+    <string name="u_f64f5021">Play Store did not open.</string>
+    <string name="u_60bb7c78">Open security settings</string>
+    <string name="u_cdf62d90">Security screen did not open.</string>
+    <string name="u_5bd4deea">Copy Play log</string>
+    <string name="u_81ed446d">Play log copied.</string>
+    <string name="u_6cc5dc83">Refresh status</string>
+    <string name="u_6325afaa">Keep it off</string>
+    <string name="u_b4f4f696">Module log: processes, watchdog and the latest lines.</string>
+    <string name="u_f65df8e3">The top shows which processes loaded the module. Then the watchdog state, the last Play Protect line and up to 24 lines without the two-second counter noise. The full log is still written to the file if the switch is on. The logcat button pulls fresh SettingsPlus lines through root.</string>
+    <string name="u_025781eb">Capture logcat</string>
+    <string name="u_134e1441">Capturing logcat…</string>
+    <string name="u_bd1e2efc">logcat is empty or root did not answer</string>
+    <string name="u_fb7543ce">Toast only, nothing is closed. Off by default. An empty name still uses ir.p2021.telegraph for the toast. The channel check does not look for the official package by itself.</string>
+    <string name="u_5ecea0b2">your client package</string>
+    <string name="u_e6609b4e">Choose Telegram client</string>
+    <string name="u_5dabbf8e">No Telegram client is visible on the phone.</string>
+    <string name="u_582bf45d">Telegram client</string>
+    <string name="u_52dec92e">Check</string>
+    <string name="u_71f390d9">now</string>
+    <string name="u_7ff2b51c">Restart</string>
 </resources>
-
-
-

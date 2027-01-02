@@ -64,14 +64,15 @@ public final class WatchdogCard {
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         Button check = button(ctx, "Проверить сейчас", Look.onAccent, Look.accent);
         Button restart = button(ctx, "Перезапустить приложение", Look.text, Look.chip);
+        equalPair(check, Tr.t("Проверить") + "\n" + Tr.t("сейчас"));
+        equalPair(restart, Tr.t("Перезапустить") + "\n" + Tr.t("приложение"));
         check.setOnClickListener(v -> {
             WatchdogControl.checkNow(ctx);
             Toast.makeText(ctx, Tr.t("Проверяю"), Toast.LENGTH_SHORT).show();
         });
         restart.setOnClickListener(v -> WatchdogControl.restartApp(ctx));
-        buttons.addView(check, weight(ctx, 0));
-        LinearLayout.LayoutParams right = weight(ctx, dp(ctx, 8));
-        buttons.addView(restart, right);
+        buttons.addView(check, pairSlot(ctx, 0));
+        buttons.addView(restart, pairSlot(ctx, dp(ctx, 8)));
         card.addView(gap(ctx, buttons));
 
         final TextView modeHint = body(ctx, "", false);
@@ -362,6 +363,22 @@ public final class WatchdogCard {
         bg.setStroke(dp(ctx, 1), Look.stroke);
         button.setBackground(bg);
         return button;
+    }
+
+    private static void equalPair(Button button, String text) {
+        button.setText(text);
+        button.setSingleLine(false);
+        button.setMaxLines(2);
+        button.setMinLines(2);
+        button.setGravity(Gravity.CENTER);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        button.setAutoSizeTextTypeWithDefaults(0);
+    }
+
+    private static LinearLayout.LayoutParams pairSlot(Context ctx, int left) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(ctx, 64), 1f);
+        lp.leftMargin = left;
+        return lp;
     }
 
     private static LinearLayout.LayoutParams weight(Context ctx, int left) {

@@ -159,6 +159,10 @@ IXposedHookZygoteInit {
             NetworkWatchdogHook.install(loadPackageParam);
         } catch (Throwable ignored) {
         }
+        try {
+            PlayProtectHook.install(loadPackageParam);
+        } catch (Throwable ignored) {
+        }
         if ("android".equals(string)) {
             XposedBridge.log("SettingsPlus: LSPosed подключил android (system_server)");
         } else if ("com.android.settings".equals(string)) {

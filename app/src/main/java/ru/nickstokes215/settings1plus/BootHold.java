@@ -23,6 +23,19 @@ public final class BootHold extends BroadcastReceiver {
                 }
                 DevHold.applyBoot(app);
                 if ("1".equals(app.getSharedPreferences(TargetStore.PREF, Context.MODE_PRIVATE)
+                        .getString(PlayProtect.KEY_HOLD, "0"))) {
+                    PlayProtect.enforce(app, true);
+                    Thread later = new Thread(() -> {
+                        try {
+                            Thread.sleep(60000L);
+                        } catch (InterruptedException ignored) {
+                        }
+                        PlayProtect.enforce(app, false);
+                    }, "play-boot");
+                    later.setDaemon(true);
+                    later.start();
+                }
+                if ("1".equals(app.getSharedPreferences(TargetStore.PREF, Context.MODE_PRIVATE)
                         .getString(RecentsClear.KEY, "0"))) {
                     RecentsClear.wipeFromApp(app);
                 }

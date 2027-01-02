@@ -79,6 +79,21 @@ public class PrefsProvider extends ContentProvider {
                     .commit();
             return new Bundle();
         }
+        if ("play_flags".equals(method) && getContext() != null) {
+            return PlayProtect.flags(getContext());
+        }
+        if ("play_ping".equals(method) && getContext() != null && extras != null) {
+            PlayProtect.ping(getContext(), extras.getString("pkg"));
+            return new Bundle();
+        }
+        if ("play_event".equals(method) && getContext() != null && extras != null) {
+            PlayProtect.event(getContext(), extras.getString("kind"), extras.getString("text"));
+            if ("click".equals(extras.getString("kind")) && PlayProtect.hold(getContext())) {
+                final android.content.Context app = getContext().getApplicationContext();
+                new Thread(() -> PlayProtect.enforce(app, false), "play-hold").start();
+            }
+            return new Bundle();
+        }
         if ("all".equals(method) && getContext() != null) {
             android.os.Bundle all = new android.os.Bundle();
             java.util.Map<String, ?> map = getContext()

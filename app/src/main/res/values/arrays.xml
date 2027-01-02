@@ -50,5 +50,10 @@
         <item>com.oplus.safecenter</item>
         <item>com.coloros.safecenter</item>
         <item>ai.x.grok</item>
+        <item>com.android.vending</item>
+        <item>com.google.android.gms</item>
+        <item>com.google.android.packageinstaller</item>
+        <item>com.android.packageinstaller</item>
+        <item>com.oplus.appdetail</item>
     </string-array>
 </resources>

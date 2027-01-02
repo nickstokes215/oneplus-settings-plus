@@ -241,6 +241,12 @@ public final class RootCmd extends BroadcastReceiver {
         }
     }
 
+    /** Короткий ответ root для экрана модуля. Пустая строка, если su молчит. */
+    public static String output(String script) {
+        String text = read(script, 60000, 8000);
+        return text == null ? "" : text;
+    }
+
     static String read(String script, int maxBytes, int waitMs) {
         String[] bins = {
                 "su",

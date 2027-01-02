@@ -188,6 +188,8 @@ public final class WatchdogControl {
         try {
             Intent check = new Intent(ACTION_CHECK);
             check.setPackage(pkg(app));
+            check.putExtra("enabled", enabled(app) ? "1" : "0");
+            check.putExtra("mode", mode(app));
             app.sendBroadcast(check);
         } catch (Throwable ignored) {
         }

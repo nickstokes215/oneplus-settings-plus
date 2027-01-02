@@ -10,6 +10,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -41,6 +42,11 @@ public final class NetworkWatchdogHook {
     private static int lastTransport = -1;
     private static boolean lastVpn;
     private static String flushWhy = "";
+    private static volatile String pushedEnabled;
+    private static volatile String pushedMode;
+    private static boolean beatOn;
+    private static Bundle providerAll;
+    private static long providerAt;
     private static final Runnable FLUSH = new Runnable() {
         @Override
         public void run() {
@@ -93,8 +99,7 @@ public final class NetworkWatchdogHook {
         listenNetwork(app);
         listenCommands(app);
         if (active()) {
-            report(statusNow(), "Хук запущен", false);
-            MAIN.postDelayed(BEAT, 15000L);
+            ensureBeat();
         }
     }
 
@@ -261,24 +266,26 @@ public final class NetworkWatchdogHook {
                     if (intent == null) {
                         return;
                     }
-                    if (WatchdogControl.ACTION_CFG.equals(intent.getAction())) {
-                        if (active()) {
-                            MAIN.removeCallbacks(BEAT);
-                            report(statusNow(), "Настройки обновлены", false);
-                            MAIN.postDelayed(BEAT, 15000L);
-                        } else {
-                            MAIN.removeCallbacks(BEAT);
-                            MAIN.removeCallbacks(FLUSH);
+                    if (WatchdogControl.ACTION_CFG.equals(intent.getAction())
+                            || WatchdogControl.ACTION_CHECK.equals(intent.getAction())) {
+                        takePush(intent);
+                        if (WatchdogControl.ACTION_CFG.equals(intent.getAction())) {
+                            if (active()) {
+                                ensureBeat();
+                                report(statusNow(), "Настройки обновлены", false);
+                            } else {
+                                beatOn = false;
+                                MAIN.removeCallbacks(BEAT);
+                            }
+                            return;
                         }
-                        return;
-                    }
-                    if (WatchdogControl.ACTION_CHECK.equals(intent.getAction())) {
                         if (active()) {
                             markStale("Проверка с экрана модуля");
                             MAIN.removeCallbacks(FLUSH);
                             flushNow("Проверка с экрана модуля");
+                            ensureBeat();
                         } else {
-                            report(WatchdogControl.ST_STOPPED, "Режим не LSPosed", false);
+                            report(WatchdogControl.ST_STOPPED, whyIdle(), false);
                         }
                     }
                 } catch (Throwable ignored) {
@@ -377,9 +384,54 @@ public final class NetworkWatchdogHook {
     }
 
     private static boolean active() {
-        reload();
-        return "1".equals(pref(WatchdogControl.KEY_ENABLED, "0"))
-                && WatchdogControl.MODE_LSPOSED.equals(pref(WatchdogControl.KEY_MODE, WatchdogControl.MODE_LSPOSED));
+        String enabled = pushedEnabled != null ? pushedEnabled : pref(WatchdogControl.KEY_ENABLED, "");
+        String mode = pushedMode != null ? pushedMode : pref(WatchdogControl.KEY_MODE, "");
+        if (enabled.length() == 0) {
+            enabled = "0";
+        }
+        if (mode.length() == 0) {
+            mode = WatchdogControl.MODE_LSPOSED;
+        }
+        return "1".equals(enabled) && WatchdogControl.MODE_LSPOSED.equals(mode);
+    }
+
+    /** Честная причина, почему хук молчит. «Режим не LSPosed» больше не маскирует нечитаемые настройки. */
+    private static String whyIdle() {
+        boolean saw = pushedEnabled != null || (providerAll != null && providerAll.containsKey(WatchdogControl.KEY_ENABLED));
+        String enabled = pushedEnabled != null ? pushedEnabled : pref(WatchdogControl.KEY_ENABLED, "");
+        String mode = pushedMode != null ? pushedMode : pref(WatchdogControl.KEY_MODE, "");
+        if (!saw && enabled.length() == 0) {
+            return "Хук жив, настройки модуля не прочитались";
+        }
+        if (!"1".equals(enabled)) {
+            return "Сторож выключен в настройках";
+        }
+        if (WatchdogControl.MODE_ROOT.equals(mode)) {
+            return "Режим Root, хук внутри процесса молчит";
+        }
+        return "Режим не LSPosed";
+    }
+
+    private static void takePush(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        if (intent.hasExtra("enabled")) {
+            pushedEnabled = intent.getStringExtra("enabled");
+        }
+        if (intent.hasExtra("mode")) {
+            pushedMode = intent.getStringExtra("mode");
+        }
+    }
+
+    private static void ensureBeat() {
+        if (beatOn) {
+            return;
+        }
+        beatOn = true;
+        report(statusNow(), "Хук слушает", false);
+        MAIN.removeCallbacks(BEAT);
+        MAIN.postDelayed(BEAT, 15000L);
     }
 
     private static void report(String status, String action, boolean afterReset) {
@@ -420,6 +472,10 @@ public final class NetworkWatchdogHook {
     }
 
     private static String pref(String key, String fallback) {
+        String live = fromProvider(key);
+        if (live != null && live.length() > 0) {
+            return live;
+        }
         reload();
         try {
             if (xprefs == null) {
@@ -433,5 +489,32 @@ public final class NetworkWatchdogHook {
         } catch (Throwable ignored) {
         }
         return fallback;
+    }
+
+    /** Файл настроек чужому процессу часто закрыт. Поставщик модуля отдаёт те же строки. */
+    private static String fromProvider(String key) {
+        Application app = appRef == null ? null : appRef.get();
+        if (app == null) {
+            return null;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (providerAll == null || now - providerAt > 1500L) {
+            providerAt = now;
+            try {
+                providerAll = app.getContentResolver().call(
+                        android.net.Uri.parse("content://" + TargetStore.AUTH),
+                        "all",
+                        null,
+                        null);
+            } catch (Throwable t) {
+                providerAll = null;
+                XposedBridge.log("SettingsPlus: сторож настройки не читаются " + t.getClass().getSimpleName());
+            }
+        }
+        if (providerAll == null) {
+            return null;
+        }
+        String value = providerAll.getString(key);
+        return value == null || value.length() == 0 ? null : value;
     }
 }

@@ -729,7 +729,7 @@ public class SettingsActivity extends Activity {
 
     private static final String MODULE_ORDER = "module_card_order";
     private static final String[] MODULE_IDS = {
-            "mode", "intro", "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "watchdog", "launcher", "diag", "order", "prefs", "theme", "lang", "reboots", "about"
+            "mode", "intro", "airplane", "system", "icons", "backup", "qs", "island", "aod", "rings", "dev", "desk", "pct", "sticky", "actions", "ticker", "avatar", "traffic", "status", "nav", "volume", "killback", "recents", "lock", "shade", "cast", "side", "alias", "idle", "restart", "vpn", "watchdog", "play", "launcher", "diag", "order", "prefs", "theme", "lang", "reboots", "about"
     };
 
     private String moduleName(String id) {
@@ -765,6 +765,7 @@ public class SettingsActivity extends Activity {
         if ("restart".equals(id)) return Tr.t("Перезапуск приложения") + " · " + Tr.t("по кнопке назад");
         if ("vpn".equals(id)) return Tr.t("Без VPN") + " · " + Tr.t("проверка страны");
         if ("watchdog".equals(id)) return Tr.t("Сетевой сторож") + " · " + Tr.t("зависшие сокеты");
+        if ("play".equals(id)) return Tr.t("Play Защита") + " · " + Tr.t("четыре ключа");
         if ("theme".equals(id)) return Tr.t("Оформление") + " · " + Tr.t("тема и отклик");
         if ("lang".equals(id)) return Tr.t("Язык") + " · " + Tr.t("подписи модуля");
         if ("about".equals(id)) return Tr.t("О приложении") + " · " + Tr.t("версия и автор");
@@ -826,6 +827,9 @@ public class SettingsActivity extends Activity {
         }
         if (rawOrder && raw.indexOf("watchdog") < 0) {
             placeAfter(order, "vpn", "watchdog");
+        }
+        if (rawOrder && raw.indexOf("play") < 0) {
+            placeAfter(order, "watchdog", "play");
         }
         if (rawOrder && raw.indexOf("aod") < 0) {
             placeAfter(order, "island", "aod");
@@ -953,6 +957,7 @@ public class SettingsActivity extends Activity {
         if ("restart".equals(id)) return restartCard();
         if ("vpn".equals(id)) return vpnCard();
         if ("watchdog".equals(id)) return WatchdogCard.build(this);
+        if ("play".equals(id)) return playCard();
         if ("theme".equals(id)) return themeCard();
         if ("prefs".equals(id)) return prefsCard();
         if ("lang".equals(id)) return langCard();
@@ -1387,7 +1392,7 @@ public class SettingsActivity extends Activity {
         card.addView(body(Tr.t("Ниже то, что прошивка сбрасывает после перезагрузки. Через 8 секунд после загрузки команда уходит, если тумблер здесь включён. Выключенный при загрузке ничего не пишет. Если тумблер здесь отключить, обратное действие уходит сразу. Первые два пункта — отладка по USB и отладка по Wi-Fi. Заводская разблокировка этим списком не включается.")));
         card.addView(devSwitch("dev_adb", Tr.t("Отладка по USB"), "1"));
         card.addView(body(Tr.t("Включает меню разработчика и отладку по USB. Если тумблер оставлен включённым, та же команда уходит через 8 секунд после загрузки. Первый кабель всё равно показывает окно разрешения компьютера. Выключение сразу пишет adb_enabled 0 и не трогает остальные пункты разработчика. Это не отладка по Wi-Fi и не заводская разблокировка.")));
-        card.addView(mono(DevHold.usbOnScript() + "\n# " + Tr.t("выключение") + "\n" + DevHold.usbOffScript()));
+        card.addView(mono("# " + Tr.t("включение") + "\n" + DevHold.usbOnScript() + "# " + Tr.t("выключение") + "\n" + DevHold.usbOffScript()));
         addPreview(card, "usb");
         card.addView(devSwitch("dev_adb_wifi", Tr.t("Отладка по Wi-Fi"), "0"));
         card.addView(body(Tr.t("Включает отладку по Wi-Fi без окна подтверждения. Адрес точки берётся из текущей сети, а если его нет — из запасного. По умолчанию выключено. Выключение сразу гасит adb_wifi_enabled и снимает отдельный порт, если он был задан. Отладка по USB после этого остаётся такой, какой её держит первый тумблер. Ниже две команды: без отдельного порта и с портом 5555. Какая уйдёт, решает переключатель «Способ», и только если этот тумблер включён.")));
@@ -1420,19 +1425,19 @@ public class SettingsActivity extends Activity {
         card.addView(portOut);
         card.addView(devSwitch("dev_wifi", Tr.t("Подробный журнал Wi-Fi"), "0"));
         card.addView(body(Tr.t("В списке сетей у строки виден уровень сигнала в дБм и иногда частота. Это подробный журнал Wi-Fi, не выключатель сети и не пароль. Уже открытый список подхватит после выхода и входа.")));
-        card.addView(mono(DevHold.wifiLogOnScript() + "# " + Tr.t("выключение") + "\n" + DevHold.wifiLogOffScript()));
+        card.addView(mono("# " + Tr.t("включение") + "\n" + DevHold.wifiLogOnScript() + "# " + Tr.t("выключение") + "\n" + DevHold.wifiLogOffScript()));
         addPreview(card, "wifi");
         card.addView(devSwitch("dev_msaa", "4x MSAA", "0"));
         card.addView(body(Tr.t("Просит приложения на старом OpenGL ES 2.0 сглаживать края в четыре прохода. Уже открытую игру это не перерисует, пока её не закрыть. На Vulkan и на новый OpenGL обычно не действует.")));
-        card.addView(mono(DevHold.msaaOnScript() + "# " + Tr.t("выключение") + "\n" + DevHold.msaaOffScript()));
+        card.addView(mono("# " + Tr.t("включение") + "\n" + DevHold.msaaOnScript() + "# " + Tr.t("выключение") + "\n" + DevHold.msaaOffScript()));
         addPreview(card, "msaa");
         card.addView(devSwitch("dev_dark", Tr.t("Переопределение тёмной темы"), "0"));
         card.addView(body(Tr.t("Режим «Всегда включено» из пункта разработчика: приложения, у которых нет своей тёмной темы, рисуются тёмными принудительно. Это не тумблер «Тёмная тема» на экране яркости. Уже запущенные приложения подхватят после своего перезапуска.")));
-        card.addView(mono(DevHold.darkOnScript() + "# " + Tr.t("выключение") + "\n" + DevHold.darkOffScript()));
+        card.addView(mono("# " + Tr.t("включение") + "\n" + DevHold.darkOnScript() + "# " + Tr.t("выключение") + "\n" + DevHold.darkOffScript()));
         addPreview(card, "dark");
         card.addView(devSwitch("dev_hz", Tr.t("Показывать частоту обновления"), "0"));
         card.addView(body(Tr.t("В углу экрана видны текущие герцы. Саму частоту это не меняет: если система стоит на 60, цифра будет 60. Выключение убирает эту цифру, частоту не трогает.")));
-        card.addView(mono(DevHold.hzOnScript() + "# " + Tr.t("выключение") + "\n" + DevHold.hzOffScript()));
+        card.addView(mono("# " + Tr.t("включение") + "\n" + DevHold.hzOnScript() + "# " + Tr.t("выключение") + "\n" + DevHold.hzOffScript()));
         addPreview(card, "hz");
         return card;
     }
@@ -1491,6 +1496,36 @@ public class SettingsActivity extends Activity {
         return toggle;
     }
 
+    /** Лёгкий тик шкалы. ui_haptic = 0 глушит. Чаще 45 мс не трясём. */
+    private long sliderTickAt;
+
+    private void sliderTick(boolean fromUser) {
+        if (!fromUser || !uiHaptic()) {
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - sliderTickAt < 45L) {
+            return;
+        }
+        sliderTickAt = now;
+        try {
+            android.os.Vibrator vibrator = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+            if (vibrator == null) {
+                return;
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                vibrator.vibrate(android.os.VibrationEffect.createPredefined(
+                        android.os.VibrationEffect.EFFECT_TICK));
+            } else if (android.os.Build.VERSION.SDK_INT >= 26) {
+                vibrator.vibrate(android.os.VibrationEffect.createOneShot(
+                        12, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+            } else {
+                vibrator.vibrate(12);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** Своя шкала 0–100, не набор готовых значений. */
     private void slider(LinearLayout card, String title, String key, int fallback) {
         int now = fallback;
@@ -1515,6 +1550,7 @@ public class SettingsActivity extends Activity {
             public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
                 label.setText(title + ": " + progress);
                 TargetStore.put(SettingsActivity.this, key, String.valueOf(progress));
+                sliderTick(fromUser);
                 try {
                     PrefsBus.send(SettingsActivity.this);
                 } catch (Throwable ignored) {
@@ -1606,6 +1642,7 @@ public class SettingsActivity extends Activity {
                 int value = min + progress;
                 label.setText(title + ": " + value + unit);
                 TargetStore.put(SettingsActivity.this, key, String.valueOf(value));
+                sliderTick(fromUser);
                 try {
                     PrefsBus.send(SettingsActivity.this);
                 } catch (Throwable ignored) {
@@ -3699,8 +3736,7 @@ public class SettingsActivity extends Activity {
     private LinearLayout islandEntry() {
         LinearLayout card = card();
         card.addView(label(Tr.t("Капсула")));
-        card.addView(title(Tr.t("Капсула"), 20, true));
-        card.addView(title(Tr.t("Динамический остров"), 18, true));
+        card.addView(title(Tr.t("Динамический остров"), 20, true));
         card.addView(body(Tr.t("Короткие слова капсулы сверху: звонок, вибрация, тишина и низкий заряд. Каждое можно назвать самому. Для «Батарея» и «Зарядка» капсула расширяется примерно на две буквы вправо, текст сдвигается внутрь плашки. Подпись подставляется в текст капсулы, когда Интерфейс её рисует.")));
         Button open = button(Tr.t("Открыть список"), Look.onAccent, Look.accent);
         open.setOnClickListener(v -> startActivity(new Intent(this, IslandActivity.class)));
@@ -4148,7 +4184,8 @@ public class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(label(Tr.t("Модуль")));
         card.addView(title(Tr.t("О модуле"), 20, true));
-        card.addView(body(Tr.t("Настройки 1+ для OxygenOS 15: имена, значки и порядок системных Настроек, полоса, шторка, капсула, экран блокировки и погашенный экран. «Полоса как в системе» глушит правки статус-бара. Кольца на AOD можно оставить горящими или заставить мигать. Календарь блокировки сдвигается шкалой сразу, без перезапуска Интерфейса. Сетевой сторож смотрит зависшие сокеты выбранного пакета. В блоке «Без VPN» есть проверка Telegram: свой прокси, VPN или прямой канал. Секрет прокси в исходники не пишется. Модуль делался под русский. В English свои карточки переводятся, часть строк внутри системных Настроек может остаться русской. Выдача прав — отдельное приложение.")));
+        card.addView(body(Tr.t("Модуль для этого телефона: полоса, шторка, остров, блокировка и AOD.")));
+        card.addView(body(Tr.t("Настройки 1+ для этого OxygenOS 15: полоса, шторка, капсула, экран блокировки и погашенный экран. «Полоса как в системе» глушит правки статус-бара. Кольца на AOD можно оставить горящими или заставить мигать. Календарь блокировки сдвигается шкалой сразу. Сетевой сторож смотрит зависшие сокеты выбранного пакета. Play Защита держит четыре ключа выключенными, пока её тумблер включён. Модуль делался под русский. В English свои карточки переводятся, часть строк внутри системных Настроек может остаться русской.")));
         return card;
     }
 
@@ -4725,11 +4762,181 @@ public class SettingsActivity extends Activity {
         return card;
     }
 
+    /** Play Защита. Удержание выключено, пока сам не включишь. Скрытый режим тоже. */
+    private LinearLayout playCard() {
+        LinearLayout card = card();
+        card.addView(label(Tr.t("Защита")));
+        card.addView(title(Tr.t("Play Защита"), 20, true));
+        card.addView(body(Tr.t("Четыре ключа Play Защиты на этом телефоне.")));
+        card.addView(body(Tr.t("A и B не гасят красную плашку. Скрытый режим выключен.")));
+        card.addView(body(Tr.t("Новые пакеты LSPosed сам не отмечает. Отметь их и перезагрузи телефон.")));
+        card.addView(body(Tr.t("Уровень A не даёт записать согласие иначе как −1 и три остальных ключа иначе как 0. Это user 0 и user 10, сразу, через 8 секунд после загрузки и ещё раз примерно через минуту. Уровень B жмёт «Отклонить» в окне Play Защиты, если оно нарисовано. Уровень C врёт чужим приложениям, что защита включена. Маркет, службы Google и сам модуль видят правду. Красная плашка от A и B не обязана пропасть. Скрытый режим экспериментальный и на этом телефоне не доказан.")));
+        card.addView(playHoldSwitch());
+        card.addView(flagSwitch(PlayProtect.KEY_CLEAR, Tr.t("Сбрасывать данные Маркета")));
+        card.addView(body(Tr.t("Сброс Маркета только если защита была включена и тумблер сброса включён.")));
+        card.addView(flagSwitch(PlayProtect.KEY_STEALTH, Tr.t("Скрывать отключение")));
+        TextView status = mono(Tr.t("Ключи ещё не читал."));
+        card.addView(status);
+        Runnable reload = () -> new Thread(() -> {
+            String text;
+            try {
+                text = PlayProtect.panel(SettingsActivity.this);
+            } catch (Throwable ignored) {
+                text = Tr.t("Статус Play Защиты не прочитался.");
+            }
+            final String shown = text;
+            runOnUiThread(() -> {
+                if (!isFinishing()) {
+                    status.setText(shown);
+                }
+            });
+        }, "play-panel").start();
+        reload.run();
+        Button off = button(Tr.t("Принудительно отключить"), Look.onAccent, Look.accent);
+        off.setOnClickListener(v -> {
+            off.setEnabled(false);
+            new Thread(() -> {
+                try {
+                    PlayProtect.enforce(SettingsActivity.this, true);
+                } catch (Throwable ignored) {
+                }
+                runOnUiThread(() -> {
+                    off.setEnabled(true);
+                    reload.run();
+                });
+            }, "play-off").start();
+        });
+        card.addView(off, topGap());
+        Button wipe = button(Tr.t("Сбросить данные Маркета"), Look.text, Look.chip);
+        wipe.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle(Tr.t("Сбросить данные Маркета?"))
+                .setMessage(Tr.t("Сброс сотрёт кеш Маркета. Он пойдёт только если защита сейчас включена и тумблер сброса включён."))
+                .setNegativeButton(Tr.t("Отмена"), null)
+                .setPositiveButton(Tr.t("Сбросить"), (dialog, which) -> new Thread(() -> {
+                    try {
+                        PlayProtect.clearMarketNow(SettingsActivity.this);
+                    } catch (Throwable ignored) {
+                    }
+                    runOnUiThread(reload);
+                }, "play-clear").start())
+                .show());
+        card.addView(wipe, topGap());
+        Button test = button(Tr.t("Тест 30 секунд"), Look.onAccent, Look.accent);
+        test.setOnClickListener(v -> {
+            test.setEnabled(false);
+            test.setText(Tr.t("Тест идёт…"));
+            new Thread(() -> {
+                String poke;
+                try {
+                    PlayProtect.armTest(SettingsActivity.this);
+                    poke = PlayProtect.pokeWindow();
+                } catch (Throwable t) {
+                    poke = "";
+                }
+                final String opened = poke == null ? "" : poke;
+                runOnUiThread(() -> {
+                    if (!isFinishing()) {
+                        status.setText(Tr.t("Тест 30 секунд. Автоклик на паузе.") + "\n" + opened);
+                    }
+                });
+                try {
+                    Thread.sleep(30000L);
+                } catch (InterruptedException ignored) {
+                }
+                try {
+                    PlayProtect.endTest(SettingsActivity.this);
+                } catch (Throwable ignored) {
+                }
+                runOnUiThread(() -> {
+                    test.setEnabled(true);
+                    test.setText(Tr.t("Тест 30 секунд"));
+                    reload.run();
+                });
+            }, "play-test").start();
+        });
+        card.addView(test, topGap());
+        card.addView(body(Tr.t("Тест на 30 секунд снимает блок, ставит 0 и 1, потом возвращает ключи.")));
+        Button synth = button(Tr.t("Синтетическая проверка"), Look.text, Look.chip);
+        synth.setOnClickListener(v -> {
+            PlayProtect.synth(this);
+            Toast.makeText(this, Tr.t("Запрос ушёл. Кнопку не нажимаю. Обнови статус через пару секунд."), Toast.LENGTH_LONG).show();
+            status.postDelayed(reload, 1600L);
+        });
+        card.addView(synth, topGap());
+        card.addView(body(Tr.t("Синтетика не жмёт кнопку. Пишет класс, окно и нашлась ли «Отклонить».")));
+        Button market = button(Tr.t("Открыть Play Защиту"), Look.text, Look.chip);
+        market.setOnClickListener(v -> {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/protect"));
+                intent.setPackage(PlayProtect.PKG_VENDING);
+                startActivity(intent);
+            } catch (Throwable ignored) {
+                Toast.makeText(this, Tr.t("Маркет не открылся."), Toast.LENGTH_SHORT).show();
+            }
+        });
+        card.addView(market, topGap());
+        Button secure = button(Tr.t("Открыть настройки безопасности"), Look.text, Look.chip);
+        secure.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS));
+            } catch (Throwable ignored) {
+                Toast.makeText(this, Tr.t("Экран безопасности не открылся."), Toast.LENGTH_SHORT).show();
+            }
+        });
+        card.addView(secure, topGap());
+        Button copy = button(Tr.t("Скопировать журнал Play"), Look.text, Look.chip);
+        copy.setOnClickListener(v -> {
+            String text = PlayProtect.log(this);
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                    getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("play", text));
+            }
+            Toast.makeText(this, Tr.t("Журнал Play скопирован."), Toast.LENGTH_SHORT).show();
+        });
+        card.addView(copy, topGap());
+        Button again = button(Tr.t("Обновить статус"), Look.onAccent, Look.accent);
+        again.setOnClickListener(v -> reload.run());
+        card.addView(again, topGap());
+        return card;
+    }
+
+    private Switch playHoldSwitch() {
+        String key = PlayProtect.KEY_HOLD;
+        String title = Tr.t("Удерживать выключенной");
+        boolean on = "1".equals(TargetStore.get(this, key, "0"));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(on);
+        toggle.setText(title + (on ? Tr.t(": включено") : Tr.t(": отключено")));
+        toggle.setTextColor(titleColor);
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        armUi(toggle);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, key, checked ? "1" : "0");
+            try {
+                PrefsBus.send(this);
+            } catch (Throwable ignored) {
+            }
+            button.setText(title + (checked ? Tr.t(": включено") : Tr.t(": отключено")));
+            if (!checked) {
+                return;
+            }
+            new Thread(() -> {
+                try {
+                    PlayProtect.enforce(SettingsActivity.this, true);
+                } catch (Throwable ignored) {
+                }
+            }, "play-hold-ui").start();
+        });
+        return toggle;
+    }
+
     private LinearLayout diagCard() {
         LinearLayout card = card();
         card.addView(label(Tr.t("Модуль")));
         card.addView(title(Tr.t("Диагностика"), 20, true));
-        card.addView(body(Tr.t("Сюда стекаются строки модуля: надписи, недавние, память, ошибки. Сверху — какие процессы реально подняли модуль в LSPosed и где упал последний хук. Файл дописывается в /sdcard/Backup/Settings1+.log и сам себя не затирает. Если он станет больше 2 МБ, начало уйдёт в Settings1+.old.log. Старый файл из Download ещё читается, новые строки туда больше не пишутся.")));
+        card.addView(body(Tr.t("Журнал модуля: процессы, сторож и последние строки.")));
+        card.addView(body(Tr.t("Сверху видно, какие процессы подняли модуль. Дальше состояние сторожа, последняя строка Play Защиты и до 24 строк без шума про двухсекундный счётчик. Полный журнал по-прежнему пишется в файл, если тумблер включён. Кнопка logcat снимает свежие строки SettingsPlus через root.")));
         card.addView(flagSwitch(Diag.KEY_FILE, Tr.t("Писать /sdcard/Backup/Settings1+.log")));
         TextView termTitle = title(Tr.t("Терминал"), 18, true);
         termTitle.setGravity(Gravity.CENTER);
@@ -4757,9 +4964,8 @@ public class SettingsActivity extends Activity {
         box.topMargin = dp(8);
         card.addView(scroll, box);
         Runnable refresh = () -> {
-            String text = Diag.read(SettingsActivity.this);
-            String head = Diag.scopeHead(text);
-            term.setText(text.length() == 0 ? head + Tr.t("Пока пусто. Закрой что-нибудь кнопкой «Назад» или включи файл и повтори.") : head + text);
+            String text = Diag.digest(SettingsActivity.this, Diag.read(SettingsActivity.this));
+            term.setText(text);
             scroll.scrollTo(0, 0);
         };
         refresh.run();
@@ -4769,6 +4975,31 @@ public class SettingsActivity extends Activity {
             scrollPageTo(termTitle);
         });
         card.addView(update, topGap());
+        Button cat = button(Tr.t("Снять logcat"), Look.text, Look.chip);
+        cat.setOnClickListener(v -> {
+            cat.setEnabled(false);
+            cat.setText(Tr.t("Снимаю logcat…"));
+            new Thread(() -> {
+                String dumped;
+                try {
+                    dumped = RootCmd.output("logcat -d -t 300 | grep -F SettingsPlus | tail -n 60\nexit 0\n");
+                } catch (Throwable ignored) {
+                    dumped = "";
+                }
+                final String shown = dumped == null || dumped.trim().length() == 0
+                        ? Tr.t("logcat пуст или root не ответил") : dumped.trim();
+                runOnUiThread(() -> {
+                    cat.setEnabled(true);
+                    cat.setText(Tr.t("Снять logcat"));
+                    if (isFinishing()) {
+                        return;
+                    }
+                    term.setText(Diag.digest(SettingsActivity.this, Diag.read(SettingsActivity.this))
+                            + "\nlogcat\n" + shown);
+                });
+            }, "s1p-logcat").start();
+        });
+        card.addView(cat, topGap());
         Button copy = button(Tr.t("Копировать"), Look.text, Look.chip);
         copy.setOnClickListener(v -> {
             android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
@@ -5033,12 +5264,15 @@ public class SettingsActivity extends Activity {
         card.addView(devSwitch("vpn_speed_on", Tr.t("После удачной проверки замерить скорость"), "0"));
         card.addView(body(Tr.t("Если страна подошла, перед открытием приложения качается около мегабайта и в надписи пишется скорость. Выключено по умолчанию. Неудачный замер приложение не держит.")));
         card.addView(title("Telegram", 18, true));
-        card.addView(body(Tr.t("Только надпись, ничего не закрывается. По умолчанию выключено: если прокси уже есть, тост не нужен. Пустое имя пакета — ir.p2021.telegraph. Размер, курсив, цвет и вид относятся только к этой надписи.")));
+        card.addView(body(Tr.t("Только надпись, ничего не закрывается. По умолчанию выключено. Пустое имя для тоста остаётся ir.p2021.telegraph. Проверка канала официальный пакет сама не ищет.")));
         card.addView(devSwitch("vpn_tg_on", Tr.t("Надпись при запуске Telegram"), "0"));
         EditText tgPkg = field(TargetStore.get(this, "vpn_tg_pkgs", ""));
-        tgPkg.setHint("ir.p2021.telegraph");
+        tgPkg.setHint(Tr.t("пакет своего клиента"));
         remember(tgPkg, "vpn_tg_pkgs");
         card.addView(tgPkg, topGap());
+        Button pickTg = button(Tr.t("Выбрать клиент Telegram"), Look.onAccent, Look.accent);
+        pickTg.setOnClickListener(v -> pickTelegramClient(tgPkg));
+        card.addView(pickTg, topGap());
         EditText tgText = field(TargetStore.get(this, "vpn_tg_text", ""));
         tgText.setSingleLine(false);
         tgText.setMinLines(2);
@@ -5057,6 +5291,58 @@ public class SettingsActivity extends Activity {
                 new String[]{Tr.t("Общий"), Tr.t("Тёмная"), Tr.t("Светлая"), Tr.t("Графит"), Tr.t("Синяя"), Tr.t("Зелёная"), Tr.t("Красная"), Tr.t("Янтарная")});
         addTelegramCheck(card);
         return card;
+    }
+
+    /** Список клиентов, в имени которых есть telegram и похожие форки. Официальный пакет не обязателен. */
+    private void pickTelegramClient(EditText target) {
+        java.util.ArrayList<String> pkgs = new java.util.ArrayList<String>();
+        java.util.ArrayList<String> labels = new java.util.ArrayList<String>();
+        try {
+            java.util.List<android.content.pm.PackageInfo> all = getPackageManager().getInstalledPackages(0);
+            for (int i = 0; i < all.size(); i++) {
+                android.content.pm.PackageInfo info = all.get(i);
+                if (info == null || info.packageName == null) {
+                    continue;
+                }
+                String pkg = info.packageName;
+                String label = pkg;
+                try {
+                    if (info.applicationInfo != null) {
+                        CharSequence shown = info.applicationInfo.loadLabel(getPackageManager());
+                        if (shown != null && shown.length() > 0) {
+                            label = shown.toString();
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                String low = (pkg + " " + label).toLowerCase(java.util.Locale.US);
+                if (low.contains("telegram") || low.contains("telegraph") || low.contains("nagram")
+                        || low.contains("nekogram") || low.contains("extera") || low.contains("forkgram")
+                        || low.contains("plusmess")) {
+                    pkgs.add(pkg);
+                    labels.add(label + " — " + pkg);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (pkgs.isEmpty()) {
+            Toast.makeText(this, Tr.t("Клиентов Telegram на телефоне не видно."), Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String[] rows = labels.toArray(new String[labels.size()]);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(Tr.t("Клиент Telegram"))
+                .setItems(rows, (dialog, which) -> {
+                    String pkg = pkgs.get(which);
+                    TargetStore.put(this, "vpn_tg_pkgs", pkg);
+                    try {
+                        PrefsBus.send(this);
+                    } catch (Throwable ignored) {
+                    }
+                    target.setText(pkg);
+                })
+                .setNegativeButton(Tr.t("Отмена"), null)
+                .show();
     }
 
     /** Свой прокси не кладётся в общие настройки: их рассылка уходит в Интерфейс. */
@@ -5097,8 +5383,9 @@ public class SettingsActivity extends Activity {
             String mode = TargetStore.get(this, "tg_probe_mode", "auto");
             TelegramProbe.saveMode(this, mode);
             String pkg = TelegramProbe.packageName(this);
+            String who = pkg.length() == 0 ? Tr.t("клиент не выбран") : pkg;
             masked.setText((parsed == null ? Tr.t("Прокси не задан") : TelegramProbe.mask(parsed))
-                    + "\n" + pkg + " — " + TelegramProbe.packageState(this, pkg));
+                    + "\n" + who + " — " + TelegramProbe.packageState(this, pkg));
         };
         paintMask.run();
         card.addView(masked);

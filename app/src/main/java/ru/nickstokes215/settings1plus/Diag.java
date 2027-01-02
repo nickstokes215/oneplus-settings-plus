@@ -245,6 +245,55 @@ public final class Diag {
         return sb.toString();
     }
 
+    /** Короткая сводка вместо сырого журнала. Шум двухсекундного счётчика выкинут. */
+    public static String digest(Context ctx, String log) {
+        String text = log == null ? "" : log;
+        StringBuilder sb = new StringBuilder();
+        sb.append(scopeHead(text));
+        if (ctx != null) {
+            boolean on = WatchdogControl.enabled(ctx);
+            String mode = TargetStore.get(ctx, WatchdogControl.KEY_MODE, WatchdogControl.MODE_LSPOSED);
+            String status = TargetStore.get(ctx, WatchdogControl.KEY_STATUS, "");
+            String action = TargetStore.get(ctx, WatchdogControl.KEY_ACTION, "");
+            long beat = 0L;
+            try {
+                beat = Long.parseLong(TargetStore.get(ctx, WatchdogControl.KEY_BEAT, "0"));
+            } catch (Throwable ignored) {
+            }
+            long age = beat <= 0L ? -1L : Math.max(0L, (System.currentTimeMillis() - beat) / 1000L);
+            sb.append("Сторож: ").append(on ? "включён" : "выключен");
+            sb.append(", режим ").append(mode);
+            sb.append(", статус ").append(status.length() == 0 ? "нет" : status);
+            sb.append(", пульс ");
+            sb.append(age < 0L ? "нет" : age + " с");
+            sb.append('\n');
+            sb.append("Действие: ").append(action.length() == 0 ? "нет" : action).append('\n');
+            String play = TargetStore.get(ctx, PlayProtect.KEY_LAST, "");
+            sb.append("Play Защита: ").append(play.length() == 0 ? "событий нет" : play).append('\n');
+        }
+        sb.append("Последние строки\n");
+        String[] lines = text.split("\n");
+        java.util.ArrayList<String> keep = new java.util.ArrayList<String>();
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.length() == 0) {
+                continue;
+            }
+            if (line.indexOf("счётчик 2с") >= 0 || line.indexOf("назад жду") >= 0) {
+                continue;
+            }
+            keep.add(line);
+        }
+        int from = Math.max(0, keep.size() - 24);
+        if (keep.isEmpty()) {
+            sb.append("полезных строк нет\n");
+        }
+        for (int i = from; i < keep.size(); i++) {
+            sb.append(keep.get(i)).append('\n');
+        }
+        return sb.toString();
+    }
+
     private static void append(File file, String line) {
         if (file == null || line == null) {
             return;
